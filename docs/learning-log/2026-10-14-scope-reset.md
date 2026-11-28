@@ -1,5 +1,61 @@
 # Learning Log — 2026-10-14 Scope Reset
 
+## 2026-11-28 — Quick departure date selection
+
+The user asked to choose the departure day, month, and year without stepping
+through months using arrows. The React calendar now offers a localized month
+selector and four-digit year entry. A valid year changes the viewed month
+immediately; the trip date changes only after selecting a day. Existing arrows,
+day-grid keyboard navigation, Escape/focus behavior, and ISO API values remain.
+
+Focused Playwright initially reproduced two races: typing a year then choosing
+a month lost the year, and typing a year then clicking a day lost the selection.
+Immediate valid-year navigation fixed both; the same regressions passed on
+retest. Five focused Chromium checks passed. Frontend check/build and the full
+mocked browser suite passed: 60 checks, four intentional duplicate skips.
+Tester inspected open-calendar screenshots at 390 and 1440 px without observed
+clipping. Live Auth0, deployed behavior, and provider flows were not tested.
+No deployment ran during this change.
+
+## 2026-11-28 — Landing and five-step guide polish
+
+The user requested a livelier landing page and clearer, more engaging usage
+guide based on the project-owned motion guidance. The React landing retains
+direct sign-in, language selection, all five local SVG guide scenes, source and
+estimate labels, unverified opening-hour explanation, and explicit read-only
+save behavior. Vietnamese and English guide copy was simplified. Chapter
+numbers and accents now establish progression; guide cards enter briefly on
+view and respond to hover, while reduced motion keeps content static and
+visible. The hero artwork remains static under the local design system.
+
+`npm run check`, `npm run build`, and `git diff --check` passed. The focused
+landing Playwright run passed 12 checks with two intentional duplicate mobile
+skips; the full mocked browser suite passed 53 with three such skips. Tester
+reviewed Vietnamese screenshots at 390, 768, and 1440 px and English desktop:
+no clipping or overflow observed. Live Auth0, deployed behavior, and provider
+flows were not checked. No deployment ran during this change.
+
+## 2026-11-28 — Motion skill and agent guidance review
+
+The user requested a read-only review of external animation skills, then an
+update to project-owned skills and development agents without using the external
+skills directly. Reviewed LottieFiles motion-design, SvaraNova web-motion, and
+mblode ui-animation against the current React CSS, design system, UI skill,
+browser skill, and five development roles. Their sources are:
+
+- https://github.com/LottieFiles/motion-design-skill/blob/main/skills/motion-design/SKILL.md
+- https://github.com/SvaraNova/skills/blob/main/frontend/web-motion/SKILL.md
+- https://github.com/mblode/agent-skills/blob/main/skills/ui-animation/SKILL.md
+
+The project-owned UI skill now asks for a motion purpose, trigger, end state,
+and reduced-motion result per affected state. It favors interruptible CSS,
+preserves immediate focus and visible content, and avoids layout shifts.
+Browser guidance covers reversal, reduced motion, and content visibility.
+Researcher, Planner, Coordinator, and Tester instructions now carry those
+responsibilities. No third-party bundle, frontend dependency, application
+animation, or runtime agent was changed. This is guidance only; browser and
+live application behavior were not tested.
+
 ## 2026-11-27 — LangSmith deprecated endpoint inventory and SDK upgrade
 
 The user approved a four-phase migration. Read-only inventory found no

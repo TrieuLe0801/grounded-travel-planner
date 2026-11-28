@@ -21,6 +21,10 @@ For visual changes, inspect screenshots at relevant phone, tablet, and desktop
 widths. Check content edges, clipped or empty visuals, long Vietnamese/English
 copy, focus, loading and error states, and reduced motion against the local
 design system. Report visual observations separately from automated assertions.
+For motion changes, exercise entry and exit, rapid reversal, keyboard focus,
+and reduced-motion behavior in Playwright. Confirm essential content and state
+feedback stay visible if motion is skipped. Inspect affected interactions for
+layout movement or jank; a still screenshot alone does not verify animation.
 
 Automated tests must be deterministic and offline. Mock model, Tavily,
 LangSmith, and other providers. Add a focused regression only when it proves a

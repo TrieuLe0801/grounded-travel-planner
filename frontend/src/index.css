@@ -63,14 +63,7 @@
     animation: rise 0.35s ease-out both;
   }
   .guide-step-visible {
-    animation: rise 0.55s ease-out both;
-  }
-  .guide-art-mark {
-    animation: guide-art-float 2.8s ease-in-out infinite;
-  }
-  @keyframes guide-art-float {
-    0%, 100% { transform: translateY(0); }
-    50% { transform: translateY(-5px); }
+    animation: rise 0.48s ease-out backwards;
   }
   @keyframes rise {
     from {
@@ -163,15 +156,58 @@
   border-top: 1px dashed #bfdbfe;
 }
 .guide-chapter-number {
-  display: block;
-  padding-bottom: .75rem;
-  border-bottom: 1px solid #dbeafe;
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  padding-bottom: .25rem;
   color: #2563eb;
   font-size: 1.75rem;
   letter-spacing: -.06em;
 }
+.guide-chapter-number::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: #bfdbfe;
+}
 .guide-chapters .guide-step {
+  position: relative;
+  border-top: 4px solid #93c5fd;
   box-shadow: 0 4px 12px #172f5604;
+}
+.guide-chapters .guide-step:nth-child(3) {
+  border-top-color: #2563eb;
+}
+.guide-chapters .guide-step:last-child {
+  border-top-color: #1d4ed8;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .explore-story.rise {
+    animation-delay: 80ms;
+  }
+  .guide-step {
+    transition: transform .2s ease-out, box-shadow .2s ease-out, border-color .2s ease-out;
+  }
+  .guide-art-mark,
+  .guide-start svg {
+    transition: transform .2s ease-out;
+  }
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .guide-step:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 12px 24px #172f5614;
+    border-top-color: #2563eb;
+  }
+  .guide-step:hover .guide-art-mark {
+    transform: translateY(-4px);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .guide-start:hover svg,
+  .guide-start:focus-visible svg {
+    transform: translateX(-3px);
+  }
 }
 .trip-introduction .exploration-art {
   max-width: 30rem;

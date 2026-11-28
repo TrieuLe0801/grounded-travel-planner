@@ -1,6 +1,6 @@
 # Project Status
 
-Last updated: 2026-11-27
+Last updated: 2026-11-28
 
 ## Active scope
 
@@ -9,6 +9,26 @@ runtime contract live in the [project charter](docs/project-charter.md) and
 accepted ADRs. This file records the current evidence and remaining acceptance
 work; historical implementation detail belongs in the plan, learning log, CI
 runs and experiment records.
+
+## Departure date picker — 2026-11-28
+
+The React trip-start calendar now lets users select a month and enter a year
+directly before choosing a day. Previous/next arrows, keyboard navigation,
+localized labels, and ISO submission remain. A valid four-digit year updates
+the viewed calendar immediately; invalid input resets safely. Frontend check
+and build passed. The full mocked Playwright suite passed 60 checks with four
+intentional duplicate skips; open-calendar screenshots at 390 and 1440 px
+showed no clipping. Live Auth0 and deployed behavior were not checked.
+
+## Landing guide polish — 2026-11-28
+
+The public landing's five-step guide now has clearer Vietnamese/English copy,
+stronger chapter progression, and restrained entrance/hover feedback with a
+static reduced-motion state. Existing sign-in actions and local illustrations
+remain. Frontend check/build and 53 mocked Playwright checks passed; three
+duplicate mobile sweeps were skipped. Screenshots at phone, tablet, and desktop
+widths were reviewed without observed clipping or overflow. Live Auth0 and
+deployed behavior were not checked. The UI change does not close those gates.
 
 ## LangSmith endpoint migration — 2026-11-27
 
@@ -69,6 +89,12 @@ Ollama thinking is explicitly disabled through ChatOllama reasoning=False; outpu
 Ollama remains the final fallback. Empty, thinking-only, truncated and invalid structured output now fail with safe classified errors; no retry or further provider is added, and the previous plan is preserved. Offline verification passed 294 tests with one optional PostgreSQL skip; all four Python quality checks passed. Live workload and deployment were not tested.
 
 ## Development workflow
+
+On 2026-11-28, three external motion skills were reviewed as references. The
+project-authored UI and browser skills and four development-role instructions
+now specify motion intent, interruption, reduced-motion visibility, and browser
+review. No external skill was installed or invoked, and no application motion
+or product acceptance state changed. See the current learning log.
 
 On 2026-11-21, the CI workflow was extended to verify pushes to `main`
 and to run flake8 across the repository. Pull request checks and push checks

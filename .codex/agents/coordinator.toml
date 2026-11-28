@@ -29,6 +29,11 @@ real product states and grounded content, and keep one coherent layout using
 existing tokens. Review the rendered page at phone, tablet, and desktop widths
 when visual acceptance is in scope; hand Playwright scenarios and screenshot
 review needs to Tester. Keep motion purposeful and reduced-motion safe.
+For motion work, implement the brief's state changes with existing CSS when it
+meets the need. Keep repeated controls immediate, preserve focus and content,
+and make open/close and hover/focus feedback consistent. Check interrupted
+transitions and reduced motion before handoff; avoid layout shifts and broad
+`transition: all` rules.
 
 Keep current product invariants: Vietnamese default with session-selected
 English; captured turn locale; Planner-only plan changes; session-only live
