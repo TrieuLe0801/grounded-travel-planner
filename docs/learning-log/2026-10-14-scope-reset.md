@@ -1,5 +1,26 @@
 # Learning Log — 2026-10-14 Scope Reset
 
+## 2026-11-28 — Motion skill and agent guidance review
+
+The user requested a read-only review of external animation skills, then an
+update to project-owned skills and development agents without using the external
+skills directly. Reviewed LottieFiles motion-design, SvaraNova web-motion, and
+mblode ui-animation against the current React CSS, design system, UI skill,
+browser skill, and five development roles. Their sources are:
+
+- https://github.com/LottieFiles/motion-design-skill/blob/main/skills/motion-design/SKILL.md
+- https://github.com/SvaraNova/skills/blob/main/frontend/web-motion/SKILL.md
+- https://github.com/mblode/agent-skills/blob/main/skills/ui-animation/SKILL.md
+
+The project-owned UI skill now asks for a motion purpose, trigger, end state,
+and reduced-motion result per affected state. It favors interruptible CSS,
+preserves immediate focus and visible content, and avoids layout shifts.
+Browser guidance covers reversal, reduced motion, and content visibility.
+Researcher, Planner, Coordinator, and Tester instructions now carry those
+responsibilities. No third-party bundle, frontend dependency, application
+animation, or runtime agent was changed. This is guidance only; browser and
+live application behavior were not tested.
+
 ## 2026-11-27 — LangSmith deprecated endpoint inventory and SDK upgrade
 
 The user approved a four-phase migration. Read-only inventory found no

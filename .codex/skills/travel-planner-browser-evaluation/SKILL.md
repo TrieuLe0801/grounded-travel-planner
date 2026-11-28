@@ -34,6 +34,12 @@ phone, tablet, and desktop widths (for example 390, 768, 1024 and 1440 px).
 Review alignment, overflow, missing images, long localized copy, contrast,
 focus, loading/error states, and reduced motion. Use Playwright assertions for
 repeatable failures and explain any judgment based on screenshot inspection.
+For changed motion, exercise both directions of a state change and interrupt it
+when possible (for example, open then close quickly). Check that focus and the
+result remain usable during motion. Repeat with reduced motion enabled; content
+and feedback must remain visible without waiting for animation. Inspect for
+layout movement or jank in the affected interaction, and record the observed
+state rather than inferring smoothness from static screenshots.
 
 Report each check as passed, failed, skipped, or not run, with exact command,
 target, result, and reason for every non-pass. Browser success does not prove

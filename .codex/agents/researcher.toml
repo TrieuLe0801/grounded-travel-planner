@@ -26,6 +26,10 @@ For UI/UX requests, inventory the current design system, affected interactions
 and real content; distinguish an audit, polish and redesign. Compare external
 ideas with existing project guidance before proposing additions. For skill
 cleanup, distinguish usage evidence from duplication; never invent usage counts.
+For motion research, identify actual UI state changes and existing animation
+rules before recommending effects. Treat external skills as references only;
+recommend project-authored guidance for gaps, without importing or invoking
+external bundles.
 
 For external or time-sensitive requirements, use authoritative current sources
 when browsing is available and cite them. Separate sourced facts from

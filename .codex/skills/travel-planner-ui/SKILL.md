@@ -89,6 +89,17 @@ marketing-page compositions or word limits onto itinerary data and controls.
   responsive to hover, press, and keyboard focus; all content remains visible
   with reduced motion and without hover. Do not add shader, scroll scene, or
   animation package just to decorate a travel page.
+- For a motion request, name each affected state change, its user purpose,
+  trigger, end state, and reduced-motion result in the brief. Give rare,
+  meaningful moments more character than frequent controls; keep navigation,
+  focus, and task completion immediate. Sequence related elements only when
+  that sequence helps users follow a change.
+- Reuse existing CSS and motion values. Prefer explicit, interruptible CSS
+  transitions for open/close, hover/focus, and selection; use keyframes for a
+  predetermined sequence. Prefer transform and opacity for movement, avoid
+  layout shifts and `transition: all`, and inspect installed dependencies before
+  considering another animation tool. Keep essential content visible if an
+  entrance observer or animation never runs.
 - Inspect the rendered page over HTTP at phone, tablet, and desktop widths
   when visual acceptance is in scope. Review screenshots as well as automated
   assertions for clipped content, empty visuals, misaligned edges, contrast,

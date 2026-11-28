@@ -1,6 +1,6 @@
 # Project Status
 
-Last updated: 2026-11-27
+Last updated: 2026-11-28
 
 ## Active scope
 
@@ -69,6 +69,12 @@ Ollama thinking is explicitly disabled through ChatOllama reasoning=False; outpu
 Ollama remains the final fallback. Empty, thinking-only, truncated and invalid structured output now fail with safe classified errors; no retry or further provider is added, and the previous plan is preserved. Offline verification passed 294 tests with one optional PostgreSQL skip; all four Python quality checks passed. Live workload and deployment were not tested.
 
 ## Development workflow
+
+On 2026-11-28, three external motion skills were reviewed as references. The
+project-authored UI and browser skills and four development-role instructions
+now specify motion intent, interruption, reduced-motion visibility, and browser
+review. No external skill was installed or invoked, and no application motion
+or product acceptance state changed. See the current learning log.
 
 On 2026-11-21, the CI workflow was extended to verify pushes to `main`
 and to run flake8 across the repository. Pull request checks and push checks
