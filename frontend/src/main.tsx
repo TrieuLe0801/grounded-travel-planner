@@ -253,6 +253,8 @@ const currentMonthStart = `${today.slice(0, 7)}-01`;
 
 type DatePickerLabels = {
   startDate: string;
+  calendarMonth: string;
+  calendarYear: string;
   previousMonth: string;
   nextMonth: string;
   closeCalendar: string;
@@ -302,9 +304,11 @@ function StartDatePicker({
   const [open, setOpen] = useState(false);
   const [viewMonth, setViewMonth] = useState(value.slice(0, 7));
   const [focusedDate, setFocusedDate] = useState(value);
+  const [yearDraft, setYearDraft] = useState(value.slice(0, 4));
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const dayButtonRefs = useRef(new Map<string, HTMLButtonElement>());
+  const focusDayAfterChange = useRef(false);
   const locale = dateLocale(language);
   const weekStartsOn = language === "vi" ? 1 : 0;
   const monthDate = isoDateToUtc(`${viewMonth}-01`);
@@ -313,6 +317,14 @@ function StartDatePicker({
     year: "numeric",
     timeZone: "UTC",
   }).format(monthDate);
+  const monthNameFormat = new Intl.DateTimeFormat(locale, {
+    month: "long",
+    timeZone: "UTC",
+  });
+  const monthOptions = Array.from({ length: 12 }, (_, index) => ({
+    value: String(index + 1).padStart(2, "0"),
+    label: monthNameFormat.format(new Date(Date.UTC(2021, index, 1, 12))),
+  }));
   const weekdayFormat = new Intl.DateTimeFormat(locale, {
     weekday: "short",
     timeZone: "UTC",
@@ -353,8 +365,15 @@ function StartDatePicker({
   });
 
   useEffect(() => {
-    if (open) dayButtonRefs.current.get(focusedDate)?.focus();
+    if (open && focusDayAfterChange.current) {
+      dayButtonRefs.current.get(focusedDate)?.focus();
+      focusDayAfterChange.current = false;
+    }
   }, [focusedDate, open]);
+
+  useEffect(() => {
+    setYearDraft(viewMonth.slice(0, 4));
+  }, [viewMonth]);
 
   useEffect(() => {
     if (!open) return;
@@ -380,11 +399,13 @@ function StartDatePicker({
 
   const focusDate = (date: Date) => {
     const next = utcDateToIso(date);
+    focusDayAfterChange.current = true;
     setFocusedDate(next);
     setViewMonth(next.slice(0, 7));
   };
 
   const openCalendar = () => {
+    focusDayAfterChange.current = true;
     setFocusedDate(value);
     setViewMonth(value.slice(0, 7));
     setOpen(true);
@@ -397,8 +418,24 @@ function StartDatePicker({
 
   const changeMonth = (amount: number) => {
     const next = shiftIsoMonth(`${viewMonth}-01`, amount);
+    focusDayAfterChange.current = true;
     setViewMonth(next.slice(0, 7));
     setFocusedDate(next);
+  };
+
+  const jumpToMonth = (year: string, month: string) => {
+    const nextMonth = `${year}-${month}`;
+    focusDayAfterChange.current = false;
+    setViewMonth(nextMonth);
+    setFocusedDate(`${nextMonth}-01`);
+  };
+
+  const commitYear = () => {
+    if (/^[1-9]\d{3}$/.test(yearDraft)) {
+      jumpToMonth(yearDraft, viewMonth.slice(5, 7));
+    } else {
+      setYearDraft(viewMonth.slice(0, 4));
+    }
   };
 
   const handleDayKeyDown = (
@@ -493,6 +530,50 @@ function StartDatePicker({
             >
               <X size={18} aria-hidden="true" />
             </button>
+          </div>
+          <div className="mb-2 grid grid-cols-[minmax(0,1fr)_5.5rem] gap-2">
+            <label className="min-w-0 text-xs font-semibold text-slate-700">
+              {labels.calendarMonth}
+              <select
+                aria-label={labels.calendarMonth}
+                value={viewMonth.slice(5, 7)}
+                onChange={(event) => jumpToMonth(
+                  /^[1-9]\d{3}$/.test(yearDraft) ? yearDraft : viewMonth.slice(0, 4),
+                  event.target.value,
+                )}
+                className="mt-1 min-h-11 w-full rounded-lg border border-slate-300 bg-white px-2 text-sm text-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600"
+              >
+                {monthOptions.map((month) => (
+                  <option key={month.value} value={month.value}>{month.label}</option>
+                ))}
+              </select>
+            </label>
+            <label className="text-xs font-semibold text-slate-700">
+              {labels.calendarYear}
+              <input
+                type="text"
+                inputMode="numeric"
+                pattern="[0-9]{4}"
+                maxLength={4}
+                aria-label={labels.calendarYear}
+                value={yearDraft}
+                onChange={(event) => {
+                  const next = event.target.value;
+                  setYearDraft(next);
+                  if (/^[1-9]\d{3}$/.test(next)) {
+                    jumpToMonth(next, viewMonth.slice(5, 7));
+                  }
+                }}
+                onBlur={commitYear}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    commitYear();
+                  }
+                }}
+                className="mt-1 min-h-11 w-full rounded-lg border border-slate-300 bg-white px-2 text-center text-sm text-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600"
+              />
+            </label>
           </div>
           <table
             aria-labelledby="start-date-calendar-title"
@@ -2520,7 +2601,7 @@ function App() {
             <p className="mt-3 max-w-2xl leading-7 text-slate-700">{labels.guideDescription}</p>
             <ol className="guide-chapters mt-8 grid gap-5 md:grid-cols-2 xl:grid-cols-3">
               {([1, 2, 3, 4, 5] as const).map((step) => (
-                <li key={step} className="guide-step rounded-2xl border border-blue-100 bg-white p-5" style={{ animationDelay: `${(step - 1) * 90}ms` }}>
+                <li key={step} className="guide-step rounded-2xl border border-blue-100 bg-white p-5" style={{ animationDelay: `${(step - 1) * 80}ms` }}>
                   <span className="guide-chapter-number font-heading font-bold" aria-hidden="true">{String(step).padStart(2, "0")}</span>
                   <GuideScene step={step} />
                   <h3 className="mt-4 font-heading text-lg font-semibold">{labels[`guideStep${step}Title`]}</h3>
@@ -2528,7 +2609,7 @@ function App() {
                 </li>
               ))}
             </ol>
-            <a href="#landing-action-title" className="mt-8 inline-flex min-h-11 items-center gap-2 rounded-xl bg-primary px-5 font-bold text-white hover:bg-blue-500 focus-visible:outline focus-visible:outline-4 focus-visible:outline-blue-300">{labels.guideStart}<ArrowLeft size={18} aria-hidden="true" /></a>
+            <a href="#landing-action-title" className="guide-start mt-8 inline-flex min-h-11 items-center gap-2 rounded-xl bg-primary px-5 font-bold text-white hover:bg-blue-500 focus-visible:outline focus-visible:outline-4 focus-visible:outline-blue-300">{labels.guideStart}<ArrowLeft size={18} aria-hidden="true" /></a>
           </div>
         </section>
       </div>
@@ -2903,6 +2984,8 @@ function App() {
                         language={state.language}
                         labels={{
                           startDate: labels.startDate,
+                          calendarMonth: labels.calendarMonth,
+                          calendarYear: labels.calendarYear,
                           previousMonth: labels.previousMonth,
                           nextMonth: labels.nextMonth,
                           closeCalendar: labels.closeCalendar,

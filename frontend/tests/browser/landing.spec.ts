@@ -104,6 +104,27 @@ test("public guide fits the viewport and respects reduced motion", async ({ page
   await expect(page.locator(".guide-art-mark").first()).toHaveCSS("animation-name", "none");
 });
 
+test("guide motion stays optional and reverses without hiding content", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "chromium", "Desktop hover is checked once");
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/");
+  const card = page.locator("#how-to-use .guide-step").first();
+  await card.scrollIntoViewIfNeeded();
+  await expect(card).toBeVisible();
+  await expect(card).toHaveCSS("animation-name", "rise");
+  await expect(card.getByRole("heading", { name: "Đăng nhập" })).toBeVisible();
+  await card.hover();
+  await expect.poll(() => card.evaluate((element) => getComputedStyle(element).transform)).not.toBe("none");
+  await page.mouse.move(0, 0);
+  await expect.poll(() => card.evaluate((element) => getComputedStyle(element).transform)).toBe("none");
+
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(card).toHaveCSS("animation-name", "none");
+  await expect(card).toHaveCSS("transition-duration", "0s");
+  await expect(card.getByText(/Tài khoản mới cần xác nhận email/)).toBeVisible();
+  await expect(page.locator("#how-to-use .guide-step")).toHaveCount(5);
+});
+
 test("public landing layout at phone, tablet and desktop widths", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "chromium", "One browser project captures all target widths");
   await page.emulateMedia({ reducedMotion: "reduce" });

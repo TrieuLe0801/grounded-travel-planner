@@ -10,6 +10,26 @@ accepted ADRs. This file records the current evidence and remaining acceptance
 work; historical implementation detail belongs in the plan, learning log, CI
 runs and experiment records.
 
+## Departure date picker — 2026-11-28
+
+The React trip-start calendar now lets users select a month and enter a year
+directly before choosing a day. Previous/next arrows, keyboard navigation,
+localized labels, and ISO submission remain. A valid four-digit year updates
+the viewed calendar immediately; invalid input resets safely. Frontend check
+and build passed. The full mocked Playwright suite passed 60 checks with four
+intentional duplicate skips; open-calendar screenshots at 390 and 1440 px
+showed no clipping. Live Auth0 and deployed behavior were not checked.
+
+## Landing guide polish — 2026-11-28
+
+The public landing's five-step guide now has clearer Vietnamese/English copy,
+stronger chapter progression, and restrained entrance/hover feedback with a
+static reduced-motion state. Existing sign-in actions and local illustrations
+remain. Frontend check/build and 53 mocked Playwright checks passed; three
+duplicate mobile sweeps were skipped. Screenshots at phone, tablet, and desktop
+widths were reviewed without observed clipping or overflow. Live Auth0 and
+deployed behavior were not checked. The UI change does not close those gates.
+
 ## LangSmith endpoint migration — 2026-11-27
 
 The current repository has no direct calls to the deprecated run-retrieval or
