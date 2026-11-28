@@ -1,5 +1,23 @@
 # Learning Log — 2026-10-14 Scope Reset
 
+## 2026-11-28 — Validated itinerary and saved-tour cover layout
+
+The user reported an unreasonable text layout in the cover above the validated
+itinerary and saved tour. A shared `PlanView` flex row separated the date from
+the destination: on desktop the date floated beside the save action, while a
+saved tour pushed it to the far right. The cover now groups status, destination,
+revision, and date in reading order. The live save action is a separate column
+on wide screens and stacks below on smaller screens; saved snapshots remain
+read-only. A long mobile destination initially overlapped the fixed chat
+launcher, so the identity column now reserves room on phones.
+
+The focused browser regression first reproduced the chat overlap, then passed
+after the fix. Frontend check/build, `git diff --check`, and the full mocked
+Playwright suite passed: 61 checks, five intentional duplicate skips. Tester
+reviewed live and saved covers at 390, 768, and 1440 px in Vietnamese and
+English, including a long destination. Live Auth0, deployed behavior, and
+provider flows were not checked.
+
 ## 2026-11-28 — Quick departure date selection
 
 The user asked to choose the departure day, month, and year without stepping

@@ -792,26 +792,23 @@ function PlanView({
   const days = Array.from({ length: plan.day_count }, (_, index) => index + 1);
   return (
     <section aria-labelledby={titleId} className="journey-journal rise mt-8">
-      <div className="journey-cover mb-5 flex flex-wrap items-end justify-between gap-5">
-        <div>
+      <div className={`journey-cover mb-5 grid items-start gap-5 ${headerAction ? "lg:grid-cols-[minmax(0,1fr)_minmax(14rem,18rem)]" : ""}`}>
+        <div className="journey-identity min-w-0">
           <p className="text-sm font-semibold uppercase tracking-wider text-primary">
             {statusLabel ?? labels.verified}
           </p>
-          <h2 id={titleId} className="journey-destination mt-2 font-heading text-3xl font-bold tracking-tight sm:text-5xl">
-            {plan.destination}{" "}
-            <span className="journey-revision">v{plan.revision}</span>
-          </h2>
-        </div>
-        <div className="flex flex-wrap items-end gap-3">
-          <p className="text-sm text-slate-600">
-            <time dateTime={plan.start_date}>
-              {formatDateOnly(plan.start_date, language)}
-            </time>
-            {" · "}
-            {plan.day_count} {plan.day_count === 1 ? labels.dayUnitSingular : labels.dayUnitPlural}
+          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+            <h2 id={titleId} className="journey-destination min-w-0 font-heading text-3xl font-bold tracking-tight sm:text-5xl">
+              {plan.destination}
+            </h2>
+            <span className="journey-revision shrink-0">v{plan.revision}</span>
+          </div>
+          <p className="mt-3 text-sm text-slate-600">
+            <time dateTime={plan.start_date}>{formatDateOnly(plan.start_date, language)}</time>
+            {" · "}{plan.day_count} {plan.day_count === 1 ? labels.dayUnitSingular : labels.dayUnitPlural}
           </p>
-          {headerAction}
         </div>
+        {headerAction && <div className="min-w-0">{headerAction}</div>}
       </div>
       {plan.summary && (
         <p className="mb-5 max-w-3xl text-slate-700">{plan.summary}</p>
