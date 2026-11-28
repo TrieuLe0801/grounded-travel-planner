@@ -10,6 +10,17 @@ accepted ADRs. This file records the current evidence and remaining acceptance
 work; historical implementation detail belongs in the plan, learning log, CI
 runs and experiment records.
 
+## Itinerary cover layout — 2026-11-28
+
+The shared cover for the current validated itinerary and read-only saved tour
+now groups status, destination, revision, and date together. The live save
+action occupies a separate desktop column and stacks below on smaller screens.
+The mobile identity column reserves space so the floating chat control does
+not cover a long destination. Frontend check/build and 61 mocked Playwright
+checks passed; five duplicate checks were skipped. Live and saved covers were
+reviewed in Vietnamese and English at 390, 768, and 1440 px without observed
+overflow. Deployed behavior remains unverified.
+
 ## Departure date picker — 2026-11-28
 
 The React trip-start calendar now lets users select a month and enter a year

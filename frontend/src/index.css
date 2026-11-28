@@ -305,4 +305,7 @@
   .journey-cover {
     padding: 1.25rem;
   }
+  .journey-identity {
+    max-width: calc(100% - 3rem);
+  }
 }

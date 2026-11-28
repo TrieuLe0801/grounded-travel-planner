@@ -34,11 +34,11 @@ const modelSettings = {
   chat: { provider: "ollama", model: "chat-model", system_prompt: "", temperature: 0.7, top_p: 0.9, max_output_tokens: 2048 },
 };
 
-async function mockWorkspace(page: Page, options: { withPlan?: boolean; admin?: boolean; language?: "vi" | "en"; dayCount?: number; withPhoto?: boolean; pending?: boolean } = {}) {
+async function mockWorkspace(page: Page, options: { withPlan?: boolean; admin?: boolean; language?: "vi" | "en"; dayCount?: number; withPhoto?: boolean; pending?: boolean; destination?: string } = {}) {
   const language = options.language ?? "vi";
   const session = {
     language,
-    plan: options.withPlan ? { ...plan, day_count: options.dayCount ?? plan.day_count } : null,
+    plan: options.withPlan ? { ...plan, destination: options.destination ?? plan.destination, day_count: options.dayCount ?? plan.day_count } : null,
     pending: options.pending ?? false,
     response: null,
     conversation: [],
@@ -490,6 +490,52 @@ test("saved snapshot remains read-only and chat retains keyboard access", async 
     await page.screenshot({ path: testInfo.outputPath(`chat-${width}.png`) });
     await input.press("Escape");
     await expect(page.getByRole("dialog")).toHaveCount(0);
+  }
+});
+
+test("live and saved covers keep the date with the destination", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "chromium", "One project checks all cover widths");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const destination = "Thành phố Hồ Chí Minh và các điểm tham quan ven sông Sài Gòn";
+  for (const language of ["vi", "en"] as const) {
+    await mockWorkspace(page, { withPlan: true, language, destination });
+    await page.route("**/api/saved-tours/saved-1", (route) => route.fulfill({
+      contentType: "application/json",
+      body: JSON.stringify({ id: "saved-1", title: "Hà Nội một ngày", plan: { ...plan, destination }, visuals_by_entry: {} }),
+    }));
+    for (const width of [390, 768, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      for (const saved of [false, true]) {
+        await page.goto(saved ? "/?view=saved" : "/");
+        if (saved) await page.getByRole("button", { name: /^Hà Nội một ngày/ }).click();
+        const cover = page.locator(".journey-cover");
+        const title = await cover.getByRole("heading", { name: destination }).boundingBox();
+        const date = await cover.locator("time").boundingBox();
+        expect(title).not.toBeNull();
+        expect(date).not.toBeNull();
+        expect(date!.x).toBeLessThan(title!.x + 24);
+        expect(date!.y).toBeGreaterThanOrEqual(title!.y + title!.height);
+        if (width === 390) {
+          const launcher = await page.locator("button.fixed[aria-controls='chat-panel']").boundingBox();
+          expect(launcher).not.toBeNull();
+          const overlapX = Math.min(title!.x + title!.width, launcher!.x + launcher!.width) - Math.max(title!.x, launcher!.x);
+          const overlapY = Math.min(title!.y + title!.height, launcher!.y + launcher!.height) - Math.max(title!.y, launcher!.y);
+          expect(overlapX <= 0 || overlapY <= 0, "chat launcher must not cover destination title").toBe(true);
+        }
+        const save = cover.getByRole("button", { name: language === "vi" ? "Lưu tour" : "Save tour" });
+        if (saved) {
+          await expect(save).toHaveCount(0);
+        } else {
+          await expect(save).toBeVisible();
+          const action = await save.boundingBox();
+          expect(action).not.toBeNull();
+          if (width < 1024) expect(action!.y).toBeGreaterThanOrEqual(date!.y + date!.height);
+          else expect(action!.x).toBeGreaterThanOrEqual(title!.x + title!.width);
+        }
+        await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+        if (width !== 768) await page.screenshot({ path: testInfo.outputPath(`cover-${saved ? "saved" : "live"}-${language}-${width}.png`), fullPage: true });
+      }
+    }
   }
 });
 
