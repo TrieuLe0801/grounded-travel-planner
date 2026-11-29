@@ -52,10 +52,12 @@ The plan and conversation rehydrate from the same server session. See ADR 0021.
 
 The public landing also offers a bilingual guide before sign-in. It explains
 trip setup, source and estimate labels, chat changes and explicit saving. Its
-five steps form a connected flow diagram with local illustrations and restrained
-animation when visible that respects reduced-motion preferences. Users reach the
-guide by scrolling below the introduction, without a guide jump button. The guide stays within the landing
-view and does not request private planner state.
+five steps form a connected flow diagram with local illustrations and a curved,
+dashed decorative route between numbered steps. Restrained entrance animation
+respects reduced-motion preferences. Users reach the guide by scrolling below
+the introduction; the guide has no separate start action. Direct sign-in actions
+remain in the introduction. The guide stays within the landing view and does
+not request private planner state.
 
 ADR 0023 adds application administrator access. Existing accounts remain active
 after the explicit migration; new identities with Auth0-verified email can use

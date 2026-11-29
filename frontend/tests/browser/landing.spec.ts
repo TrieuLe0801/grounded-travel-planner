@@ -153,20 +153,18 @@ test("public landing layout at phone, tablet and desktop widths", async ({ page 
         expect(card.x + card.width).toBeLessThan(node.x + node.width);
       }
     }
-    const connector = await flowItems.first().evaluate((item) => {
-      const style = getComputedStyle(item, "::before");
-      return { content: style.content, width: style.width, height: style.height, color: style.backgroundColor };
-    });
-    expect(connector.content).not.toBe("none");
-    expect(parseFloat(connector.width)).toBeGreaterThan(0);
-    expect(parseFloat(connector.height)).toBeGreaterThan(0);
-    expect(connector.color).not.toBe("rgba(0, 0, 0, 0)");
-    await expect(page.getByRole("link", { name: "Bắt đầu lập lịch" })).toHaveAttribute("href", "#landing-action-title");
+    const routes = page.locator("#how-to-use .guide-flow-route");
+    await expect(routes).toHaveCount(4);
+    const route = routes.first().locator("path");
+    await expect(route).toHaveAttribute("d", /C.*S/);
+    await expect(route).toHaveCSS("stroke-dasharray", "7px, 9px");
+    await expect(page.getByRole("link", { name: "Bắt đầu lập lịch" })).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Bắt đầu lập lịch" })).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath(`landing-${width}.png`), fullPage: true });
   }
 });
 
-test("English guide stays readable and returns to sign-in", async ({ page }, testInfo) => {
+test("English guide stays readable without a repeat planning action", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "chromium", "One browser project captures all target widths");
   await page.emulateMedia({ reducedMotion: "reduce" });
   for (const width of [390, 768, 1024, 1440]) {
@@ -177,12 +175,9 @@ test("English guide stays readable and returns to sign-in", async ({ page }, tes
       "Sign in", "Enter your trip", "Review the itinerary", "Adjust through chat", "Save when ready",
     ]);
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-    const guideStart = page.getByRole("link", { name: "Start planning" });
-    await guideStart.focus();
-    await expect(guideStart).toBeFocused();
-    await guideStart.click();
-    await expect(page).toHaveURL(/#landing-action-title$/);
-    await expect(page.getByRole("heading", { name: "Start planning" })).toBeInViewport();
+    await expect(page.getByRole("link", { name: "Start planning" })).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Start planning" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Continue with Google" })).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath(`landing-en-flow-${width}.png`), fullPage: true });
   }
 });

@@ -45,9 +45,10 @@ The sign-in card remains a separate white surface with the existing direct
 Google, email/password, registration and email-code actions. On phones it comes
 first, preserving sign-in access in the initial viewport.
 
-The guide reads as a connected five-step flow. Use a vertical spine on phones
-and alternating paper cards around a central spine on wider screens. Keep all
-five local SVG illustrations and bilingual explanations. Numbered nodes and
-visible connectors show order; avoid fabricated itinerary previews or
-destination recommendations. Existing reduced-motion-aware guide entry behavior
-remains.
+The guide reads as a connected five-step flow. Use a curved, dashed route
+through the numbered nodes on phones and between alternating paper cards on
+wider screens. The route is decorative and does not represent a real journey.
+Keep all five local SVG illustrations and bilingual explanations. Do not place
+a second "Start planning" action after the guide; the direct sign-in actions
+remain in the introduction. Avoid fabricated itinerary previews or destination
+recommendations. Existing reduced-motion-aware guide entry behavior remains.

@@ -2583,6 +2583,7 @@ function App() {
             <ol className="guide-chapters mt-8">
               {([1, 2, 3, 4, 5] as const).map((step) => (
                 <li key={step} className="guide-flow-item">
+                  {step < 5 && <svg className="guide-flow-route" viewBox="0 0 40 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path d="M20 0 C4 20 4 35 20 50 S36 80 20 100" /></svg>}
                   <span className="guide-flow-node font-heading" aria-hidden="true">{String(step).padStart(2, "0")}</span>
                   <div className="guide-step rounded-2xl border border-blue-100 bg-white p-5" style={{ animationDelay: `${(step - 1) * 80}ms` }}>
                     <GuideScene step={step} />
@@ -2592,7 +2593,6 @@ function App() {
                 </li>
               ))}
             </ol>
-            <a href="#landing-action-title" className="guide-start mt-8 inline-flex min-h-11 items-center gap-2 rounded-xl bg-primary px-5 font-bold text-white hover:bg-blue-500 focus-visible:outline focus-visible:outline-4 focus-visible:outline-blue-300">{labels.guideStart}<ArrowLeft size={18} aria-hidden="true" /></a>
           </div>
         </section>
       </div>
@@ -3073,28 +3073,30 @@ function App() {
                   visuals={visuals}
                   loading={visualsLoading}
                   language={state.language}
-                  headerAction={<div className="flex flex-col items-start gap-1">
-                    <button
-                    type="button"
-                    onClick={() => void saveTour()}
-                    disabled={state.pending || savingTour}
-                    aria-describedby="save-tour-description"
-                    className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-primary px-4 font-bold text-white transition hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    {savingTour ? (
-                      <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
-                    ) : (
-                      <Save className="size-4" aria-hidden="true" />
+                  headerAction={<div className="flex w-full flex-col gap-3">
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:gap-6">
+                      <button
+                        type="button"
+                        onClick={() => void saveTour()}
+                        disabled={state.pending || savingTour}
+                        aria-describedby="save-tour-description"
+                        className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary px-6 py-3 text-lg font-bold text-white transition hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-50 sm:w-[38%] sm:shrink-0"
+                      >
+                        {savingTour ? (
+                          <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
+                        ) : (
+                          <Save className="size-4" aria-hidden="true" />
+                        )}
+                        {labels.saveTour}
+                      </button>
+                      <span id="save-tour-description" className="text-sm leading-6 text-slate-600">{labels.saveTourDescription}</span>
+                    </div>
+                    {saveStatus && (
+                      <p className="text-sm leading-6 text-slate-700" role="status" aria-live="polite">
+                        {labels[saveStatus]}
+                      </p>
                     )}
-                    {labels.saveTour}
-                  </button>
-                  <span id="save-tour-description" className="max-w-xs text-xs text-slate-500">{labels.saveTourDescription}</span>
-                  {saveStatus && (
-                    <p className="max-w-xs text-sm text-slate-700" role="status" aria-live="polite">
-                      {labels[saveStatus]}
-                    </p>
-                  )}
-                </div>}
+                  </div>}
               />
             ) : (
               <section className="mt-10 grid min-h-52 place-content-center rounded-3xl border border-dashed border-blue-200 bg-white p-8 text-center text-slate-600 shadow-sm">
