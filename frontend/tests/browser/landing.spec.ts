@@ -131,18 +131,58 @@ test("public landing layout at phone, tablet and desktop widths", async ({ page 
   for (const width of [390, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/");
-    await expect(page.locator("#how-to-use h3")).toHaveCount(5);
+    const flowItems = page.locator("#how-to-use .guide-flow-item");
+    await expect(flowItems).toHaveCount(5);
+    await expect(page.locator("#how-to-use .guide-flow-node")).toHaveText(["01", "02", "03", "04", "05"]);
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-    if (width === 1440) {
-      const guide = await page.locator("#how-to-use").boundingBox();
-      const cards = await page.locator("#how-to-use li").all();
-      const positions = await Promise.all(cards.map((card) => card.boundingBox()));
-      expect(guide).not.toBeNull();
-      expect(guide!.y).toBeLessThan(900);
-      expect(positions[0]?.y).toBe(positions[1]?.y);
-      expect(positions[1]?.y).toBe(positions[2]?.y);
-      expect(positions[3]!.y).toBeGreaterThan(positions[2]!.y);
+    const nodes = await page.locator("#how-to-use .guide-flow-node").all();
+    const cards = await page.locator("#how-to-use .guide-step").all();
+    const nodePositions = await Promise.all(nodes.map((node) => node.boundingBox()));
+    const cardPositions = await Promise.all(cards.map((card) => card.boundingBox()));
+    for (let index = 0; index < 5; index += 1) {
+      const node = nodePositions[index]!;
+      const card = cardPositions[index]!;
+      expect(node).not.toBeNull();
+      expect(card).not.toBeNull();
+      expect(node.x + node.width).toBeLessThanOrEqual(width);
+      expect(card.x + card.width).toBeLessThanOrEqual(width);
+      if (index > 0) expect(node.y).toBeGreaterThan(nodePositions[index - 1]!.y);
+      if (width < 768 || index % 2 === 1) {
+        expect(card.x).toBeGreaterThan(node.x);
+      } else {
+        expect(card.x + card.width).toBeLessThan(node.x + node.width);
+      }
     }
+    const connector = await flowItems.first().evaluate((item) => {
+      const style = getComputedStyle(item, "::before");
+      return { content: style.content, width: style.width, height: style.height, color: style.backgroundColor };
+    });
+    expect(connector.content).not.toBe("none");
+    expect(parseFloat(connector.width)).toBeGreaterThan(0);
+    expect(parseFloat(connector.height)).toBeGreaterThan(0);
+    expect(connector.color).not.toBe("rgba(0, 0, 0, 0)");
+    await expect(page.getByRole("link", { name: "Bắt đầu lập lịch" })).toHaveAttribute("href", "#landing-action-title");
     await page.screenshot({ path: testInfo.outputPath(`landing-${width}.png`), fullPage: true });
+  }
+});
+
+test("English guide stays readable and returns to sign-in", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "chromium", "One browser project captures all target widths");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  for (const width of [390, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Chuyển sang tiếng Anh" }).click();
+    await expect(page.locator("#how-to-use h3")).toHaveText([
+      "Sign in", "Enter your trip", "Review the itinerary", "Adjust through chat", "Save when ready",
+    ]);
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    const guideStart = page.getByRole("link", { name: "Start planning" });
+    await guideStart.focus();
+    await expect(guideStart).toBeFocused();
+    await guideStart.click();
+    await expect(page).toHaveURL(/#landing-action-title$/);
+    await expect(page.getByRole("heading", { name: "Start planning" })).toBeInViewport();
+    await page.screenshot({ path: testInfo.outputPath(`landing-en-flow-${width}.png`), fullPage: true });
   }
 });

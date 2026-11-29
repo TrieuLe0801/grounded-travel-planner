@@ -155,30 +155,65 @@
   margin-top: 1.25rem;
   border-top: 1px dashed #bfdbfe;
 }
-.guide-chapter-number {
-  display: flex;
-  align-items: center;
-  gap: .75rem;
-  padding-bottom: .25rem;
-  color: #2563eb;
-  font-size: 1.75rem;
-  letter-spacing: -.06em;
+.guide-chapters {
+  display: grid;
+  gap: 1.5rem;
 }
-.guide-chapter-number::after {
+.guide-flow-item {
+  position: relative;
+  display: flex;
+  padding-left: 3.5rem;
+}
+.guide-flow-item:not(:last-child)::before {
   content: "";
-  flex: 1;
-  height: 1px;
-  background: #bfdbfe;
+  position: absolute;
+  top: 1.25rem;
+  left: 1.25rem;
+  width: 2px;
+  height: calc(100% + 1.5rem);
+  background: #93c5fd;
+}
+.guide-flow-item::after {
+  content: "";
+  position: absolute;
+  top: 1.25rem;
+  left: 1.25rem;
+  width: 2.25rem;
+  height: 2px;
+  background: #93c5fd;
+}
+.guide-flow-node {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  left: 0;
+  display: grid;
+  width: 2.5rem;
+  height: 2.5rem;
+  place-items: center;
+  border: 2px solid #2563eb;
+  border-radius: 50%;
+  color: #1d4ed8;
+  background: #eff6ff;
+  font-size: .875rem;
+  font-weight: 700;
+  box-shadow: 0 0 0 5px #f4f7fb;
 }
 .guide-chapters .guide-step {
   position: relative;
+  z-index: 1;
+  width: 100%;
   border-top: 4px solid #93c5fd;
   box-shadow: 0 4px 12px #172f5604;
 }
-.guide-chapters .guide-step:nth-child(3) {
+.guide-chapters .guide-step > svg {
+  display: block;
+  height: 10rem;
+}
+.guide-flow-item:nth-child(3) .guide-step {
   border-top-color: #2563eb;
 }
-.guide-chapters .guide-step:last-child {
+.guide-flow-item:last-child .guide-step {
   border-top-color: #1d4ed8;
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -275,8 +310,30 @@
   border-top: 4px solid var(--color-primary);
 }
 @media (min-width: 768px) {
-  .guide-chapters .guide-step:nth-child(4),
-  .guide-chapters .guide-step:nth-child(5) {
+  .guide-flow-item {
+    padding-left: 0;
+  }
+  .guide-flow-item:nth-child(even) {
+    justify-content: flex-end;
+  }
+  .guide-flow-node {
+    left: calc(50% - 1.25rem);
+  }
+  .guide-flow-item:not(:last-child)::before {
+    left: calc(50% - 1px);
+  }
+  .guide-flow-item::after {
+    left: calc(50% - 3rem);
+    width: 3rem;
+  }
+  .guide-flow-item:nth-child(even)::after {
+    left: 50%;
+  }
+  .guide-chapters .guide-step {
+    width: calc(50% - 3rem);
+  }
+  .guide-flow-item:nth-child(4) .guide-step,
+  .guide-flow-item:nth-child(5) .guide-step {
     background: #eff6ff;
   }
 }

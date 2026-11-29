@@ -2,6 +2,17 @@
 
 Last updated: 2026-11-29
 
+## Landing guide flow — 2026-11-29
+
+The public five-step guide now forms a connected flow diagram: a vertical spine
+on phones and alternating illustrated cards around a central spine at wider
+widths. The existing bilingual explanations, local SVG scenes, direct sign-in
+actions, guide link, and reduced-motion behavior remain. Frontend check/build,
+diff check, and 66 mocked Playwright checks passed; six duplicate viewport checks
+were skipped. Vietnamese and English screenshots at 390, 768, 1024 and 1440 px
+showed no clipping or horizontal overflow. Live Auth0 and deployed behavior
+remain unverified.
+
 ## Active scope
 
 Milestone 1: executable city/place sightseeing vertical slice. The product and

@@ -45,7 +45,9 @@ The sign-in card remains a separate white surface with the existing direct
 Google, email/password, registration and email-code actions. On phones it comes
 first, preserving sign-in access in the initial viewport.
 
-The guide reads as five numbered chapters on paper cards. Keep all five local
-SVG illustrations and bilingual explanations. Chapter numbers and generous
-spacing provide hierarchy; avoid fabricated itinerary previews or destination
-recommendations. Existing reduced-motion-aware guide entry behavior remains.
+The guide reads as a connected five-step flow. Use a vertical spine on phones
+and alternating paper cards around a central spine on wider screens. Keep all
+five local SVG illustrations and bilingual explanations. Numbered nodes and
+visible connectors show order; avoid fabricated itinerary previews or
+destination recommendations. Existing reduced-motion-aware guide entry behavior
+remains.
