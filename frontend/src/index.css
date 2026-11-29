@@ -164,14 +164,21 @@
   display: flex;
   padding-left: 3.5rem;
 }
-.guide-flow-item:not(:last-child)::before {
-  content: "";
+.guide-flow-route {
   position: absolute;
   top: 1.25rem;
-  left: 1.25rem;
-  width: 2px;
+  left: 0;
+  width: 2.5rem;
   height: calc(100% + 1.5rem);
-  background: #93c5fd;
+  overflow: visible;
+}
+.guide-flow-route path {
+  fill: none;
+  stroke: #60a5fa;
+  stroke-width: 3;
+  stroke-dasharray: 7 9;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
 }
 .guide-flow-item::after {
   content: "";
@@ -180,7 +187,7 @@
   left: 1.25rem;
   width: 2.25rem;
   height: 2px;
-  background: #93c5fd;
+  background: repeating-linear-gradient(to right, #93c5fd 0 6px, transparent 6px 12px);
 }
 .guide-flow-node {
   position: absolute;
@@ -223,8 +230,7 @@
   .guide-step {
     transition: transform .2s ease-out, box-shadow .2s ease-out, border-color .2s ease-out;
   }
-  .guide-art-mark,
-  .guide-start svg {
+  .guide-art-mark {
     transition: transform .2s ease-out;
   }
 }
@@ -236,12 +242,6 @@
   }
   .guide-step:hover .guide-art-mark {
     transform: translateY(-4px);
-  }
-}
-@media (prefers-reduced-motion: no-preference) {
-  .guide-start:hover svg,
-  .guide-start:focus-visible svg {
-    transform: translateX(-3px);
   }
 }
 .trip-introduction .exploration-art {
@@ -319,8 +319,8 @@
   .guide-flow-node {
     left: calc(50% - 1.25rem);
   }
-  .guide-flow-item:not(:last-child)::before {
-    left: calc(50% - 1px);
+  .guide-flow-route {
+    left: calc(50% - 1.25rem);
   }
   .guide-flow-item::after {
     left: calc(50% - 3rem);

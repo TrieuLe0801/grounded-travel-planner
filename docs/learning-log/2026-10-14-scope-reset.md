@@ -1,5 +1,26 @@
 # Learning Log — 2026-10-14 Scope Reset
 
+## 2026-11-29 — Landing route and save action spacing
+
+The user removed the repeated planning link below the public five-step guide.
+Four curved, dashed decorative segments now connect its numbered steps like a
+map route, without depicting a real journey. The sign-in card heading and its
+direct account actions remain. The live itinerary cover keeps destination,
+date and explicit save in order. Its larger save button fills the action width
+on phones; on wider screens the button and description share a row to reduce
+unused space. Saved-tour details remain read-only.
+
+Frontend check/build and `git diff --check` passed. Focused mocked Playwright
+cover verification passed one check; the full suite passed 66 checks with six
+intentional duplicate viewport skips. Vietnamese and English landing and live
+cover screenshots at 390, 768, 1024 and 1440 px showed no clipping or
+horizontal overflow. The initial concurrent Playwright attempt failed while
+writing artifacts, and a following attempt found a leftover Vite port; after
+stopping that server, the independent full run passed. No matching pre-change
+baseline image was available, so the visual comparison used screenshots from
+before and after the save-action adjustment in this session. Python checks,
+live Auth0/providers and deployment were not run for this frontend-only change.
+
 ## 2026-11-29 — Connected landing guide flow
 
 The user requested graph or flow imagery to make the web guide livelier. The

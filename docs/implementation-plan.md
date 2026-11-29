@@ -141,6 +141,16 @@ diff checks passed. No Auth0, live model, PostgreSQL migration, or deployment
 check ran. Admin changes require the explicit backed-up settings migration;
 the application continues to use environment settings before migration.
 
+## Implemented update: landing route and live save action — 2026-11-29
+
+The public guide keeps five illustrated bilingual steps, with curved dashed
+decorative connectors through the numbered nodes. Its repeated planning link
+is removed; the sign-in card keeps its heading and direct account actions.
+The live itinerary cover keeps destination, date and explicit save in order.
+Its save button and description now use larger type and more width. Saved
+snapshots remain read-only. Verification is recorded in the current learning
+log and project status.
+
 ## Implemented update: travel-guide redesign — 2026-11-20
 
 The user requested a travel and exploration interface. The landing now uses a

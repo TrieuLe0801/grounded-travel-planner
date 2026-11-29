@@ -2,12 +2,26 @@
 
 Last updated: 2026-11-29
 
+## Landing route and live save action — 2026-11-29
+
+The public guide now connects its five numbered steps with a curved, dashed
+decorative route. Its repeated planning link is removed; the sign-in card and
+direct account actions remain. The live itinerary keeps the save action below
+the date. On phones its larger button fills the action width; on wider screens
+the button and larger description share a row to reduce unused cover space.
+Saved-tour details remain read-only. Frontend check/build, diff check and the
+full mocked Playwright suite passed: 66 checks, six intentional duplicate
+viewport skips. Vietnamese and English screenshots at 390, 768, 1024 and
+1440 px showed no clipping or horizontal overflow. Live Auth0 and deployed
+behavior remain unverified.
+
 ## Landing guide flow — 2026-11-29
 
 The public five-step guide now forms a connected flow diagram: a vertical spine
 on phones and alternating illustrated cards around a central spine at wider
 widths. The existing bilingual explanations, local SVG scenes, direct sign-in
-actions, guide link, and reduced-motion behavior remain. Frontend check/build,
+actions, guide link, and reduced-motion behavior remained at that stage; the
+later update above removes the guide link. Frontend check/build,
 diff check, and 66 mocked Playwright checks passed; six duplicate viewport checks
 were skipped. Vietnamese and English screenshots at 390, 768, 1024 and 1440 px
 showed no clipping or horizontal overflow. Live Auth0 and deployed behavior

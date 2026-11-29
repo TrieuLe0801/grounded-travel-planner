@@ -579,9 +579,22 @@ test("live and saved covers keep the date with the destination", async ({ page }
         } else {
           await expect(save).toBeVisible();
           const action = await save.boundingBox();
+          const description = await cover.locator("#save-tour-description").boundingBox();
           expect(action).not.toBeNull();
+          expect(description).not.toBeNull();
           expect(action!.y).toBeGreaterThanOrEqual(date!.y + date!.height);
           expect(Math.abs(action!.x - title!.x)).toBeLessThanOrEqual(2);
+          expect(action!.height).toBeGreaterThanOrEqual(48);
+          const rowWidth = await save.evaluate((button) => button.parentElement!.getBoundingClientRect().width);
+          if (width < 640) {
+            expect(Math.abs(action!.width - rowWidth)).toBeLessThanOrEqual(2);
+            expect(description!.y).toBeGreaterThan(action!.y + action!.height);
+          } else {
+            expect(action!.width / rowWidth).toBeGreaterThanOrEqual(0.35);
+            expect(action!.width / rowWidth).toBeLessThanOrEqual(0.4);
+            expect(description!.x).toBeGreaterThan(action!.x + action!.width);
+            expect(Math.abs(description!.y - action!.y)).toBeLessThanOrEqual(2);
+          }
         }
         await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
         await page.screenshot({ path: testInfo.outputPath(`cover-${saved ? "saved" : "live"}-${language}-${width}.png`), fullPage: true });
