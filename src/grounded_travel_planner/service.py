@@ -261,6 +261,7 @@ class TravelPlannerService:
         session_summary: str = "",
         conversation_history: list[ConversationTurn] | None = None,
         language: Language = "vi",
+        progress_callback: Callable[[str], None] | None = None,
     ) -> AgentResponse:
         """Return the committed plan or the untouched previous plan."""
 
@@ -299,13 +300,23 @@ class TravelPlannerService:
                 else None
             )
             with turn_model_settings(model_settings):
-                result = self.graph.invoke(
-                    initial_state,
-                    config={
-                        "recursion_limit": self.config.graph_step_limit + 2,
-                        "metadata": trace_metadata,
-                    },
-                )
+                graph_config = {
+                    "recursion_limit": self.config.graph_step_limit + 2,
+                    "metadata": trace_metadata,
+                }
+                if progress_callback is None:
+                    result = self.graph.invoke(initial_state, config=graph_config)
+                else:
+                    # Each update is emitted after its graph node completes. Keep
+                    # the last response and all state fields just as invoke does.
+                    result = dict(initial_state)
+                    for update in self.graph.stream(
+                        initial_state, config=graph_config, stream_mode="updates"
+                    ):
+                        for node_name, values in update.items():
+                            if isinstance(values, dict):
+                                result.update(values)
+                            progress_callback(node_name)
             response = result.get("response")
             if isinstance(response, AgentResponse):
                 return response

@@ -106,6 +106,57 @@ test("planner submits a fourteen-day request", async ({ page }) => {
   expect(payload.message).toContain("14 ngày");
 });
 
+test("itinerary creation shows server stage percentage until completion", async ({ page }) => {
+  await mockWorkspace(page);
+  let phase: "idle" | "queued" | "search" | "done" = "idle";
+  let language: "vi" | "en" = "vi";
+  const session = () => ({
+    language,
+    plan: phase === "done" ? plan : null,
+    pending: phase === "queued" || phase === "search",
+    progress: phase === "queued"
+      ? { percent: 0, stage: "queued" }
+      : phase === "search"
+        ? { percent: 45, stage: "tavily_tool" }
+        : null,
+    response: phase === "done" ? { status: "committed", message: "Done", validation_issues: [] } : null,
+    conversation: [],
+  });
+  await page.unroute("**/api/session");
+  await page.route("**/api/session", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify(session()) }));
+  await page.route("**/api/session/language", (route) => {
+    language = "en";
+    return route.fulfill({ contentType: "application/json", body: JSON.stringify(session()) });
+  });
+  await page.route("**/api/turns", (route) => {
+    phase = "queued";
+    return route.fulfill({ contentType: "application/json", body: '{"accepted":true}' });
+  });
+  await page.route("**/api/visuals?*", (route) => route.fulfill({ contentType: "application/json", body: '{"visuals_by_entry":{}}' }));
+  await page.goto("/");
+  await page.getByLabel("Điểm đến").fill("Huế");
+  await page.getByRole("button", { name: "Tạo lịch trình" }).click();
+  const progress = page.getByRole("progressbar", { name: "Tiến độ tạo lịch trình" });
+  await expect(progress).toHaveAttribute("aria-valuenow", "0");
+  await expect(page.getByText("0%", { exact: true })).toBeVisible();
+
+  phase = "search";
+  await expect(progress).toHaveAttribute("aria-valuenow", "45");
+  await expect(page.getByText("45%", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Chuyển sang tiếng Anh" }).click();
+  await expect(page.getByRole("progressbar", { name: "Itinerary creation progress" })).toHaveAttribute("aria-valuenow", "45");
+
+  phase = "done";
+  await expect(page.getByRole("progressbar")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Hà Nội" })).toBeVisible();
+});
+
+test("chat pending state does not show itinerary percentage", async ({ page }) => {
+  await mockWorkspace(page, { withPlan: true, pending: true });
+  await page.goto("/");
+  await expect(page.getByRole("progressbar")).toHaveCount(0);
+});
+
 test("plan keeps source and estimates visible and chat offers edit examples", async ({ page }) => {
   await mockWorkspace(page, { withPlan: true });
   await page.goto("/");
@@ -208,7 +259,7 @@ test("language and calendar controls meet the 44px touch target", async ({ page 
   for (const control of await calendar.getByRole("combobox").all()) {
     expect((await control.boundingBox())?.height).toBeGreaterThanOrEqual(44);
   }
-  expect((await calendar.getByRole("textbox", { name: "Năm" }).boundingBox())?.height).toBeGreaterThanOrEqual(44);
+  await expect(calendar.getByRole("combobox", { name: "Năm" })).toBeVisible();
 });
 
 test("calendar jumps to month and year before changing the departure date", async ({ page }) => {
@@ -220,10 +271,10 @@ test("calendar jumps to month and year before changing the departure date", asyn
   await trigger.click();
   const calendar = page.getByRole("dialog", { name: "Ngày bắt đầu" });
   const month = calendar.getByRole("combobox", { name: "Tháng" });
-  const year = calendar.getByRole("textbox", { name: "Năm" });
+  const year = calendar.getByRole("combobox", { name: "Năm" });
   await month.selectOption("06");
-  await year.fill("2032");
-  await year.press("Enter");
+  await year.selectOption("2032");
+  await year.focus();
   await expect(year).toBeFocused();
   await expect(calendar.locator("#start-date-calendar-title")).toContainText("2032");
   await expect(month).toHaveValue("06");
@@ -238,31 +289,30 @@ test("calendar jumps to month and year before changing the departure date", asyn
   expect((await request).postDataJSON().request.start_date).toBe("2032-06-15");
 });
 
-test("calendar year entry handles invalid text and keeps quick navigation consistent", async ({ page }) => {
+test("calendar year selection follows month navigation", async ({ page }) => {
   await mockWorkspace(page);
   await page.goto("/");
   await page.getByRole("button", { name: "Ngày bắt đầu" }).click();
   const calendar = page.getByRole("dialog", { name: "Ngày bắt đầu" });
   const month = calendar.getByRole("combobox", { name: "Tháng" });
-  const year = calendar.getByRole("textbox", { name: "Năm" });
-  const originalYear = await year.inputValue();
-  await year.fill("abcd");
-  await year.press("Enter");
-  await expect(year).toHaveValue(originalYear);
-  await year.fill("2033");
+  const year = calendar.getByRole("combobox", { name: "Năm" });
+  await year.selectOption("2033");
   await month.selectOption("09");
   await expect(calendar.locator("#start-date-calendar-title")).toContainText("2033");
   await expect(month).toHaveValue("09");
+  await calendar.getByRole("button", { name: "Tháng sau" }).click();
+  await expect(month).toHaveValue("10");
+  await expect(year).toHaveValue("2033");
 });
 
-test("calendar commits typed year before choosing a day", async ({ page }) => {
+test("calendar commits selected year only after choosing a day", async ({ page }) => {
   await mockWorkspace(page);
   await page.goto("/");
   const trigger = page.getByRole("button", { name: "Ngày bắt đầu" });
   await trigger.click();
   const calendar = page.getByRole("dialog", { name: "Ngày bắt đầu" });
-  const year = calendar.getByRole("textbox", { name: "Năm" });
-  await year.fill("2034");
+  const year = calendar.getByRole("combobox", { name: "Năm" });
+  await year.selectOption("2034");
   await expect(calendar.locator("#start-date-calendar-title")).toContainText("2034");
   await calendar.getByRole("button", { name: /15.*2034/ }).click();
   await expect(page.getByRole("button", { name: "Ngày bắt đầu" }).locator("#start-date-value")).toContainText("2034");
@@ -278,9 +328,10 @@ test("calendar quick controls keep keyboard access and fit localized viewports",
     await trigger.click();
     const calendar = page.getByRole("dialog", { name: "Start date" });
     const month = calendar.getByRole("combobox", { name: "Month" });
-    const year = calendar.getByRole("textbox", { name: "Year" });
+    const year = calendar.getByRole("combobox", { name: "Year" });
     await month.selectOption("06");
-    await year.fill("2032");
+    await year.selectOption("2032");
+    await year.focus();
     await expect(year).toBeFocused();
     await expect(month).toHaveValue("06");
     const day = calendar.getByRole("button", { name: /15.*2032/ });

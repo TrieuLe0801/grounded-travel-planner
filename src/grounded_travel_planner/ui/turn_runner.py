@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
-from threading import BoundedSemaphore
+from threading import BoundedSemaphore, Lock
 from uuid import uuid4
 
 from grounded_travel_planner.contracts import (
@@ -20,6 +20,37 @@ from grounded_travel_planner.i18n import Language, localized
 from grounded_travel_planner.service import TravelPlannerService
 from grounded_travel_planner.usage import account_usage_context
 
+_PLAN_PROGRESS = {
+    "coordinator_route": 15,
+    "planner_prepare": 25,
+    "tavily_tool": 45,
+    "planner_delegate": 75,
+    "validate_candidate": 90,
+    "chat_respond": 95,
+}
+
+
+class TurnProgress:
+    """Thread-safe completed-stage snapshot for a new itinerary turn."""
+
+    def __init__(self) -> None:
+        self._lock = Lock()
+        self._percent = 0
+        self._stage = "queued"
+
+    def update(self, stage: str) -> None:
+        percent = _PLAN_PROGRESS.get(stage)
+        if percent is None:
+            return
+        with self._lock:
+            if percent > self._percent:
+                self._percent = percent
+                self._stage = stage
+
+    def snapshot(self) -> dict[str, str | int]:
+        with self._lock:
+            return {"percent": self._percent, "stage": self._stage}
+
 
 @dataclass(frozen=True)
 class PendingTurn:
@@ -32,6 +63,7 @@ class PendingTurn:
     request: TripRequest | None
     future: Future[AgentResponse]
     language: Language = "vi"
+    progress: TurnProgress | None = None
 
 
 class TurnCapacityExceeded(RuntimeError):
@@ -66,6 +98,7 @@ class TurnRunner:
         conversation_history: list[ConversationTurn] | None = None,
         language: Language = "vi",
         account_id: str | None = None,
+        track_progress: bool = False,
     ) -> PendingTurn:
         """Capture a turn before scheduling it on the shared bounded executor."""
 
@@ -79,6 +112,11 @@ class TurnRunner:
             captured_message = str(message)
             captured_summary = bounded_summary(session_summary)
             captured_history = bounded_history(conversation_history or [])
+            progress = (
+                TurnProgress()
+                if track_progress and captured_request and not captured_plan
+                else None
+            )
             future = self._executor.submit(
                 self._run_turn,
                 service,
@@ -90,6 +128,7 @@ class TurnRunner:
                 captured_history,
                 language,
                 account_id,
+                progress,
             )
         except Exception:
             self._pending_slots.release()
@@ -103,6 +142,7 @@ class TurnRunner:
             request=captured_request,
             language=language,
             future=future,
+            progress=progress,
         )
 
     def _release_pending_slot(self, _: Future[AgentResponse]) -> None:
@@ -132,20 +172,24 @@ class TurnRunner:
         conversation_history: list[ConversationTurn],
         language: Language,
         account_id: str | None,
+        progress: TurnProgress | None,
     ) -> AgentResponse:
         """Invoke the service from a worker with captured data only."""
 
         try:
             with account_usage_context(account_id):
-                return service.handle_turn(
-                    thread_id=thread_id,
-                    message=message,
-                    current_plan=current_plan,
-                    request=request,
-                    session_summary=session_summary,
-                    conversation_history=conversation_history,
-                    language=language,
-                )
+                turn_kwargs = {
+                    "thread_id": thread_id,
+                    "message": message,
+                    "current_plan": current_plan,
+                    "request": request,
+                    "session_summary": session_summary,
+                    "conversation_history": conversation_history,
+                    "language": language,
+                }
+                if progress is not None:
+                    turn_kwargs["progress_callback"] = progress.update
+                return service.handle_turn(**turn_kwargs)
         except Exception:  # noqa: BLE001 - the UI must remain responsive
             return TurnRunner._provider_error(current_plan, language)
 

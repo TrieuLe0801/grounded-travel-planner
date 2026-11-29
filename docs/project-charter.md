@@ -1,7 +1,7 @@
 # Project Charter
 
 Status: Active
-Last updated: 2026-11-23
+Last updated: 2026-11-29
 
 ## Product
 
@@ -31,7 +31,10 @@ Python HTTP adapter. The earlier Streamlit interface remains available during
 migration; the Coordinator/Planner/Chat runtime and validation rules are shared.
 
 The itinerary page uses plain-language progress feedback while creating an
-itinerary. Chat progress stays in the chat panel. The itinerary page shows a
+itinerary. For a new itinerary, it also shows a percentage based on completed
+processing stages; the percentage does not estimate remaining time. The
+trip-start calendar offers month and year selectors before the user chooses a
+day. Chat progress stays in the chat panel. The itinerary page shows a
 completion notice for a committed itinerary change or a rejected change, but
 not for an ordinary chat response.
 

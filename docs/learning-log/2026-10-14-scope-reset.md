@@ -1,5 +1,31 @@
 # Learning Log — 2026-10-14 Scope Reset
 
+## 2026-11-29 — Year selector and itinerary creation progress
+
+The user requested a year selector instead of typed entry in the start-date
+calendar and a visible percentage while creating a tour. React now offers a
+sliding, localized year list. Selecting a month or year only changes the viewed
+calendar; choosing a day commits the ISO date. Month arrows, day keyboard
+navigation, Escape/focus return and 44 px targets remain.
+
+The web API exposes a session-owned progress snapshot for a new itinerary turn.
+The background runner updates it after completed LangGraph nodes and keeps it
+below 100 while pending; the UI displays the stage and percentage in Vietnamese
+or English. This is stage progress, not an estimate of remaining minutes. Chat
+progress remains in its panel, and Streamlit retains the existing graph invoke
+path through an explicit web-only opt-in. Result collection clears progress.
+
+Focused Python and browser tests passed. Final verification passed 306 offline
+tests with one optional PostgreSQL skip; frontend check/build, isort, Black,
+flake8, Ruff and diff checks passed. The mocked Playwright suite passed 65
+checks with five intentional duplicate viewport skips. Tester reviewed calendar
+and progress screenshots at 390, 768 and 1440 px in Vietnamese and English;
+all 12 cases had viewport-sized scroll width and no observed clipping. A first
+pytest collection needed the four CI model environment variables. A concurrent
+pytest/build rerun briefly raced while Vite rewrote `frontend/dist`; the
+sequential rerun passed. Live providers, Auth0 and deployed behavior were not
+tested; no deployment ran.
+
 ## 2026-11-28 — Validated itinerary and saved-tour cover layout
 
 The user reported an unreasonable text layout in the cover above the validated
