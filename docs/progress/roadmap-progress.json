@@ -1,6 +1,6 @@
 {
-  "version": 139,
-  "updated": "2026-11-26",
+  "version": 140,
+  "updated": "2026-11-29",
   "active_scope": "city-place-sightseeing-webapp",
   "current_milestone": "Milestone 1: executable city/place sightseeing vertical slice",
   "workstreams": [
@@ -21,7 +21,7 @@
     {
       "id": "web-ui",
       "state": "Travel-guide redesign implemented; mocked browser QA passed; live QA pending",
-      "summary": "Travel-guide redesign remains. React and Streamlit accept up to 14 days; mocked React checks cover 14-day submission and navigation. Frontend check/build and 48 mocked Chromium checks passed; two duplicate viewport sweeps skipped. Live Auth0, providers and deployed behavior remain unverified."
+      "summary": "Travel-guide redesign remains. React and Streamlit accept up to 14 days. React start-date year selection and web-only stage-based itinerary progress are implemented; progress is not a time estimate. Offline tests passed 306 with one optional PostgreSQL skip. Frontend check/build and 65 mocked browser checks passed with five intentional viewport skips. Live Auth0, providers and deployed behavior remain unverified."
     },
     {
       "id": "saved-tours",
@@ -54,10 +54,10 @@
     "session_effect": "App recreation cleared session-only itinerary, conversation and pending-turn state."
   },
   "latest_offline_checks": {
-    "date": "2026-11-24",
-    "result": "276 passed; 1 optional PostgreSQL archive test skipped because opt-in settings were unset.",
+    "date": "2026-11-29",
+    "result": "306 passed; 1 optional PostgreSQL archive test skipped because opt-in settings were unset.",
     "python_and_frontend_checks": "isort, Black, flake8, Ruff and frontend typecheck/build passed.",
-    "mocked_browser_checks": "50 passed; 2 duplicate mobile viewport sweeps skipped. Remember-login checkbox and query behavior passed in Chromium.",
+    "mocked_browser_checks": "65 passed; 5 intentional duplicate viewport checks skipped. Year selection, ISO submission, itinerary stage percentage, locale change and chat separation passed.",
     "live_checks": "PostgreSQL remember-login schema migration was applied twice after a 13 MB backup and temporary restore; 9 users, 55 sessions and 19 tours matched. After restart, public /api/auth/me with invalid cookie changed from HTTP 503 to 200 unauthenticated. No live Auth0, real elapsed persistent browser sign-in or authenticated browser flow ran. Offline remember-login update passed 281 tests and 52 mocked Playwright checks. Live 14-day model and provider quality remain unverified.",
     "checks_during_2026_11_17_rebuild": "No test suite ran."
   },

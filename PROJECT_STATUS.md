@@ -1,6 +1,6 @@
 # Project Status
 
-Last updated: 2026-11-28
+Last updated: 2026-11-29
 
 ## Active scope
 
@@ -9,6 +9,22 @@ runtime contract live in the [project charter](docs/project-charter.md) and
 accepted ADRs. This file records the current evidence and remaining acceptance
 work; historical implementation detail belongs in the plan, learning log, CI
 runs and experiment records.
+
+## Year selection and itinerary progress — 2026-11-29
+
+The React start-date calendar now selects a year from a sliding list instead of
+requiring typed input. Selecting a month or year changes the viewed calendar;
+selecting a day commits the date. The web itinerary creation view shows a
+session-owned percentage based on completed LangGraph stages, from 0 while
+queued to at most 95 while pending. It is a stage indicator, not a remaining-time
+estimate. Chat keeps its separate progress feedback. Streamlit keeps its prior
+graph invocation path. Offline and mocked browser verification is recorded in
+the current learning log. Frontend check/build and all four Python quality
+checks passed. Offline tests passed 306 with one optional PostgreSQL skip; the
+mocked Playwright suite passed 65 with five intentional duplicate viewport
+skips. Calendar and progress screenshots in Vietnamese and English at 390,
+768 and 1440 px showed no clipping or horizontal overflow. Live providers,
+Auth0 and deployed behavior remain untested.
 
 ## Itinerary cover layout — 2026-11-28
 
@@ -23,10 +39,9 @@ overflow. Deployed behavior remains unverified.
 
 ## Departure date picker — 2026-11-28
 
-The React trip-start calendar now lets users select a month and enter a year
-directly before choosing a day. Previous/next arrows, keyboard navigation,
-localized labels, and ISO submission remain. A valid four-digit year updates
-the viewed calendar immediately; invalid input resets safely. Frontend check
+The earlier React trip-start calendar let users select a month and enter a year
+directly before choosing a day. The 2026-11-29 update above replaces the year
+input with a selector. At this earlier stage, frontend check
 and build passed. The full mocked Playwright suite passed 60 checks with four
 intentional duplicate skips; open-calendar screenshots at 390 and 1440 px
 showed no clipping. Live Auth0 and deployed behavior were not checked.

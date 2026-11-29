@@ -59,6 +59,10 @@ class _GatedService:
 
     def handle_turn(self, **kwargs: object) -> AgentResponse:
         self.calls.append(kwargs)
+        callback = kwargs.get("progress_callback")
+        if callable(callback):
+            callback("coordinator_route")
+            callback("planner_prepare")
         self.entered.set()
         assert self.release.wait(timeout=2)
         return AgentResponse(
@@ -155,6 +159,50 @@ def test_turn_runner_exception_returns_vietnamese_provider_error_and_prior_plan(
     assert response.current_plan == prior_plan
     assert response.current_plan is not prior_plan
     assert response.validation_issues[0].code == "background_turn_failure"
+
+
+def test_new_trip_progress_tracks_completed_stages_only() -> None:
+    service = _GatedService()
+    runner = TurnRunner(max_workers=1)
+    pending = runner.submit(
+        service,  # type: ignore[arg-type]
+        thread_id="thread-progress",
+        message="Create Hue trip",
+        current_plan=None,
+        request=TripRequest(
+            destination="Hue", start_date=date(2026, 11, 1), day_count=1
+        ),
+        track_progress=True,
+    )
+    assert service.entered.wait(timeout=1)
+    assert pending.progress is not None
+    assert pending.progress.snapshot() == {
+        "percent": 25,
+        "stage": "planner_prepare",
+    }
+    pending.progress.update("coordinator_route")
+    assert pending.progress.snapshot()["percent"] == 25
+    service.release.set()
+    assert pending.future.result(timeout=2).committed is True
+
+
+def test_new_trip_without_progress_opt_in_keeps_plain_service_call() -> None:
+    service = _GatedService()
+    runner = TurnRunner(max_workers=1)
+    pending = runner.submit(
+        service,  # type: ignore[arg-type]
+        thread_id="thread-default",
+        message="Create Hue trip",
+        current_plan=None,
+        request=TripRequest(
+            destination="Hue", start_date=date(2026, 11, 1), day_count=1
+        ),
+    )
+    assert service.entered.wait(timeout=1)
+    assert pending.progress is None
+    assert "progress_callback" not in service.calls[0]
+    service.release.set()
+    assert pending.future.result(timeout=2).committed is True
 
 
 def test_turn_runner_releases_global_capacity_after_completion_without_collecting() -> (

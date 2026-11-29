@@ -353,6 +353,11 @@ def _session_payload(
         ),
         "response": _response_payload(response or session.response, session.language),
         "pending": session.pending is not None,
+        "progress": (
+            session.pending.progress.snapshot()
+            if session.pending is not None and session.pending.progress is not None
+            else None
+        ),
         "language": session.language,
         "conversation": [turn.model_dump(mode="json") for turn in session.conversation],
     }
@@ -750,6 +755,7 @@ def create_app(
                     ],
                     language=session.language,
                     account_id=session.owner_user_id,
+                    track_progress=True,
                 )
             except TurnCapacityExceeded as error:
                 rate_limiter.refund(quota)

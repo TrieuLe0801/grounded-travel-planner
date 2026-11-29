@@ -1297,6 +1297,52 @@ def test_valid_create_searches_once_and_commits_grounded_plan() -> None:
     }
 
 
+def test_streamed_create_reports_completed_graph_steps_and_matches_invoke() -> None:
+    candidate = plan()
+    day_two = candidate.entries[0].model_copy(
+        update={
+            "id": "entry_day_2",
+            "day_index": 2,
+            "place": candidate.entries[0].place.model_copy(
+                update={"place_id": "place_day_2", "name": "Hue Museum"}
+            ),
+        }
+    )
+    grounded = candidate.model_copy(update={"entries": [*candidate.entries, day_two]})
+    request = TripRequest(destination="Hue", start_date=date(2026, 11, 1), day_count=2)
+    ordinary, _, _, _ = service_for(IntentAction.CREATE_TRIP, grounded)
+    streamed, _, _, _ = service_for(IntentAction.CREATE_TRIP, grounded)
+    stages: list[str] = []
+
+    baseline = ordinary.handle_turn(
+        thread_id="thread-ordinary", message="Create Hue trip", request=request
+    )
+    observed = streamed.handle_turn(
+        thread_id="thread-streamed",
+        message="Create Hue trip",
+        request=request,
+        progress_callback=stages.append,
+    )
+
+    assert observed.status is baseline.status is ResponseStatus.COMMITTED
+    assert observed.committed is baseline.committed is True
+    assert observed.current_plan is not None
+    assert baseline.current_plan is not None
+    assert observed.current_plan.model_dump(exclude={"plan_id"}) == (
+        baseline.current_plan.model_dump(exclude={"plan_id"})
+    )
+    assert observed.search_calls == baseline.search_calls == 1
+    assert observed.graph_steps == baseline.graph_steps
+    assert stages == [
+        "coordinator_route",
+        "planner_prepare",
+        "tavily_tool",
+        "planner_delegate",
+        "validate_candidate",
+        "chat_respond",
+    ]
+
+
 @pytest.mark.parametrize(
     "invalid_plan", [pytest.param({}, id="omitted"), {"plan": None}]
 )

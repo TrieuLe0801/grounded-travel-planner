@@ -98,6 +98,9 @@ class FakeTravelPlannerService:
         current_plan = kwargs.get("current_plan")
         request = kwargs.get("request")
         if message == "block":
+            callback = kwargs.get("progress_callback")
+            if callable(callback):
+                callback("planner_prepare")
             self.block_started.set()
             assert self.release_block.wait(timeout=3)
         if message == "reject":
@@ -232,6 +235,42 @@ def test_pending_turn_rejects_competing_submission() -> None:
     completed = client.get("/api/session")
     assert completed.status_code == 200
     assert completed.json()["pending"] is False
+
+
+def test_initial_trip_progress_is_session_owned_and_clears_after_completion() -> None:
+    service = FakeTravelPlannerService()
+    runner = _SignallingTurnRunner()
+    app = create_app(
+        service, FakeVisualService(), turn_runner=runner, require_auth=False
+    )
+    first = TestClient(app, base_url="https://localhost")
+    second = TestClient(app, base_url="https://localhost")
+    _start(first)
+    _start(second)
+    accepted = first.post(
+        "/api/turns",
+        json={
+            "message": "block",
+            "request": {
+                "destination": "Hue",
+                "start_date": "2026-11-01",
+                "day_count": 1,
+            },
+        },
+    )
+    assert accepted.status_code == 202
+    assert service.block_started.wait(timeout=1)
+    pending = first.get("/api/session").json()
+    assert pending["pending"] is True
+    assert pending["progress"] == {"percent": 25, "stage": "planner_prepare"}
+    assert second.get("/api/session").json()["progress"] is None
+
+    service.release_block.set()
+    assert runner.completed.wait(timeout=1)
+    result = first.get("/api/session").json()
+    assert result["pending"] is False
+    assert result["progress"] is None
+    assert result["plan"]["destination"] == "Hue"
 
 
 def test_global_turn_capacity_rejects_another_session_without_mutating_it() -> None:

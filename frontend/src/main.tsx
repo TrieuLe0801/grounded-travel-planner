@@ -93,6 +93,7 @@ type ApiState = {
   language: Language;
   plan: Plan | null;
   pending: boolean;
+  progress?: { percent: number; stage: string } | null;
   response: TurnResponse | null;
   visuals_by_entry?: Record<string, Visual>;
   conversation: {
@@ -304,7 +305,6 @@ function StartDatePicker({
   const [open, setOpen] = useState(false);
   const [viewMonth, setViewMonth] = useState(value.slice(0, 7));
   const [focusedDate, setFocusedDate] = useState(value);
-  const [yearDraft, setYearDraft] = useState(value.slice(0, 4));
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const dayButtonRefs = useRef(new Map<string, HTMLButtonElement>());
@@ -325,6 +325,11 @@ function StartDatePicker({
     value: String(index + 1).padStart(2, "0"),
     label: monthNameFormat.format(new Date(Date.UTC(2021, index, 1, 12))),
   }));
+  const viewedYear = Number(viewMonth.slice(0, 4));
+  const yearOptions = Array.from(
+    { length: Math.min(9999, viewedYear + 30) - Math.max(1000, viewedYear - 10) + 1 },
+    (_, index) => Math.max(1000, viewedYear - 10) + index,
+  );
   const weekdayFormat = new Intl.DateTimeFormat(locale, {
     weekday: "short",
     timeZone: "UTC",
@@ -370,10 +375,6 @@ function StartDatePicker({
       focusDayAfterChange.current = false;
     }
   }, [focusedDate, open]);
-
-  useEffect(() => {
-    setYearDraft(viewMonth.slice(0, 4));
-  }, [viewMonth]);
 
   useEffect(() => {
     if (!open) return;
@@ -428,14 +429,6 @@ function StartDatePicker({
     focusDayAfterChange.current = false;
     setViewMonth(nextMonth);
     setFocusedDate(`${nextMonth}-01`);
-  };
-
-  const commitYear = () => {
-    if (/^[1-9]\d{3}$/.test(yearDraft)) {
-      jumpToMonth(yearDraft, viewMonth.slice(5, 7));
-    } else {
-      setYearDraft(viewMonth.slice(0, 4));
-    }
   };
 
   const handleDayKeyDown = (
@@ -537,10 +530,7 @@ function StartDatePicker({
               <select
                 aria-label={labels.calendarMonth}
                 value={viewMonth.slice(5, 7)}
-                onChange={(event) => jumpToMonth(
-                  /^[1-9]\d{3}$/.test(yearDraft) ? yearDraft : viewMonth.slice(0, 4),
-                  event.target.value,
-                )}
+                onChange={(event) => jumpToMonth(viewMonth.slice(0, 4), event.target.value)}
                 className="mt-1 min-h-11 w-full rounded-lg border border-slate-300 bg-white px-2 text-sm text-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600"
               >
                 {monthOptions.map((month) => (
@@ -550,29 +540,14 @@ function StartDatePicker({
             </label>
             <label className="text-xs font-semibold text-slate-700">
               {labels.calendarYear}
-              <input
-                type="text"
-                inputMode="numeric"
-                pattern="[0-9]{4}"
-                maxLength={4}
+              <select
                 aria-label={labels.calendarYear}
-                value={yearDraft}
-                onChange={(event) => {
-                  const next = event.target.value;
-                  setYearDraft(next);
-                  if (/^[1-9]\d{3}$/.test(next)) {
-                    jumpToMonth(next, viewMonth.slice(5, 7));
-                  }
-                }}
-                onBlur={commitYear}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") {
-                    event.preventDefault();
-                    commitYear();
-                  }
-                }}
+                value={viewMonth.slice(0, 4)}
+                onChange={(event) => jumpToMonth(event.target.value, viewMonth.slice(5, 7))}
                 className="mt-1 min-h-11 w-full rounded-lg border border-slate-300 bg-white px-2 text-center text-sm text-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600"
-              />
+              >
+                {yearOptions.map((year) => <option key={year} value={year}>{year}</option>)}
+              </select>
             </label>
           </div>
           <table
@@ -1849,6 +1824,15 @@ function App() {
   const activeLanguage = auth?.authenticated && auth.access_status === "active"
     ? state.language : landingLanguage;
   const labels = text(activeLanguage);
+  const progressStages: Record<string, string> = {
+    queued: labels.progressQueued,
+    coordinator_route: labels.progressCoordinator,
+    planner_prepare: labels.progressPrepare,
+    tavily_tool: labels.progressSearch,
+    planner_delegate: labels.progressPlanner,
+    validate_candidate: labels.progressValidate,
+    chat_respond: labels.progressRespond,
+  };
   const showTurnStatus = Boolean(
     state.response &&
       (lastTurnSource === "itinerary" ||
@@ -3046,14 +3030,32 @@ function App() {
                 {labels[requestError]}
               </p>
             )}
-            {state.pending && lastTurnSource === "itinerary" && (
+            {state.pending && (lastTurnSource === "itinerary" || state.progress) && (
               <section
-                className="mt-7 flex items-center gap-3 rounded-2xl border border-blue-200 bg-blue-50 p-4 text-blue-900"
+                className="mt-7 rounded-2xl border border-blue-200 bg-blue-50 p-4 text-blue-900"
                 role="status"
                 aria-live="polite"
               >
-                <LoaderCircle className="animate-spin" />
-                {labels.pending}
+                <div className="flex items-center gap-3">
+                  <LoaderCircle className="size-5 shrink-0 animate-spin" aria-hidden="true" />
+                  <span className="font-semibold">{labels.pending}</span>
+                  {state.progress && <span className="ml-auto font-bold tabular-nums">{state.progress.percent}%</span>}
+                </div>
+                {state.progress && <>
+                  <div
+                    role="progressbar"
+                    aria-label={labels.progressLabel}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={state.progress.percent}
+                    aria-valuetext={`${state.progress.percent}% · ${progressStages[state.progress.stage] || labels.progressQueued}`}
+                    className="mt-3 h-2 overflow-hidden rounded-full bg-blue-200"
+                  >
+                    <div className="h-full rounded-full bg-primary transition-[width] duration-300 motion-reduce:transition-none" style={{ width: `${state.progress.percent}%` }} />
+                  </div>
+                  <p className="mt-2 text-sm">{progressStages[state.progress.stage] || labels.progressQueued}</p>
+                  <p className="mt-1 text-xs text-blue-800">{labels.progressNote}</p>
+                </>}
               </section>
             )}
             {showTurnStatus && (
