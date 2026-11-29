@@ -69,6 +69,7 @@ type Entry = {
   };
 };
 type Plan = {
+  plan_id?: string;
   destination: string;
   start_date: string;
   day_count: number;
@@ -1099,6 +1100,7 @@ function ChatWidget({
   requestError,
   onSend,
   language,
+  saveButtonRef,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -1111,9 +1113,11 @@ function ChatWidget({
   requestError: LocalizedMessage;
   onSend: (message: string) => Promise<boolean>;
   language: Language;
+  saveButtonRef: { current: HTMLButtonElement | null };
 }) {
   const labels = text(language);
   const inputRef = useRef<HTMLInputElement>(null);
+  const launcherRef = useRef<HTMLButtonElement>(null);
   const messages: ChatMessage[] = state.conversation.map((turn, index) => ({
     id: `session-${index}-${turn.role}`,
     role: turn.role === "assistant" ? "agent" : "user",
@@ -1133,6 +1137,42 @@ function ChatWidget({
       window.removeEventListener("keydown", closeOnEscape);
     };
   }, [onOpenChange, open]);
+
+  useEffect(() => {
+    const launcher = launcherRef.current;
+    if (!launcher) return;
+    let frame = 0;
+    const updatePosition = () => {
+      frame = 0;
+      launcher.style.bottom = "";
+      const save = saveButtonRef.current;
+      if (!save || window.innerWidth >= 768) return;
+      const bounds = save.getBoundingClientRect();
+      const launcherTop = window.innerHeight - 72;
+      const launcherLeft = window.innerWidth - 16 - launcher.offsetWidth;
+      if (
+        bounds.right > launcherLeft &&
+        bounds.left < window.innerWidth - 16 &&
+        bounds.top < window.innerHeight - 16 &&
+        bounds.bottom > launcherTop
+      ) {
+        launcher.style.bottom = `${window.innerHeight - bounds.top + 12}px`;
+      }
+    };
+    const schedulePosition = () => {
+      if (frame) return;
+      frame = window.requestAnimationFrame(updatePosition);
+    };
+    schedulePosition();
+    window.addEventListener("scroll", schedulePosition, { passive: true });
+    window.addEventListener("resize", schedulePosition);
+    return () => {
+      window.removeEventListener("scroll", schedulePosition);
+      window.removeEventListener("resize", schedulePosition);
+      window.cancelAnimationFrame(frame);
+      launcher.style.bottom = "";
+    };
+  }, [saveButtonRef, state.plan]);
 
   const submitChat = (event: FormEvent) => {
     event.preventDefault();
@@ -1272,6 +1312,7 @@ function ChatWidget({
       )}
 
       <button
+        ref={launcherRef}
         type="button"
         onClick={() => onOpenChange(!open)}
         className="fixed bottom-4 right-4 z-40 inline-flex min-h-14 min-w-14 items-center justify-center rounded-full bg-primary text-white shadow-xl shadow-blue-900/20 transition hover:bg-blue-500 focus-visible:ring-4 focus-visible:ring-blue-400 md:hidden"
@@ -1762,6 +1803,8 @@ function App() {
   const [destination, setDestination] = useState("");
   const [startDate, setStartDate] = useState(today);
   const [days, setDays] = useState(2);
+  const hydratedPlanRevision = useRef<string | null>(null);
+  const saveButtonRef = useRef<HTMLButtonElement>(null);
   const [message, setMessage] = useState("");
   const [errors, setErrors] = useState<FormErrors>({});
   const [requestError, setRequestError] = useState<LocalizedMessage>("");
@@ -1875,6 +1918,20 @@ function App() {
   useEffect(() => {
     currentSessionLanguage.current = state.language;
   }, [state.language]);
+  useEffect(() => {
+    const plan = state.plan;
+    if (!plan) {
+      hydratedPlanRevision.current = null;
+      return;
+    }
+    const revision = `${plan.plan_id ?? plan.destination}:${plan.revision}`;
+    if (hydratedPlanRevision.current === revision) return;
+    hydratedPlanRevision.current = revision;
+    setDestination(plan.destination);
+    setStartDate(plan.start_date);
+    setDays(plan.day_count);
+    setErrors({});
+  }, [state.plan]);
   useEffect(() => {
     if (
       view === "profile" &&
@@ -2443,6 +2500,15 @@ function App() {
       setClaimingTours(false);
     }
   };
+  const selectedDestination = destination.trim().replace(/\s+/g, " ");
+  const sameDestination = Boolean(
+    state.plan &&
+    selectedDestination.toLocaleLowerCase() === state.plan.destination.trim().replace(/\s+/g, " ").toLocaleLowerCase(),
+  );
+  const unchangedTrip = Boolean(
+    sameDestination && state.plan &&
+    startDate === state.plan.start_date && days === state.plan.day_count,
+  );
   const makePlan = async (event: FormEvent) => {
     event.preventDefault();
     const next: FormErrors = {};
@@ -2453,7 +2519,8 @@ function App() {
       next.days = "requiredDays";
     setErrors(next);
     if (Object.keys(next).length) return;
-    if (state.plan) {
+    if (unchangedTrip) return;
+    if (state.plan && !sameDestination) {
       if (!window.confirm(labels.confirmReset)) return;
       setSubmitting(true);
       setRequestError("");
@@ -2472,9 +2539,15 @@ function App() {
       }
     }
     await submit({
-      message: state.language === "en" ? `Create a ${days}-day sightseeing itinerary in ${destination.trim()}, starting on ${startDate}.` : `Hãy tạo lịch trình tham quan ${days} ngày tại ${destination.trim()}, bắt đầu ngày ${startDate}.`,
+      message: sameDestination
+        ? state.language === "en"
+          ? `Revise the current ${selectedDestination} itinerary to start on ${startDate} and last ${days} days, preserving existing stops where possible.`
+          : `Điều chỉnh lịch trình hiện tại tại ${selectedDestination} bắt đầu ngày ${startDate}, kéo dài ${days} ngày; giữ các điểm dừng hiện có khi còn phù hợp.`
+        : state.language === "en"
+          ? `Create a ${days}-day sightseeing itinerary in ${selectedDestination}, starting on ${startDate}.`
+          : `Hãy tạo lịch trình tham quan ${days} ngày tại ${selectedDestination}, bắt đầu ngày ${startDate}.`,
       request: {
-        destination: destination.trim(),
+        destination: selectedDestination,
         start_date: startDate,
         day_count: days,
       },
@@ -2540,9 +2613,9 @@ function App() {
       onSubmit={makePlan}
       className="departure-form rounded-3xl border border-blue-100 bg-white p-6 sm:p-8"
     >
-      <p className="journal-eyebrow mb-3"><MapPin size={16} aria-hidden="true" />{labels.yourNextJourney}</p>
+      <p className="journal-eyebrow mb-3"><MapPin size={16} aria-hidden="true" />{sameDestination ? labels.reviseJourney : labels.yourNextJourney}</p>
       <h2 className="font-heading text-xl font-bold tracking-tight">
-        {labels.startJourney}
+        {sameDestination ? labels.adjustJourney : labels.startJourney}
       </h2>
       <div className="mt-6 grid gap-5">
         <label className="font-semibold" htmlFor="destination">
@@ -2611,7 +2684,7 @@ function App() {
           </label>
         </div>
         <button
-          disabled={state.pending || submitting}
+          disabled={state.pending || submitting || unchangedTrip}
           className="inline-flex min-h-12 items-center justify-center justify-self-start gap-2 rounded-xl bg-primary px-5 font-bold text-white shadow-lg shadow-blue-500/25 hover:bg-blue-500 disabled:opacity-60"
         >
           {state.pending && lastTurnSource === "itinerary" ? (
@@ -2619,7 +2692,11 @@ function App() {
           ) : (
             <Sparkles size={18} />
           )}
-          {labels.create}
+          {state.plan
+            ? sameDestination
+              ? labels.createVersion
+              : labels.createNewTrip
+            : labels.create}
         </button>
       </div>
     </form>
@@ -3045,6 +3122,7 @@ function App() {
               </div>
               {departureForm}
             </section>}
+            {state.plan && <section className="trip-departure mb-8 max-w-2xl">{departureForm}</section>}
             {requestError && lastTurnSource !== "chat" && (
               <p
                 className="mt-5 rounded-xl bg-red-50 p-4 text-red-800"
@@ -3097,6 +3175,7 @@ function App() {
                   headerAction={<div className="flex w-full flex-col gap-3">
                     <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:gap-6">
                       <button
+                        ref={saveButtonRef}
                         type="button"
                         onClick={() => void saveTour()}
                         disabled={state.pending || savingTour}
@@ -3130,7 +3209,6 @@ function App() {
                 </p>
               </section>
             )}
-            {state.plan && <section className="trip-departure mt-10 max-w-2xl">{departureForm}</section>}
           </>
         )}
       </main>
@@ -3146,6 +3224,7 @@ function App() {
         requestError={requestError}
         onSend={(sent) => submit({ message: sent }, "chat")}
         language={state.language}
+        saveButtonRef={saveButtonRef}
       />}
       <footer className="mx-auto flex max-w-7xl flex-wrap gap-4 px-4 py-8 text-sm text-slate-500 sm:px-6">
         <span className="inline-flex items-center gap-1">

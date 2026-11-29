@@ -110,6 +110,13 @@ Clicking Home starts a fresh trip session and returns to the itinerary start.
 It clears the live plan, conversation and trip-form draft while preserving the
 selected language, account and saved-tour archive.
 
+The trip selector appears before the live itinerary. Changing the start date
+or day count while keeping the same destination creates a validated revision
+of the current trip, preserving existing stops where possible. Each added day
+needs a grounded stop. Changing the destination starts a new trip. A failed
+revision leaves the current plan unchanged; saving remains an explicit,
+separate action.
+
 ADR 0016 selects account-owned saved tours through Auth0 email OTP; ADR 0021
 adds Auth0 session SSO with that email-code flow as fallback and requires
 sign-in for planner use. The prior account-ownership implementation

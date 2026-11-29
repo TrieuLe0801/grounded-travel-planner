@@ -146,7 +146,9 @@ def _request() -> TripRequest:
 
 def test_create_trip_rejects_missing_middle_days_and_keeps_previous_plan() -> None:
     service, planner = _service(_plan([1, 4, 5, 6, 7]))
-    previous = _plan([1, 2, 3, 4, 5, 6, 7], plan_id="previous")
+    previous = _plan([1, 2, 3, 4, 5, 6, 7], plan_id="previous").model_copy(
+        update={"destination": "Hanoi"}
+    )
 
     response = service.handle_turn(
         thread_id="day-coverage-reject",
@@ -184,6 +186,129 @@ def test_create_trip_commits_when_every_day_has_a_grounded_stop() -> None:
     assert {entry.day_index for entry in response.current_plan.entries} == set(
         range(1, 8)
     )
+
+
+def test_same_destination_date_revision_keeps_identity_stops_and_sources() -> None:
+    previous = _plan([1, 2, 3, 4, 5, 6, 7], plan_id="existing")
+    service, planner = _service(_plan([]))
+    request = TripRequest(
+        destination="  hue  ", start_date=date(2026, 11, 2), day_count=7
+    )
+
+    response = service.handle_turn(
+        thread_id="date-revision",
+        message="Đổi ngày bắt đầu",
+        current_plan=previous,
+        request=request,
+    )
+
+    assert response.status is ResponseStatus.COMMITTED, response.validation_issues
+    revised = response.current_plan
+    assert revised is not None
+    assert (revised.plan_id, revised.revision, revised.start_date) == (
+        previous.plan_id,
+        previous.revision + 1,
+        request.start_date,
+    )
+    assert revised.entries == previous.entries
+    assert planner.prompts == []
+
+
+def test_same_destination_shorter_revision_keeps_retained_stops() -> None:
+    previous = _plan([1, 2, 3, 4, 5, 6, 7], plan_id="existing")
+    service, planner = _service(_plan([]))
+
+    response = service.handle_turn(
+        thread_id="shorter-revision",
+        message="Rút còn 5 ngày",
+        current_plan=previous,
+        request=TripRequest(
+            destination="Hue", start_date=previous.start_date, day_count=5
+        ),
+    )
+
+    assert response.status is ResponseStatus.COMMITTED
+    revised = response.current_plan
+    assert revised is not None
+    assert (revised.plan_id, revised.revision, revised.day_count) == (
+        previous.plan_id,
+        previous.revision + 1,
+        5,
+    )
+    assert revised.entries == previous.entries[:5]
+    assert planner.prompts == []
+
+
+def test_same_destination_extension_requires_grounded_new_day_and_keeps_previous_on_failure() -> (
+    None
+):
+    previous = _plan([1, 2, 3, 4, 5, 6, 7], plan_id="existing")
+    service, planner = _service(_plan([1, 2, 3, 4, 5, 6, 7], day_count=8))
+    request = TripRequest(
+        destination="Hue", start_date=previous.start_date, day_count=8
+    )
+
+    response = service.handle_turn(
+        thread_id="extension-reject",
+        message="Thêm ngày thứ tám",
+        current_plan=previous,
+        request=request,
+    )
+
+    assert response.status is ResponseStatus.REJECTED
+    assert response.current_plan == previous
+    assert response.repair_attempts == 1
+    assert any(
+        issue.code == "requested_change_not_applied"
+        for issue in response.validation_issues
+    )
+    assert len(planner.prompts) == 2
+
+
+def test_same_destination_extension_commits_new_grounded_day_as_revision() -> None:
+    previous = _plan([1, 2, 3, 4, 5, 6, 7], plan_id="existing")
+    service, _planner = _service(_plan([1, 2, 3, 4, 5, 6, 7, 8], day_count=8))
+
+    response = service.handle_turn(
+        thread_id="extension-commit",
+        message="Thêm ngày thứ tám",
+        current_plan=previous,
+        request=TripRequest(
+            destination="Hue", start_date=previous.start_date, day_count=8
+        ),
+    )
+
+    assert response.status is ResponseStatus.COMMITTED, response.validation_issues
+    revised = response.current_plan
+    assert revised is not None
+    assert (revised.plan_id, revised.revision, revised.day_count) == (
+        previous.plan_id,
+        previous.revision + 1,
+        8,
+    )
+    assert revised.entries[:7] == previous.entries
+    assert revised.entries[7].place.source_references == [_source()]
+
+
+def test_changed_destination_creates_new_trip_identity() -> None:
+    previous = _plan([1, 2, 3, 4, 5, 6, 7], plan_id="old-trip").model_copy(
+        update={"destination": "Hanoi", "revision": 4}
+    )
+    service, _planner = _service(_plan([1, 2, 3, 4, 5, 6, 7]))
+
+    response = service.handle_turn(
+        thread_id="changed-destination",
+        message="Đổi sang Huế",
+        current_plan=previous,
+        request=_request(),
+    )
+
+    assert response.status is ResponseStatus.COMMITTED, response.validation_issues
+    new_trip = response.current_plan
+    assert new_trip is not None
+    assert new_trip.destination == "Hue"
+    assert new_trip.plan_id != previous.plan_id
+    assert new_trip.revision == 1
 
 
 def test_fourteen_day_trip_commits_with_one_grounded_stop_per_day() -> None:

@@ -106,3 +106,17 @@ requires a grounded stop, and shortening still preserves retained entries.
 The input, candidate, schedule and source checks remain commit gates. The
 per-turn search and graph limits remain unchanged. Live 14-day output capacity
 and latency require separate measurement before either is claimed.
+
+## User Amendment — 2026-11-29 — Same-Destination Revisions
+
+The trip selector is placed before the live itinerary. A structured request
+that changes the start date or day count while keeping the same destination
+routes to a `revise_trip` intent. It retains the plan identity, increments the
+revision and preserves existing stops where possible. Reducing days removes
+stops beyond the selected duration; adding days requires a grounded stop on
+every added day. Date-only and shorter revisions reuse committed sources
+without new research. Candidate validation still guards schedule and source
+data and preserves the prior plan on failure. A changed destination routes to
+`create_trip` as a new trip. The selector does not submit unchanged values;
+ordinary Chat edits continue through their own intents. Saved snapshots
+remain separate and explicit.
