@@ -2,6 +2,16 @@
 
 Last updated: 2026-11-29
 
+## Progress during itinerary revisions — 2026-11-29
+
+Structured itinerary updates now show the same session-owned stage bar and
+percentage as initial creation while the previous plan remains visible. The
+indicator clears when the turn finishes; ordinary chat keeps its separate
+pending feedback. Offline tests passed 314 with one optional PostgreSQL skip.
+Python quality checks, frontend check/build, diff check and 78 mocked
+Playwright checks passed; six duplicate viewport checks were skipped. Live
+providers, Auth0 and deployed behavior were not tested.
+
 ## Same-destination revisions — 2026-11-29
 
 The trip selector now precedes the live itinerary. Changing its start date or

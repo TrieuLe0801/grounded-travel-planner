@@ -31,7 +31,7 @@ _PLAN_PROGRESS = {
 
 
 class TurnProgress:
-    """Thread-safe completed-stage snapshot for a new itinerary turn."""
+    """Thread-safe completed-stage snapshot for a structured itinerary turn."""
 
     def __init__(self) -> None:
         self._lock = Lock()
@@ -112,11 +112,7 @@ class TurnRunner:
             captured_message = str(message)
             captured_summary = bounded_summary(session_summary)
             captured_history = bounded_history(conversation_history or [])
-            progress = (
-                TurnProgress()
-                if track_progress and captured_request and not captured_plan
-                else None
-            )
+            progress = TurnProgress() if track_progress and captured_request else None
             future = self._executor.submit(
                 self._run_turn,
                 service,

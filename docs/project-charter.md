@@ -30,13 +30,13 @@ The current interface uses JavaScript and Tailwind on the same origin as a thin
 Python HTTP adapter. The earlier Streamlit interface remains available during
 migration; the Coordinator/Planner/Chat runtime and validation rules are shared.
 
-The itinerary page uses plain-language progress feedback while creating an
-itinerary. For a new itinerary, it also shows a percentage based on completed
-processing stages; the percentage does not estimate remaining time. The
-trip-start calendar offers month and year selectors before the user chooses a
-day. Chat progress stays in the chat panel. The itinerary page shows a
-completion notice for a committed itinerary change or a rejected change, but
-not for an ordinary chat response.
+The itinerary page uses plain-language progress feedback while creating or
+revising an itinerary. For a structured itinerary request, it also shows a
+percentage based on completed processing stages; the percentage does not
+estimate remaining time. The trip-start calendar offers month and year
+selectors before the user chooses a day. Chat progress stays in the chat panel.
+The itinerary page shows a completion notice for a committed itinerary change
+or a rejected change, but not for an ordinary chat response.
 
 The public React entry is a bilingual introduction page. Its app description
 explains sightseeing planning and its purpose without describing sign-in

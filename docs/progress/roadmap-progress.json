@@ -1,5 +1,5 @@
 {
-  "version": 143,
+  "version": 144,
   "updated": "2026-11-29",
   "active_scope": "city-place-sightseeing-webapp",
   "current_milestone": "Milestone 1: executable city/place sightseeing vertical slice",
@@ -21,7 +21,7 @@
     {
       "id": "web-ui",
       "state": "Travel-guide redesign implemented; mocked browser QA passed; live QA pending",
-      "summary": "Travel-guide redesign remains. The public five-step guide has curved dashed decorative connectors and no repeated planning link; direct sign-in remains. The live save action is larger and uses the cover width more evenly. Vietnamese and English screenshots at 390, 768, 1024 and 1440 px showed no clipping or horizontal overflow. The trip selector precedes the current itinerary. Same-destination date/day changes create a validated revision with retained stops; changing destination starts a new trip after confirmation. The mobile save button stays full-width, and the floating chat control moves clear when needed. React and Streamlit accept up to 14 days. React start-date year selection and web-only stage-based itinerary progress are implemented; progress is not a time estimate. Offline tests passed 311 with one optional PostgreSQL skip. Python quality, frontend check/build and 76 mocked browser checks passed with six intentional viewport skips. Live Auth0, providers and deployed behavior remain unverified."
+      "summary": "Travel-guide redesign remains. The public five-step guide has curved dashed decorative connectors and no repeated planning link; direct sign-in remains. The live save action is larger and uses the cover width more evenly. Vietnamese and English screenshots at 390, 768, 1024 and 1440 px showed no clipping or horizontal overflow. The trip selector precedes the current itinerary. Same-destination date/day changes create a validated revision with retained stops; changing destination starts a new trip after confirmation. The mobile save button stays full-width, and the floating chat control moves clear when needed. React and Streamlit accept up to 14 days. React start-date year selection and web-only stage-based progress for initial and revised itineraries are implemented; progress is not a time estimate. Offline tests passed 314 with one optional PostgreSQL skip. Python quality, frontend check/build and 78 mocked browser checks passed with six intentional viewport skips. Live Auth0, providers and deployed behavior remain unverified."
     },
     {
       "id": "saved-tours",
