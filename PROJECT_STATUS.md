@@ -10,6 +10,15 @@ accepted ADRs. This file records the current evidence and remaining acceptance
 work; historical implementation detail belongs in the plan, learning log, CI
 runs and experiment records.
 
+## Live save action layout — 2026-11-29
+
+The validated itinerary cover now stacks destination, date and the explicit
+save action in one column at desktop widths. The saved-tour archive layout is
+unchanged. Mocked browser checks passed 65 with five duplicate viewport checks
+skipped; Vietnamese and English screenshots at 390, 768, 1024 and 1440 px
+showed no clipping or horizontal overflow. Frontend check/build passed.
+Deployed behavior remains unverified.
+
 ## Year selection and itinerary progress — 2026-11-29
 
 The React start-date calendar now selects a year from a sliding list instead of

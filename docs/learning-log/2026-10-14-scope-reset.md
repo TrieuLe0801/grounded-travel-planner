@@ -1,5 +1,19 @@
 # Learning Log — 2026-10-14 Scope Reset
 
+## 2026-11-29 — Live itinerary save action layout
+
+The user clarified that the two-column problem was the live itinerary cover
+containing the Save tour button, not the saved-tour archive. The cover now places
+the explicit save action below the destination and date at every width. The
+archive retains its prior list/detail layout; saved snapshots remain read-only.
+
+The focused mocked Playwright cover check passed at 390, 768, 1024 and 1440 px
+in Vietnamese and English. It checks the save action's position, the saved
+cover's lack of a save action and horizontal overflow. The full mocked browser
+suite passed 65 checks with five duplicate viewport checks skipped. Frontend
+check/build and diff checks passed. Screenshots showed no clipping or obscured
+controls. Live Auth0, database flows and deployment were not tested.
+
 ## 2026-11-29 — Year selector and itinerary creation progress
 
 The user requested a year selector instead of typed entry in the start-date
