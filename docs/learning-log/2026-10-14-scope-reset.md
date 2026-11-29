@@ -1,5 +1,20 @@
 # Learning Log — 2026-10-14 Scope Reset
 
+## 2026-11-29 — Progress during itinerary revisions
+
+- The user requested a progress bar and completion percentage while updating
+  an itinerary. The background runner previously created progress only when
+  there was no current plan. It now tracks every structured itinerary request,
+  including a same-destination revision, without changing ordinary chat.
+- The prior plan remains visible while a revision is pending. The session API
+  returns completed-stage progress from 0 to at most 95 percent, then clears
+  it when the turn finishes. Vietnamese and English labels now describe both
+  creation and revision. The percentage does not estimate remaining time.
+- Independent verification: 314 offline tests passed, one optional PostgreSQL
+  skip; isort, Black, flake8, Ruff, frontend check/build and diff check passed;
+  78 mocked Playwright checks passed with six intentional viewport skips.
+  Live providers, Auth0 and deployed behavior were not tested.
+
 ## 2026-11-29 — Same-place itinerary revisions
 
 - The user changed the form contract: place the trip selector before the live

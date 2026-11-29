@@ -137,7 +137,7 @@ test("itinerary creation shows server stage percentage until completion", async 
   await page.goto("/");
   await page.getByLabel("Điểm đến").fill("Huế");
   await page.getByRole("button", { name: "Tạo lịch trình" }).click();
-  const progress = page.getByRole("progressbar", { name: "Tiến độ tạo lịch trình" });
+  const progress = page.getByRole("progressbar", { name: "Tiến độ xử lý lịch trình" });
   await expect(progress).toHaveAttribute("aria-valuenow", "0");
   await expect(page.getByText("0%", { exact: true })).toBeVisible();
 
@@ -145,11 +145,50 @@ test("itinerary creation shows server stage percentage until completion", async 
   await expect(progress).toHaveAttribute("aria-valuenow", "45");
   await expect(page.getByText("45%", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Chuyển sang tiếng Anh" }).click();
-  await expect(page.getByRole("progressbar", { name: "Itinerary creation progress" })).toHaveAttribute("aria-valuenow", "45");
+  await expect(page.getByRole("progressbar", { name: "Itinerary progress" })).toHaveAttribute("aria-valuenow", "45");
 
   phase = "done";
   await expect(page.getByRole("progressbar")).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Hà Nội" })).toBeVisible();
+});
+
+test("itinerary revision shows stage percentage with prior plan until completion", async ({ page }) => {
+  await mockWorkspace(page, { withPlan: true });
+  let phase: "idle" | "queued" | "search" | "done" = "idle";
+  const session = () => ({
+    language: "vi",
+    plan: phase === "done" ? { ...plan, day_count: 2, revision: 2 } : plan,
+    pending: phase === "queued" || phase === "search",
+    progress: phase === "queued"
+      ? { percent: 0, stage: "queued" }
+      : phase === "search"
+        ? { percent: 45, stage: "tavily_tool" }
+        : null,
+    response: phase === "done" ? { status: "committed", message: "Done", validation_issues: [] } : null,
+    conversation: [],
+  });
+  await page.unroute("**/api/session");
+  await page.route("**/api/session", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify(session()) }));
+  await page.route("**/api/turns", (route) => {
+    phase = "queued";
+    return route.fulfill({ contentType: "application/json", body: '{"accepted":true}' });
+  });
+  await page.route("**/api/visuals?*", (route) => route.fulfill({ contentType: "application/json", body: '{"visuals_by_entry":{}}' }));
+  await page.goto("/");
+  await page.getByLabel("Số ngày").selectOption("2");
+  await page.getByRole("button", { name: "Tạo phiên bản mới" }).click();
+  const progress = page.getByRole("progressbar", { name: "Tiến độ xử lý lịch trình" });
+  await expect(progress).toHaveAttribute("aria-valuenow", "0");
+  await expect(page.getByText("0%", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Hà Nội" })).toBeVisible();
+
+  phase = "search";
+  await expect(progress).toHaveAttribute("aria-valuenow", "45");
+  await expect(page.getByText("45%", { exact: true })).toBeVisible();
+
+  phase = "done";
+  await expect(progress).toHaveCount(0);
+  await expect(page.getByText("v2", { exact: true })).toBeVisible();
 });
 
 test("chat pending state does not show itinerary percentage", async ({ page }) => {

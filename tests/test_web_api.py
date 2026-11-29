@@ -273,6 +273,55 @@ def test_initial_trip_progress_is_session_owned_and_clears_after_completion() ->
     assert result["plan"]["destination"] == "Hue"
 
 
+def test_itinerary_revision_progress_preserves_plan_until_completion() -> None:
+    service = FakeTravelPlannerService()
+    runner = _SignallingTurnRunner()
+    app = create_app(
+        service, FakeVisualService(), turn_runner=runner, require_auth=False
+    )
+    client = TestClient(app, base_url="https://localhost")
+    _start(client)
+    created = client.post(
+        "/api/turns",
+        json={
+            "message": "create",
+            "request": {
+                "destination": "Hue",
+                "start_date": "2026-11-01",
+                "day_count": 1,
+            },
+        },
+    )
+    assert created.status_code == 202
+    initial = client.get("/api/session").json()
+    assert initial["plan"]["destination"] == "Hue"
+    runner.completed.clear()
+
+    accepted = client.post(
+        "/api/turns",
+        json={
+            "message": "block",
+            "request": {
+                "destination": "Hue",
+                "start_date": "2026-11-02",
+                "day_count": 1,
+            },
+        },
+    )
+    assert accepted.status_code == 202
+    assert service.block_started.wait(timeout=1)
+    pending = client.get("/api/session").json()
+    assert pending["pending"] is True
+    assert pending["plan"] == initial["plan"]
+    assert pending["progress"] == {"percent": 25, "stage": "planner_prepare"}
+
+    service.release_block.set()
+    assert runner.completed.wait(timeout=1)
+    completed = client.get("/api/session").json()
+    assert completed["pending"] is False
+    assert completed["progress"] is None
+
+
 def test_global_turn_capacity_rejects_another_session_without_mutating_it() -> None:
     service = FakeTravelPlannerService()
     runner = _SignallingTurnRunner()

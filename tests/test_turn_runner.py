@@ -186,6 +186,49 @@ def test_new_trip_progress_tracks_completed_stages_only() -> None:
     assert pending.future.result(timeout=2).committed is True
 
 
+def test_itinerary_revision_progress_tracks_completed_stages() -> None:
+    service = _GatedService()
+    runner = TurnRunner(max_workers=1)
+    prior_plan = _plan()
+    pending = runner.submit(
+        service,  # type: ignore[arg-type]
+        thread_id="thread-revision-progress",
+        message="Change the start date",
+        current_plan=prior_plan,
+        request=TripRequest(
+            destination="Hue", start_date=date(2026, 11, 2), day_count=1
+        ),
+        track_progress=True,
+    )
+    assert service.entered.wait(timeout=1)
+    assert pending.progress is not None
+    assert pending.progress.snapshot() == {
+        "percent": 25,
+        "stage": "planner_prepare",
+    }
+    assert service.calls[0]["current_plan"] == prior_plan
+    assert "progress_callback" in service.calls[0]
+    service.release.set()
+    assert pending.future.result(timeout=2).committed is True
+
+
+def test_ordinary_chat_does_not_get_itinerary_progress() -> None:
+    service = _GatedService()
+    runner = TurnRunner(max_workers=1)
+    pending = runner.submit(
+        service,  # type: ignore[arg-type]
+        thread_id="thread-chat-progress",
+        message="Tell me about Hue",
+        current_plan=_plan(),
+        track_progress=True,
+    )
+    assert service.entered.wait(timeout=1)
+    assert pending.progress is None
+    assert "progress_callback" not in service.calls[0]
+    service.release.set()
+    assert pending.future.result(timeout=2).committed is True
+
+
 def test_new_trip_without_progress_opt_in_keeps_plain_service_call() -> None:
     service = _GatedService()
     runner = TurnRunner(max_workers=1)

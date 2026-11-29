@@ -18,14 +18,15 @@ one optional PostgreSQL skip; Python quality checks, frontend check/build and
 76 mocked Playwright checks passed with six intentional viewport skips. Live
 provider, Auth0 and deployed behavior remain unverified.
 
-## Implemented update: year selector and creation progress — 2026-11-29
+## Implemented update: year selector and itinerary progress — 2026-11-29
 
 The React trip-start calendar uses a localized month selector and a sliding
 year selector. Choosing a day commits the ISO date; month arrows, keyboard
 navigation, focus return and 44 px controls remain. The web session now
-reports completed LangGraph stages for a new itinerary. The itinerary view
-shows a percentage while that turn is pending and removes it when the result
-arrives. The percentage tracks stages rather than elapsed or remaining time.
+reports completed LangGraph stages for a structured itinerary request, including
+revisions of the current plan. The itinerary view shows a percentage while
+that turn is pending and removes it when the result arrives. The percentage
+tracks stages rather than elapsed or remaining time.
 Chat progress stays in the chat panel; Streamlit continues to invoke the graph
 without progress streaming. Offline and browser results, plus the remaining
 live verification gaps, are recorded in the current learning log and status.
