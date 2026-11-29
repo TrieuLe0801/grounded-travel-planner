@@ -15,6 +15,7 @@ SOURCE_REFERENCE_SNIPPET_MAX_LENGTH = 4000
 class IntentAction(str, Enum):
     ORDINARY_CHAT = "ordinary_chat"
     CREATE_TRIP = "create_trip"
+    REVISE_TRIP = "revise_trip"
     ADD_PLACE = "add_place"
     REMOVE_PLACE = "remove_place"
     REPLACE_PLACE = "replace_place"

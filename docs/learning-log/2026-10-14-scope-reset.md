@@ -1,5 +1,31 @@
 # Learning Log — 2026-10-14 Scope Reset
 
+## 2026-11-29 — Same-place itinerary revisions
+
+- The user changed the form contract: place the trip selector before the live
+  itinerary. Changing only the start date or day count for the same destination
+  creates a new revision of the current trip. Changing the destination starts
+  a new trip.
+- For a same-destination revision, retain existing stops where possible and
+  adjust only the necessary parts. Every added day still needs a grounded stop.
+  The current plan remains intact if the revision fails validation.
+- The runtime now routes changed structured requests to a same-trip revision
+  or a new trip. Revisions retain plan identity and existing source data;
+  validation preserves the current plan on failure. The UI labels each action
+  separately and leaves unchanged values inactive. The mobile chat launcher
+  clears the full-width save action when their visible areas intersect.
+- Offline tests passed 311 with one optional PostgreSQL skip. isort, Black,
+  flake8, Ruff, frontend check/build, diff check and 76 mocked Playwright
+  checks passed; six duplicate viewport checks were skipped. Phone and desktop
+  screenshots showed no clipping or horizontal overflow. Live provider, Auth0
+  and deployed behavior were not tested. PR #48 for the preceding form change
+  had already merged before this request.
+- The first unconfigured pytest collection had four errors because required
+  model names were absent; the rerun with synthetic CI model names passed.
+  Earlier browser runs exposed chat intent routing, retained-stop normalization,
+  a date locator ambiguity and mobile save width; each was fixed before the
+  full passing run.
+
 ## 2026-11-29 — Keep next journey form after planning
 
 - The user reported that "Chuyến đi tiếp theo" vanished after a tour was

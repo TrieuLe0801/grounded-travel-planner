@@ -7,6 +7,17 @@ This plan tracks remaining acceptance and concise changes that affect it.
 Product requirements and accepted architecture are defined in the
 [project charter](project-charter.md) and [ADRs](adr/README.md).
 
+## Implemented update: same-place revisions — 2026-11-29
+
+Place the trip selector before the live itinerary. Submitting a changed start
+date or day count for the same destination creates a validated revision with
+the same plan identity, retaining existing stops where possible. Added days
+need grounded stops. A changed destination starts a new trip after confirmation.
+The selector does not submit unchanged values. Offline tests passed 311 with
+one optional PostgreSQL skip; Python quality checks, frontend check/build and
+76 mocked Playwright checks passed with six intentional viewport skips. Live
+provider, Auth0 and deployed behavior remain unverified.
+
 ## Implemented update: year selector and creation progress — 2026-11-29
 
 The React trip-start calendar uses a localized month selector and a sliding

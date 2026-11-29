@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 const plan = {
+  plan_id: "plan-hanoi",
   destination: "Hà Nội",
   start_date: "2026-12-01",
   day_count: 1,
@@ -161,7 +162,7 @@ test("plan keeps source and estimates visible and chat offers edit examples", as
   await mockWorkspace(page, { withPlan: true });
   await page.goto("/");
   await expect(page.getByLabel("Điểm đến")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Tạo lịch trình" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Tạo phiên bản mới" })).toBeDisabled();
   await expect(page.getByRole("button", { name: "Chuyến đi mới" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Văn Miếu" })).toBeVisible();
   await expect(page.getByRole("link", { name: /Nguồn kiểm thử/ })).toHaveAttribute("href", "https://example.com/source");
@@ -173,23 +174,94 @@ test("plan keeps source and estimates visible and chat offers edit examples", as
   await expect(page.getByRole("button", { name: "Đổi thứ tự hai điểm tham quan" })).toBeVisible();
 });
 
-test("next journey form stays after current plan and keeps it on cancelled replacement", async ({ page }, testInfo) => {
+test("trip selector precedes current plan and keeps it on cancelled new trip", async ({ page }, testInfo) => {
   await mockWorkspace(page, { withPlan: true });
   const calls: string[] = [];
   await page.route("**/api/session/reset", (route) => { calls.push("reset"); return route.fulfill({ status: 500 }); });
   await page.route("**/api/turns", (route) => { calls.push("turn"); return route.fulfill({ contentType: "application/json", body: '{"accepted":true}' }); });
   await page.goto("/");
   const form = page.locator("form.departure-form");
-  await expect(form.getByText("Chuyến đi tiếp theo")).toBeVisible();
+  await expect(form.getByText("Lịch trình hiện tại")).toBeVisible();
+  await expect(form.getByLabel("Điểm đến")).toHaveValue("Hà Nội");
+  await expect(form.getByLabel("Số ngày")).toHaveValue("1");
+  expect(await form.evaluate((element) => Boolean(element.compareDocumentPosition(document.querySelector(".journey-journal")) & Node.DOCUMENT_POSITION_FOLLOWING))).toBe(true);
   await expect(page.getByRole("heading", { name: "Hà Nội" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Lưu tour" })).toBeVisible();
+  const saveBox = await page.getByRole("button", { name: "Lưu tour" }).boundingBox();
+  const chatBox = await page.getByRole("button", { name: "Mở cửa sổ chat" }).boundingBox();
+  if (saveBox && chatBox) {
+    const overlapWidth = Math.min(saveBox.x + saveBox.width, chatBox.x + chatBox.width) - Math.max(saveBox.x, chatBox.x);
+    const overlapHeight = Math.min(saveBox.y + saveBox.height, chatBox.y + chatBox.height) - Math.max(saveBox.y, chatBox.y);
+    expect(overlapWidth <= 0 || overlapHeight <= 0, "chat launcher must not cover save action").toBe(true);
+  }
+  if (testInfo.project.name === "mobile-chromium") {
+    await page.getByRole("button", { name: "Lưu tour" }).evaluate((button) => button.scrollIntoView({ block: "start" }));
+    await page.waitForTimeout(100);
+    const scrolledSave = await page.getByRole("button", { name: "Lưu tour" }).boundingBox();
+    const scrolledChat = await page.getByRole("button", { name: "Mở cửa sổ chat" }).boundingBox();
+    expect(scrolledChat).not.toBeNull();
+    expect(scrolledChat!.y, "chat launcher must remain in viewport").toBeGreaterThanOrEqual(0);
+    if (scrolledSave && scrolledChat) {
+      const overlapWidth = Math.min(scrolledSave.x + scrolledSave.width, scrolledChat.x + scrolledChat.width) - Math.max(scrolledSave.x, scrolledChat.x);
+      const overlapHeight = Math.min(scrolledSave.y + scrolledSave.height, scrolledChat.y + scrolledChat.height) - Math.max(scrolledSave.y, scrolledChat.y);
+      expect(overlapWidth <= 0 || overlapHeight <= 0, "chat launcher must not cover scrolled save action").toBe(true);
+    }
+    await page.evaluate(() => window.scrollTo(0, 0));
+  }
   await form.getByLabel("Điểm đến").fill("Huế");
   page.once("dialog", (dialog) => dialog.dismiss());
-  await form.getByRole("button", { name: "Tạo lịch trình" }).click();
+  await form.getByRole("button", { name: "Tạo chuyến đi mới" }).click();
   await expect(page.getByRole("heading", { name: "Hà Nội" })).toBeVisible();
   expect(calls).toEqual([]);
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.screenshot({ path: testInfo.outputPath("next-journey.png"), fullPage: true });
+});
+
+test("same destination makes a version without resetting the session", async ({ page }) => {
+  await mockWorkspace(page, { withPlan: true });
+  const calls: string[] = [];
+  await page.route("**/api/session/reset", (route) => { calls.push("reset"); return route.fulfill({ status: 500 }); });
+  await page.route("**/api/turns", (route) => {
+    calls.push("turn");
+    expect(route.request().postDataJSON().request).toMatchObject({ destination: "Hà Nội", start_date: plan.start_date, day_count: 2 });
+    return route.fulfill({ contentType: "application/json", body: '{"accepted":true}' });
+  });
+  await page.goto("/");
+  const form = page.locator("form.departure-form");
+  await expect(form.getByRole("button", { name: "Tạo phiên bản mới" })).toBeDisabled();
+  await form.getByLabel("Số ngày").selectOption("2");
+  await expect(form.getByRole("button", { name: "Tạo phiên bản mới" })).toBeEnabled();
+  await form.getByRole("button", { name: "Tạo phiên bản mới" }).click();
+  await expect.poll(() => calls).toEqual(["turn"]);
+  await expect(page.getByRole("heading", { name: "Hà Nội" })).toBeVisible();
+});
+
+test("English version form hydrates from current plan", async ({ page }) => {
+  await mockWorkspace(page, { withPlan: true, language: "en" });
+  await page.goto("/");
+  const form = page.locator("form.departure-form");
+  await expect(form.getByLabel("Destination")).toHaveValue("Hà Nội");
+  await expect(form.getByRole("button", { name: "Start date" }).locator("#start-date-value")).toHaveText("December 1, 2026");
+  await expect(form.getByRole("button", { name: "Create new version" })).toBeDisabled();
+  await form.getByLabel("Days").selectOption("2");
+  await expect(form.getByRole("button", { name: "Create new version" })).toBeEnabled();
+});
+
+test("date-only change offers a version without session reset", async ({ page }) => {
+  await mockWorkspace(page, { withPlan: true });
+  const calls: string[] = [];
+  await page.route("**/api/session/reset", (route) => { calls.push("reset"); return route.fulfill({ status: 500 }); });
+  await page.route("**/api/turns", (route) => {
+    calls.push("turn");
+    expect(route.request().postDataJSON().request).toMatchObject({ destination: "Hà Nội", start_date: "2026-12-02", day_count: 1 });
+    return route.fulfill({ contentType: "application/json", body: '{"accepted":true}' });
+  });
+  await page.goto("/");
+  const form = page.locator("form.departure-form");
+  await form.getByRole("button", { name: "Ngày bắt đầu" }).click();
+  await page.getByRole("dialog", { name: "Ngày bắt đầu" }).getByRole("button", { name: /, 2 tháng 12, 2026$/ }).click();
+  await form.getByRole("button", { name: "Tạo phiên bản mới" }).click();
+  await expect.poll(() => calls).toEqual(["turn"]);
 });
 
 test("next journey resets before creation and keeps plan if reset fails", async ({ page }) => {
@@ -207,12 +279,12 @@ test("next journey resets before creation and keeps plan if reset fails", async 
   const form = page.locator("form.departure-form");
   await form.getByLabel("Điểm đến").fill("Huế");
   page.on("dialog", (dialog) => dialog.accept());
-  await form.getByRole("button", { name: "Tạo lịch trình" }).click();
+  await form.getByRole("button", { name: "Tạo chuyến đi mới" }).click();
   await expect(page.getByRole("heading", { name: "Hà Nội" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Lưu tour" })).toBeVisible();
   expect(calls).toEqual(["reset"]);
   resetFails = false;
-  await form.getByRole("button", { name: "Tạo lịch trình" }).click();
+  await form.getByRole("button", { name: "Tạo chuyến đi mới" }).click();
   await expect.poll(() => calls).toEqual(["reset", "reset", "turn"]);
 });
 

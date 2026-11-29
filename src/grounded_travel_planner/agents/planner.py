@@ -50,7 +50,13 @@ class PlannerAgent:
         *,
         is_repair: bool = False,
     ) -> bool:
-        return intent.action in _SEARCH_ACTIONS and not is_repair
+        return (
+            intent.action in _SEARCH_ACTIONS
+            or (
+                intent.action is IntentAction.REVISE_TRIP
+                and intent.day_count_delta is not None
+            )
+        ) and not is_repair
 
     def propose(
         self,
@@ -70,6 +76,15 @@ class PlannerAgent:
                 current_plan=current_plan,
                 language=language,
             )
+        if intent.action is IntentAction.REVISE_TRIP:
+            if current_plan is None:
+                raise ValueError("A current plan is required for a new version.")
+            if request.day_count <= current_plan.day_count:
+                return self._revise_without_new_days(
+                    request=request,
+                    current_plan=current_plan,
+                    language=language,
+                )
         # A new-trip request starts a fresh itinerary. Reusing the previous
         # session plan can leak stops scheduled beyond the newly selected day
         # count; _ground_candidate then resets day_count and those stale entries
@@ -105,6 +120,47 @@ class PlannerAgent:
             sources=sources,
         )
         return candidate
+
+    def _revise_without_new_days(
+        self,
+        *,
+        request: TripRequest,
+        current_plan: SightseeingPlan,
+        language: Language,
+    ) -> PlanCandidate:
+        """Copy retained stops and sources for a date or shorter-duration version."""
+
+        entries = [
+            entry
+            for entry in current_plan.entries
+            if entry.day_index <= request.day_count
+        ]
+        if language == "vi":
+            summary = (
+                f"Đã cập nhật lịch trình từ {request.start_date} trong "
+                f"{request.day_count} ngày, giữ các điểm dừng ở những ngày còn lại."
+            )
+        else:
+            summary = (
+                f"Updated the itinerary from {request.start_date} for "
+                f"{request.day_count} days, retaining stops on included days."
+            )
+        plan = current_plan.model_copy(
+            update={
+                "start_date": request.start_date,
+                "day_count": request.day_count,
+                "entries": entries,
+                "summary": summary,
+                "revision": current_plan.revision + 1,
+            }
+        )
+        sources = self._sources_from_plan(plan)
+        return PlanCandidate(
+            plan=plan,
+            summary=summary,
+            returned_source_urls={str(source.url) for source in sources},
+            returned_sources=sources,
+        )
 
     def _shorten_candidate(
         self,
@@ -217,6 +273,8 @@ class PlannerAgent:
             "1 <= day_index <= request.day_count. For create_trip, create a new "
             "itinerary from scratch; never reuse entries from an earlier plan; "
             "include at least one grounded stop on every trip day. "
+            "For revise_trip, preserve all existing stops and source data; "
+            "add at least one grounded stop on every newly added day. "
             "For other edits, apply the requested change to the prior "
             "plan when present. Preserve existing entry IDs and stops for "
             "add_place. Name an added place exactly as intent.place_name and a "
@@ -253,8 +311,18 @@ class PlannerAgent:
         sources: list[SourceReference],
     ) -> PlanCandidate:
         allowed = {str(source.url).rstrip("/"): source for source in sources}
+        previous_entries = (
+            {entry.id: entry for entry in current_plan.entries}
+            if current_plan is not None
+            else {}
+        )
         grounded_entries = []
         for entry in proposed.plan.entries:
+            # An unchanged stop already passed the commit gates. Keep its exact
+            # source data and unverified-hours representation across revisions.
+            if previous_entries.get(entry.id) == entry:
+                grounded_entries.append(previous_entries[entry.id])
+                continue
             grounded_refs: list[SourceReference] = []
             for reference in entry.place.source_references:
                 actual = allowed.get(str(reference.url).rstrip("/"))

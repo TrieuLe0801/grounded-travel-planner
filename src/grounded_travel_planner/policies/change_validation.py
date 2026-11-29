@@ -144,6 +144,34 @@ def validate_requested_change(
     if current_plan is None:
         return _issue("A current plan is required for this edit.")
 
+    if intent.action is IntentAction.REVISE_TRIP:
+        if (
+            candidate_plan.plan_id != current_plan.plan_id
+            or candidate_plan.revision != current_plan.revision + 1
+            or candidate_plan.destination.casefold()
+            != current_plan.destination.casefold()
+            or (
+                candidate_plan.start_date == current_plan.start_date
+                and candidate_plan.day_count == current_plan.day_count
+            )
+        ):
+            return _issue("Candidate did not create the requested plan version.")
+        if candidate_plan.day_count < current_plan.day_count:
+            if not _shortens_schedule(
+                current_plan, candidate_plan, candidate_plan.day_count
+            ):
+                return _issue("Candidate must retain stops on included days.")
+        elif not _retains_current_entries(current_plan, candidate_plan):
+            return _issue("Candidate must retain existing stops and sources.")
+        if candidate_plan.day_count > current_plan.day_count:
+            populated_days = {entry.day_index for entry in candidate_plan.entries}
+            if (
+                set(range(current_plan.day_count + 1, candidate_plan.day_count + 1))
+                - populated_days
+            ):
+                return _issue("Candidate needs a grounded stop on every added day.")
+        return []
+
     if intent.action is IntentAction.EXTEND_TRIP:
         target_day_count = intent.day_count
         if target_day_count is None and intent.day_count_delta is not None:

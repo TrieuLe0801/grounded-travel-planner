@@ -1,5 +1,5 @@
 {
-  "version": 142,
+  "version": 143,
   "updated": "2026-11-29",
   "active_scope": "city-place-sightseeing-webapp",
   "current_milestone": "Milestone 1: executable city/place sightseeing vertical slice",
@@ -21,7 +21,7 @@
     {
       "id": "web-ui",
       "state": "Travel-guide redesign implemented; mocked browser QA passed; live QA pending",
-      "summary": "Travel-guide redesign remains. The public five-step guide has curved dashed decorative connectors and no repeated planning link; direct sign-in remains. The live save action is larger and uses the cover width more evenly. Vietnamese and English screenshots at 390, 768, 1024 and 1440 px showed no clipping or horizontal overflow. The \"Chuyến đi tiếp theo\" form remains below a current itinerary; replacing the trip requires confirmation and successful session reset. React and Streamlit accept up to 14 days. React start-date year selection and web-only stage-based itinerary progress are implemented; progress is not a time estimate. Offline tests passed 306 with one optional PostgreSQL skip on the prior Python change. Current frontend check/build and 70 mocked browser checks passed with six intentional viewport skips. Live Auth0, providers and deployed behavior remain unverified."
+      "summary": "Travel-guide redesign remains. The public five-step guide has curved dashed decorative connectors and no repeated planning link; direct sign-in remains. The live save action is larger and uses the cover width more evenly. Vietnamese and English screenshots at 390, 768, 1024 and 1440 px showed no clipping or horizontal overflow. The trip selector precedes the current itinerary. Same-destination date/day changes create a validated revision with retained stops; changing destination starts a new trip after confirmation. The mobile save button stays full-width, and the floating chat control moves clear when needed. React and Streamlit accept up to 14 days. React start-date year selection and web-only stage-based itinerary progress are implemented; progress is not a time estimate. Offline tests passed 311 with one optional PostgreSQL skip. Python quality, frontend check/build and 76 mocked browser checks passed with six intentional viewport skips. Live Auth0, providers and deployed behavior remain unverified."
     },
     {
       "id": "saved-tours",
@@ -55,9 +55,9 @@
   },
   "latest_offline_checks": {
     "date": "2026-11-29",
-    "result": "306 passed; 1 optional PostgreSQL archive test skipped because opt-in settings were unset.",
-    "python_and_frontend_checks": "Frontend typecheck/build passed for the next-journey form change. Python checks were not applicable to this frontend-only change.",
-    "mocked_browser_checks": "70 passed; 6 intentional duplicate viewport checks skipped. The next-journey form remains below the itinerary, with confirmed reset before a new request; cancellation and reset failure preserve the current plan. Phone and desktop screenshots showed no clipping or horizontal overflow. Live/deployed behavior was not checked.",
+    "result": "311 passed; 1 optional PostgreSQL archive test skipped because opt-in settings were unset.",
+    "python_and_frontend_checks": "isort, Black, flake8, Ruff and frontend typecheck/build passed for the same-destination revision change.",
+    "mocked_browser_checks": "76 passed; 6 intentional duplicate viewport checks skipped. Same-destination date/day revisions, changed-destination reset, selector position and hydration passed. Phone and desktop screenshots showed full-width save clear of chat, with no clipping or horizontal overflow. Live/deployed behavior was not checked.",
     "live_checks": "PostgreSQL remember-login schema migration was applied twice after a 13 MB backup and temporary restore; 9 users, 55 sessions and 19 tours matched. After restart, public /api/auth/me with invalid cookie changed from HTTP 503 to 200 unauthenticated. No live Auth0, real elapsed persistent browser sign-in or authenticated browser flow ran. Offline remember-login update passed 281 tests and 52 mocked Playwright checks. Live 14-day model and provider quality remain unverified.",
     "checks_during_2026_11_17_rebuild": "No test suite ran."
   },

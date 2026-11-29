@@ -50,7 +50,7 @@ class CoordinatorAgent:
             "Write both the rolling session_summary and response_hint in the "
             "required language. "
             "Use ordinary_chat for conversation that does not request a plan "
-            "mutation. Plan mutations are create_trip, add_place, remove_place, "
+            "mutation. Plan mutations are create_trip, revise_trip, add_place, remove_place, "
             "replace_place, reorder_places, change_day, change_time, "
             "extend_trip or shorten_trip. Understand requests in Vietnamese or "
             "English. For "
@@ -95,14 +95,33 @@ class CoordinatorAgent:
             and request.destination.strip()
             and 1 <= request.day_count <= 14
         )
-        if request_is_valid and request is not None and current_plan is None:
-            intent = PlanChangeIntent(
-                action=IntentAction.CREATE_TRIP,
-                user_message=message,
-                destination=request.destination,
-                start_date=request.start_date,
-                day_count=request.day_count,
-            )
+        if request_is_valid and request is not None:
+            if current_plan is None or (
+                request.destination.casefold() != current_plan.destination.casefold()
+            ):
+                action = IntentAction.CREATE_TRIP
+            elif (
+                request.start_date != current_plan.start_date
+                or request.day_count != current_plan.day_count
+            ):
+                action = IntentAction.REVISE_TRIP
+            else:
+                action = None
+            if action is not None:
+                intent = PlanChangeIntent(
+                    action=action,
+                    user_message=message,
+                    destination=request.destination,
+                    start_date=request.start_date,
+                    day_count=request.day_count,
+                    day_count_delta=(
+                        request.day_count - current_plan.day_count
+                        if action is IntentAction.REVISE_TRIP
+                        and current_plan is not None
+                        and request.day_count > current_plan.day_count
+                        else None
+                    ),
+                )
         requires_planner = intent.mutates_plan
         return decision.model_copy(
             update={"intent": intent, "requires_planner": requires_planner}

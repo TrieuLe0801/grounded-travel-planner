@@ -2,6 +2,20 @@
 
 Last updated: 2026-11-29
 
+## Same-destination revisions — 2026-11-29
+
+The trip selector now precedes the live itinerary. Changing its start date or
+day count for the same destination creates a validated revision with the same
+plan identity and retained stops; added days need grounded stops. Changing the
+destination starts a new trip after confirmation. Unchanged selector values
+cannot submit. The mobile save action remains full-width; the floating chat
+control moves clear when it would cover that action. Offline verification passed
+311 tests with one optional PostgreSQL skip. Python quality checks, frontend
+check/build, diff check and 76 mocked Playwright checks passed; six duplicate
+viewport checks were skipped. Phone and desktop screenshots showed no clipping
+or horizontal overflow. Live provider, Auth0 and deployed behavior were not
+tested.
+
 ## Next journey form after itinerary — 2026-11-29
 
 The "Chuyến đi tiếp theo" form remains available below the current itinerary.
