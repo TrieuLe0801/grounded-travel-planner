@@ -554,7 +554,7 @@ test("live and saved covers keep the date with the destination", async ({ page }
       contentType: "application/json",
       body: JSON.stringify({ id: "saved-1", title: "Hà Nội một ngày", plan: { ...plan, destination }, visuals_by_entry: {} }),
     }));
-    for (const width of [390, 768, 1440]) {
+    for (const width of [390, 768, 1024, 1440]) {
       await page.setViewportSize({ width, height: 900 });
       for (const saved of [false, true]) {
         await page.goto(saved ? "/?view=saved" : "/");
@@ -580,11 +580,11 @@ test("live and saved covers keep the date with the destination", async ({ page }
           await expect(save).toBeVisible();
           const action = await save.boundingBox();
           expect(action).not.toBeNull();
-          if (width < 1024) expect(action!.y).toBeGreaterThanOrEqual(date!.y + date!.height);
-          else expect(action!.x).toBeGreaterThanOrEqual(title!.x + title!.width);
+          expect(action!.y).toBeGreaterThanOrEqual(date!.y + date!.height);
+          expect(Math.abs(action!.x - title!.x)).toBeLessThanOrEqual(2);
         }
         await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-        if (width !== 768) await page.screenshot({ path: testInfo.outputPath(`cover-${saved ? "saved" : "live"}-${language}-${width}.png`), fullPage: true });
+        await page.screenshot({ path: testInfo.outputPath(`cover-${saved ? "saved" : "live"}-${language}-${width}.png`), fullPage: true });
       }
     }
   }

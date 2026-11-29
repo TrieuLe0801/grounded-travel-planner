@@ -767,7 +767,7 @@ function PlanView({
   const days = Array.from({ length: plan.day_count }, (_, index) => index + 1);
   return (
     <section aria-labelledby={titleId} className="journey-journal rise mt-8">
-      <div className={`journey-cover mb-5 grid items-start gap-5 ${headerAction ? "lg:grid-cols-[minmax(0,1fr)_minmax(14rem,18rem)]" : ""}`}>
+      <div className="journey-cover mb-5 grid items-start gap-5">
         <div className="journey-identity min-w-0">
           <p className="text-sm font-semibold uppercase tracking-wider text-primary">
             {statusLabel ?? labels.verified}
