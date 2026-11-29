@@ -2580,13 +2580,15 @@ function App() {
             <p className="journal-eyebrow">{labels.guideEyebrow}</p>
             <h2 id="guide-title" className="mt-2 font-heading text-3xl font-bold">{labels.guideTitle}</h2>
             <p className="mt-3 max-w-2xl leading-7 text-slate-700">{labels.guideDescription}</p>
-            <ol className="guide-chapters mt-8 grid gap-5 md:grid-cols-2 xl:grid-cols-3">
+            <ol className="guide-chapters mt-8">
               {([1, 2, 3, 4, 5] as const).map((step) => (
-                <li key={step} className="guide-step rounded-2xl border border-blue-100 bg-white p-5" style={{ animationDelay: `${(step - 1) * 80}ms` }}>
-                  <span className="guide-chapter-number font-heading font-bold" aria-hidden="true">{String(step).padStart(2, "0")}</span>
-                  <GuideScene step={step} />
-                  <h3 className="mt-4 font-heading text-lg font-semibold">{labels[`guideStep${step}Title`]}</h3>
-                  <p className="mt-2 leading-6 text-slate-700">{labels[`guideStep${step}Body`]}</p>
+                <li key={step} className="guide-flow-item">
+                  <span className="guide-flow-node font-heading" aria-hidden="true">{String(step).padStart(2, "0")}</span>
+                  <div className="guide-step rounded-2xl border border-blue-100 bg-white p-5" style={{ animationDelay: `${(step - 1) * 80}ms` }}>
+                    <GuideScene step={step} />
+                    <h3 className="mt-4 font-heading text-lg font-semibold">{labels[`guideStep${step}Title`]}</h3>
+                    <p className="mt-2 leading-6 text-slate-700">{labels[`guideStep${step}Body`]}</p>
+                  </div>
                 </li>
               ))}
             </ol>

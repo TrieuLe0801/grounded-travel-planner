@@ -1,5 +1,21 @@
 # Learning Log — 2026-10-14 Scope Reset
 
+## 2026-11-29 — Connected landing guide flow
+
+The user requested graph or flow imagery to make the web guide livelier. The
+public landing's five-step guide now uses a connected flow diagram with numbered
+nodes and all five existing local SVG scenes. Phones show a left spine; wider
+screens alternate cards around a central spine. Vietnamese and English copy,
+direct sign-in actions, the guide return link and reduced-motion behavior remain.
+
+Frontend check/build and `git diff --check` passed. The full mocked Playwright
+suite passed 66 checks with six intentional duplicate viewport skips. Browser
+checks covered flow order and connectors, English copy, guide link focus and
+navigation, direct sign-in actions, motion, and 390/768/1024/1440 px layouts.
+Before/after Vietnamese screenshots and English screenshots showed no clipping
+or horizontal overflow. Live Auth0, model/search providers and deployment were not checked.
+Python checks were not applicable to this frontend-only change.
+
 ## 2026-11-29 — Live itinerary save action layout
 
 The user clarified that the two-column problem was the live itinerary cover
