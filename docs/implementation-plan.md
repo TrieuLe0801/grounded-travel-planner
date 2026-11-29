@@ -182,8 +182,17 @@ provider, saved-tour ownership and deployed flows were not exercised.
 
 ## Implemented update: plan-first React layout — 2026-11-20
 
-When a current plan exists, the itinerary and explicit save action appear
-without the trip setup form above them. The existing New Trip action still
+Update on 2026-11-29: the user requested that "Chuyến đi tiếp theo" remain
+available after creating an itinerary. The current itinerary and save action
+still lead the workspace; the setup form now follows the itinerary. Starting
+another trip from that form requires confirmation and a successful session
+reset before the new request is submitted. Cancelled confirmation or failed
+reset keeps the current plan. Frontend check/build and 70 mocked Playwright
+checks passed, with six intentional duplicate viewport skips. Live deployment
+was not checked.
+
+At that stage, when a current plan existed, the itinerary and explicit save
+action appeared without the trip setup form above them. The existing New Trip action still
 confirms before resetting the session. Day cards now span the content width;
 on desktop, place details sit beside the sourced photo and its credit. The
 public landing guide begins sooner and uses wider illustrated cards. Existing

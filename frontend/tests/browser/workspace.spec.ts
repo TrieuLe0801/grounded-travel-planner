@@ -160,8 +160,8 @@ test("chat pending state does not show itinerary percentage", async ({ page }) =
 test("plan keeps source and estimates visible and chat offers edit examples", async ({ page }) => {
   await mockWorkspace(page, { withPlan: true });
   await page.goto("/");
-  await expect(page.getByLabel("Điểm đến")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Tạo lịch trình" })).toHaveCount(0);
+  await expect(page.getByLabel("Điểm đến")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Tạo lịch trình" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Chuyến đi mới" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Văn Miếu" })).toBeVisible();
   await expect(page.getByRole("link", { name: /Nguồn kiểm thử/ })).toHaveAttribute("href", "https://example.com/source");
@@ -171,6 +171,49 @@ test("plan keeps source and estimates visible and chat offers edit examples", as
   await expect(page.getByRole("link", { name: "nguồn ảnh" })).toHaveAttribute("href", "https://example.com/photo");
   await page.getByRole("button", { name: "Mở cửa sổ chat" }).click();
   await expect(page.getByRole("button", { name: "Đổi thứ tự hai điểm tham quan" })).toBeVisible();
+});
+
+test("next journey form stays after current plan and keeps it on cancelled replacement", async ({ page }, testInfo) => {
+  await mockWorkspace(page, { withPlan: true });
+  const calls: string[] = [];
+  await page.route("**/api/session/reset", (route) => { calls.push("reset"); return route.fulfill({ status: 500 }); });
+  await page.route("**/api/turns", (route) => { calls.push("turn"); return route.fulfill({ contentType: "application/json", body: '{"accepted":true}' }); });
+  await page.goto("/");
+  const form = page.locator("form.departure-form");
+  await expect(form.getByText("Chuyến đi tiếp theo")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Hà Nội" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Lưu tour" })).toBeVisible();
+  await form.getByLabel("Điểm đến").fill("Huế");
+  page.once("dialog", (dialog) => dialog.dismiss());
+  await form.getByRole("button", { name: "Tạo lịch trình" }).click();
+  await expect(page.getByRole("heading", { name: "Hà Nội" })).toBeVisible();
+  expect(calls).toEqual([]);
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await page.screenshot({ path: testInfo.outputPath("next-journey.png"), fullPage: true });
+});
+
+test("next journey resets before creation and keeps plan if reset fails", async ({ page }) => {
+  await mockWorkspace(page, { withPlan: true });
+  const calls: string[] = [];
+  let resetFails = true;
+  await page.route("**/api/session/reset", (route) => {
+    calls.push("reset");
+    return route.fulfill(resetFails
+      ? { status: 500, contentType: "application/json", body: '{"detail":"reset failed"}' }
+      : { contentType: "application/json", body: JSON.stringify({ language: "vi", plan: null, pending: false, response: null, conversation: [] }) });
+  });
+  await page.route("**/api/turns", (route) => { calls.push("turn"); return route.fulfill({ contentType: "application/json", body: '{"accepted":true}' }); });
+  await page.goto("/");
+  const form = page.locator("form.departure-form");
+  await form.getByLabel("Điểm đến").fill("Huế");
+  page.on("dialog", (dialog) => dialog.accept());
+  await form.getByRole("button", { name: "Tạo lịch trình" }).click();
+  await expect(page.getByRole("heading", { name: "Hà Nội" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Lưu tour" })).toBeVisible();
+  expect(calls).toEqual(["reset"]);
+  resetFails = false;
+  await form.getByRole("button", { name: "Tạo lịch trình" }).click();
+  await expect.poll(() => calls).toEqual(["reset", "reset", "turn"]);
 });
 
 test("a later itinerary request clears the previous snapshot save notice", async ({ page }) => {

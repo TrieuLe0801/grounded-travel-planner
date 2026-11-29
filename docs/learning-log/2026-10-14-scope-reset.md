@@ -1,5 +1,17 @@
 # Learning Log — 2026-10-14 Scope Reset
 
+## 2026-11-29 — Keep next journey form after planning
+
+- The user reported that "Chuyến đi tiếp theo" vanished after a tour was
+  created. The React `!state.plan` guard removed the entire form.
+- The form now follows the current itinerary. The current plan and save action
+  remain first. A new trip requires confirmation and successful session reset
+  before submission; cancellation or reset failure preserves the plan.
+- Frontend check/build, diff check, and 70 mocked Playwright checks passed;
+  six duplicate viewport checks were skipped. Phone and desktop screenshots
+  showed no clipping or horizontal overflow. Live/deployed behavior was not
+  tested. The user subsequently requested commit and PR creation.
+
 ## 2026-11-29 — Landing route and save action spacing
 
 The user removed the repeated planning link below the public five-step guide.

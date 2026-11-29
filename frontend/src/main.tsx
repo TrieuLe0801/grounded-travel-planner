@@ -2443,7 +2443,7 @@ function App() {
       setClaimingTours(false);
     }
   };
-  const makePlan = (event: FormEvent) => {
+  const makePlan = async (event: FormEvent) => {
     event.preventDefault();
     const next: FormErrors = {};
     if (!destination.trim())
@@ -2453,7 +2453,25 @@ function App() {
       next.days = "requiredDays";
     setErrors(next);
     if (Object.keys(next).length) return;
-    void submit({
+    if (state.plan) {
+      if (!window.confirm(labels.confirmReset)) return;
+      setSubmitting(true);
+      setRequestError("");
+      try {
+        const replacement = await api<ApiState>("/api/session/reset", {
+          method: "POST",
+          headers: { "X-CSRF-Token": auth?.csrf_token || "" },
+        });
+        setState(replacement);
+        setVisuals({});
+        setSaveStatus("");
+      } catch (error) {
+        setRequestError(apiErrorMessageKey(error, "errorReset"));
+        setSubmitting(false);
+        return;
+      }
+    }
+    await submit({
       message: state.language === "en" ? `Create a ${days}-day sightseeing itinerary in ${destination.trim()}, starting on ${startDate}.` : `Hãy tạo lịch trình tham quan ${days} ngày tại ${destination.trim()}, bắt đầu ngày ${startDate}.`,
       request: {
         destination: destination.trim(),
@@ -2516,6 +2534,96 @@ function App() {
       setRequestError(apiErrorMessageKey(error, "errorConnection"));
     }
   };
+  const departureForm = (
+    <form
+      noValidate
+      onSubmit={makePlan}
+      className="departure-form rounded-3xl border border-blue-100 bg-white p-6 sm:p-8"
+    >
+      <p className="journal-eyebrow mb-3"><MapPin size={16} aria-hidden="true" />{labels.yourNextJourney}</p>
+      <h2 className="font-heading text-xl font-bold tracking-tight">
+        {labels.startJourney}
+      </h2>
+      <div className="mt-6 grid gap-5">
+        <label className="font-semibold" htmlFor="destination">
+          {labels.destination}
+          <input
+            id="destination"
+            value={destination}
+            onChange={(event) => setDestination(event.target.value)}
+            aria-invalid={Boolean(errors.destination)}
+            aria-describedby={errors.destination ? "destination-error" : undefined}
+            placeholder={labels.destinationPlaceholder}
+            disabled={state.pending || submitting}
+            className="mt-2 block min-h-12 w-full rounded-xl border border-slate-300 bg-white px-4 text-base"
+          />
+          <span id="destination-error"><FieldError message={errors.destination ? labels[errors.destination] : undefined} /></span>
+        </label>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="font-semibold">
+            <span id="start-date-label">{labels.startDate}</span>
+            <StartDatePicker
+              value={startDate}
+              language={state.language}
+              labels={{
+                startDate: labels.startDate,
+                calendarMonth: labels.calendarMonth,
+                calendarYear: labels.calendarYear,
+                previousMonth: labels.previousMonth,
+                nextMonth: labels.nextMonth,
+                closeCalendar: labels.closeCalendar,
+              }}
+              disabled={state.pending || submitting}
+              invalid={Boolean(errors.startDate)}
+              describedBy={
+                errors.startDate ? "start-date-error" : undefined
+              }
+              onChange={setStartDate}
+            />
+            <span id="start-date-error">
+              <FieldError
+                message={
+                  errors.startDate ? labels[errors.startDate] : undefined
+                }
+              />
+            </span>
+          </div>
+          <label className="font-semibold" htmlFor="day-count">
+            {labels.days}
+            <select
+              id="day-count"
+              value={days}
+              onChange={(event) =>
+                setDays(Number(event.target.value))
+              }
+              aria-invalid={Boolean(errors.days)}
+              aria-describedby={errors.days ? "day-count-error" : undefined}
+              disabled={state.pending || submitting}
+              className="mt-2 block min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3"
+            >
+              {Array.from({ length: 14 }, (_, index) => index + 1).map((number) => (
+                <option key={number} value={number}>
+                  {number} {labels.dayUnit}
+                </option>
+              ))}
+            </select>
+            <span id="day-count-error"><FieldError message={errors.days ? labels[errors.days] : undefined} /></span>
+          </label>
+        </div>
+        <button
+          disabled={state.pending || submitting}
+          className="inline-flex min-h-12 items-center justify-center justify-self-start gap-2 rounded-xl bg-primary px-5 font-bold text-white shadow-lg shadow-blue-500/25 hover:bg-blue-500 disabled:opacity-60"
+        >
+          {state.pending && lastTurnSource === "itinerary" ? (
+            <LoaderCircle className="animate-spin" />
+          ) : (
+            <Sparkles size={18} />
+          )}
+          {labels.create}
+        </button>
+      </div>
+    </form>
+  );
   if (auth === null) {
     return (
       <main className="grid min-h-dvh place-items-center bg-gradient-to-b from-blue-50 via-white to-white px-4 text-slate-700">
@@ -2935,94 +3043,7 @@ function App() {
                 </p>
                 <ExplorationArt />
               </div>
-              <form
-                noValidate
-                onSubmit={makePlan}
-                className="departure-form rounded-3xl border border-blue-100 bg-white p-6 sm:p-8"
-              >
-                <p className="journal-eyebrow mb-3"><MapPin size={16} aria-hidden="true" />{labels.yourNextJourney}</p>
-                <h2 className="font-heading text-xl font-bold tracking-tight">
-                  {labels.startJourney}
-                </h2>
-                <div className="mt-6 grid gap-5">
-                  <label className="font-semibold" htmlFor="destination">
-                    {labels.destination}
-                    <input
-                      id="destination"
-                      value={destination}
-                      onChange={(event) => setDestination(event.target.value)}
-                      aria-invalid={Boolean(errors.destination)}
-                      aria-describedby={errors.destination ? "destination-error" : undefined}
-                      placeholder={labels.destinationPlaceholder}
-                      disabled={state.pending || submitting}
-                      className="mt-2 block min-h-12 w-full rounded-xl border border-slate-300 bg-white px-4 text-base"
-                    />
-                    <span id="destination-error"><FieldError message={errors.destination ? labels[errors.destination] : undefined} /></span>
-                  </label>
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    <div className="font-semibold">
-                      <span id="start-date-label">{labels.startDate}</span>
-                      <StartDatePicker
-                        value={startDate}
-                        language={state.language}
-                        labels={{
-                          startDate: labels.startDate,
-                          calendarMonth: labels.calendarMonth,
-                          calendarYear: labels.calendarYear,
-                          previousMonth: labels.previousMonth,
-                          nextMonth: labels.nextMonth,
-                          closeCalendar: labels.closeCalendar,
-                        }}
-                        disabled={state.pending || submitting}
-                        invalid={Boolean(errors.startDate)}
-                        describedBy={
-                          errors.startDate ? "start-date-error" : undefined
-                        }
-                        onChange={setStartDate}
-                      />
-                      <span id="start-date-error">
-                        <FieldError
-                          message={
-                            errors.startDate ? labels[errors.startDate] : undefined
-                          }
-                        />
-                      </span>
-                    </div>
-                    <label className="font-semibold" htmlFor="day-count">
-                      {labels.days}
-                      <select
-                        id="day-count"
-                        value={days}
-                        onChange={(event) =>
-                          setDays(Number(event.target.value))
-                        }
-                        aria-invalid={Boolean(errors.days)}
-                        aria-describedby={errors.days ? "day-count-error" : undefined}
-                        disabled={state.pending || submitting}
-                        className="mt-2 block min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3"
-                      >
-                        {Array.from({ length: 14 }, (_, index) => index + 1).map((number) => (
-                          <option key={number} value={number}>
-                            {number} {labels.dayUnit}
-                          </option>
-                        ))}
-                      </select>
-                      <span id="day-count-error"><FieldError message={errors.days ? labels[errors.days] : undefined} /></span>
-                    </label>
-                  </div>
-                  <button
-                    disabled={state.pending || submitting}
-                    className="inline-flex min-h-12 items-center justify-center justify-self-start gap-2 rounded-xl bg-primary px-5 font-bold text-white shadow-lg shadow-blue-500/25 hover:bg-blue-500 disabled:opacity-60"
-                  >
-                    {state.pending && lastTurnSource === "itinerary" ? (
-                      <LoaderCircle className="animate-spin" />
-                    ) : (
-                      <Sparkles size={18} />
-                    )}
-                    {labels.create}
-                  </button>
-                </div>
-              </form>
+              {departureForm}
             </section>}
             {requestError && lastTurnSource !== "chat" && (
               <p
@@ -3109,6 +3130,7 @@ function App() {
                 </p>
               </section>
             )}
+            {state.plan && <section className="trip-departure mt-10 max-w-2xl">{departureForm}</section>}
           </>
         )}
       </main>

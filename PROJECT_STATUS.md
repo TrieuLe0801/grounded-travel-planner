@@ -2,6 +2,17 @@
 
 Last updated: 2026-11-29
 
+## Next journey form after itinerary — 2026-11-29
+
+The "Chuyến đi tiếp theo" form remains available below the current itinerary.
+The itinerary and explicit save action continue to lead the workspace. Creating
+another trip requires confirmation, resets the session before submitting the
+new request, and keeps the current plan if confirmation is cancelled or reset
+fails. Frontend check/build, diff check, and 70 mocked Playwright checks passed;
+six duplicate viewport checks were skipped. Phone and desktop screenshots showed
+the full form without clipping or horizontal overflow. Live and deployed
+behavior remain unverified.
+
 ## Landing route and live save action — 2026-11-29
 
 The public guide now connects its five numbered steps with a curved, dashed
