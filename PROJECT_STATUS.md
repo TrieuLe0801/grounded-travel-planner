@@ -8,6 +8,7 @@ Active scope is the city/place sightseeing planner in the [charter](docs/project
 
 ## Recent delivery
 
+- 2026-11-30: Coordinator, Planner and Chat provider requests now allow 120 seconds with OpenAI and Ollama. Targeted adapter/fallback checks passed; full offline verification: 314 passed, one optional PostgreSQL test skipped. Live timeout behavior is unverified.
 - 2026-11-30: Chat place additions and replacements now use a typed single-place Planner patch, then reconstruct and validate the full plan. Explicit day/time requests are enforced. Offline verification: 314 passed, one optional PostgreSQL skip; Python quality checks passed. Live model latency and Hà Giang behavior remain unverified.
 - 2026-11-30: Chat start-date revisions now carry the requested date; in-place place replacement accepts a stable entry ID. A sourced, named rice-terrace stop can satisfy a generic Vietnamese terrace request. Offline verification: 312 passed, one optional PostgreSQL skip; Python quality checks passed. Live Hà Giang behavior remains unverified.
 - 2026-11-30: Removed Streamlit pages, dedicated tests/fixtures, launch instruction and dependency. Shared graph diagram and background runner remain for FastAPI.

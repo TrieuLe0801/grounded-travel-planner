@@ -618,7 +618,7 @@ def test_openai_adapter_uses_function_calling_for_pydantic_schema(
     assert observed == {
         "model": COORDINATOR_TEST_MODEL,
         "max_retries": 0,
-        "timeout": 60,
+        "timeout": 120,
         "max_completion_tokens": 2048,
         "temperature": 0.3,
         "top_p": 0.8,
@@ -764,7 +764,7 @@ def test_configured_json_schema_adapter_uses_schema_without_reasoning(
     assert isinstance(result, PlannerProposal)
     assert observed["model"] == "schema-test-model"
     assert observed["max_retries"] == 0
-    assert observed["timeout"] == 60
+    assert observed["timeout"] == 120
     assert observed["max_completion_tokens"] == 2048
     assert observed["reasoning_effort"] == "none"
     assert observed["method"] == "json_schema"
@@ -789,6 +789,7 @@ def test_ollama_adapter_uses_structured_output_without_network(
             base_url: str,
             num_predict: int,
             reasoning: bool,
+            client_kwargs: dict[str, object],
             temperature: float | None = None,
             top_p: float | None = None,
         ) -> None:
@@ -796,6 +797,7 @@ def test_ollama_adapter_uses_structured_output_without_network(
             observed["base_url"] = base_url
             observed["num_predict"] = num_predict
             observed["reasoning"] = reasoning
+            observed["client_kwargs"] = client_kwargs
             observed["temperature"] = temperature
             observed["top_p"] = top_p
 
@@ -830,6 +832,7 @@ def test_ollama_adapter_uses_structured_output_without_network(
     assert observed["base_url"] == "http://localhost:11434"
     assert observed["num_predict"] == 2048
     assert observed["reasoning"] is False
+    assert observed["client_kwargs"] == {"timeout": 120}
     assert observed["temperature"] == 0.25
     assert observed["top_p"] == 0.7
     assert observed["schema"] is ChatResponse

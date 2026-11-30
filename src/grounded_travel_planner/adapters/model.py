@@ -15,8 +15,8 @@ from grounded_travel_planner.usage import current_account_trace_ref
 
 T = TypeVar("T", bound=BaseModel)
 OPENAI_MAX_RETRIES = 0
-# Full itinerary schemas can take longer than a short chat response to generate.
-OPENAI_TIMEOUT_SECONDS = 60
+# Give each role enough time for structured outputs on slower providers.
+MODEL_REQUEST_TIMEOUT_SECONDS = 120
 
 
 class ChatOpenAIStructuredModel(StructuredChatModel):
@@ -59,7 +59,7 @@ class ChatOpenAIStructuredModel(StructuredChatModel):
         model_options: dict[str, str | int | float] = {
             "model": self._model_name,
             "max_retries": OPENAI_MAX_RETRIES,
-            "timeout": OPENAI_TIMEOUT_SECONDS,
+            "timeout": MODEL_REQUEST_TIMEOUT_SECONDS,
             "max_completion_tokens": self._max_completion_tokens,
         }
         if self._temperature is not None:
@@ -226,12 +226,14 @@ class OllamaStructuredChatModel(StructuredChatModel):
         from langchain_core.messages import HumanMessage, SystemMessage
         from langchain_ollama import ChatOllama
 
-        model_options: dict[str, str | int | float | bool] = {
+        model_options: dict[str, object] = {
             "model": self._model_name,
             # ChatOllama forwards ``num_predict`` to Ollama as its generation cap.
             "num_predict": self._max_completion_tokens,
             # Structured fallback responses must not spend the budget on thinking.
             "reasoning": False,
+            # langchain-ollama forwards this to both sync and async httpx clients.
+            "client_kwargs": {"timeout": MODEL_REQUEST_TIMEOUT_SECONDS},
         }
         if self._temperature is not None:
             model_options["temperature"] = self._temperature

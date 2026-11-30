@@ -154,6 +154,8 @@
 
   <p>Ollama thinking is explicitly disabled through ChatOllama reasoning=False; output budgets are unchanged. A direct synthetic live probe with think=False returned valid JSON, no thinking, done_reason=stop and 5 generated tokens at a 128-token cap. This is not deployed-app acceptance.</p>
 
+  <p>2026-11-30: Coordinator, Planner and Chat provider requests now allow up to 120 seconds through OpenAI and Ollama. This per-request timeout is not a total-turn deadline. Offline checks passed 314 tests with one optional PostgreSQL skip; Python quality checks passed. Live timeout behavior remains unverified.</p>
+
   <p>2026-11-26: trace source now retains redacted prompts and answers and completes custom events. Synthetic LangSmith readback passed all 13 checks. Independent checks: 301 passed, one optional PostgreSQL skip; Python quality checks passed. Local comparison favors Qwen3 8B for Chat-only evaluation; no candidate passed every schedule check. User then selected Qwen3 8B as global Ollama fallback; a same-image app-only recreation activated it and health/HTTP checks passed. Primary OpenAI roles remain unchanged. LangSmith source edits remain undeployed. See the <a href="experiments/2026-11-26-local-model-comparison.md">experiment and evidence</a>.</p>
 
   <p>Details: <a href="../PROJECT_STATUS.md">current status</a>,

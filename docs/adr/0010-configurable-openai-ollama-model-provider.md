@@ -133,3 +133,10 @@ by passing `reasoning=False` through ChatOllama (`think=False` on the provider
 request). Keep output-token limits and final-failure handling unchanged. This
 supersedes leaving thinking at the model default; it does not alter OpenAI
 reasoning settings or the model server's defaults for other clients.
+
+## User Amendment — 2026-11-30 — Model Request Timeout
+
+Allow up to 120 seconds for each Coordinator, Planner or Chat model request
+through either OpenAI or Ollama. This is a per-request provider timeout, not a
+total graph-turn deadline. Keep output-token limits, retry behavior, fallback
+order, graph-step limits and search quotas unchanged.

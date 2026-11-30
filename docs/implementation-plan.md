@@ -7,6 +7,15 @@ This plan tracks remaining acceptance and concise changes that affect it.
 Product requirements and accepted architecture are defined in the
 [project charter](project-charter.md) and [ADRs](adr/README.md).
 
+## Implemented update: model request timeout — 2026-11-30
+
+Each Coordinator, Planner and Chat provider request now allows up to 120
+seconds through OpenAI or Ollama. This is a per-request timeout, not a total
+turn deadline; generation limits, retries, fallback order and graph bounds are
+unchanged. Targeted adapter/fallback checks passed; full offline verification
+passed 314 tests with one optional PostgreSQL skip. Python quality checks
+passed. Live provider timeout behavior remains unverified.
+
 ## Implemented update: Chat place patch proposals — 2026-11-30
 
 For `add_place` and `replace_place`, Planner now returns a typed patch for one
