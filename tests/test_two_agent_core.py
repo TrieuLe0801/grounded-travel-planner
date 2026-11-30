@@ -24,6 +24,7 @@ from grounded_travel_planner.contracts import (
     PlaceRecommendation,
     PlanCandidate,
     PlanChangeIntent,
+    PlannerPlacePatch,
     PlannerProposal,
     ResponseStatus,
     ScheduleEntry,
@@ -248,6 +249,15 @@ def chat_model() -> ScriptedModel:
 
 def planner_model(candidate_plan: SightseeingPlan) -> ScriptedModel:
     def handler(prompt: str, schema: type[BaseModel]) -> BaseModel:
+        if schema is PlannerPlacePatch:
+            entry = candidate_plan.entries[-1]
+            return PlannerPlacePatch(
+                place=entry.place,
+                day_index=entry.day_index,
+                start_time=entry.start_time,
+                end_time=entry.end_time,
+                summary="candidate",
+            )
         assert schema is PlannerProposal
         return PlannerProposal(plan=candidate_plan, summary="candidate")
 
@@ -2156,6 +2166,40 @@ def test_add_place_keeps_existing_sources_and_adds_live_search_source() -> None:
     }
 
 
+def test_add_place_rejects_plan_at_maximum_stop_count_before_model_call() -> None:
+    base = plan()
+    entry = base.entries[0]
+    entries = [
+        entry.model_copy(
+            update={
+                "id": f"entry-{index}",
+                "day_index": index // 4 + 1,
+                "start_time": time(6 + (index % 4) * 2),
+                "end_time": time(7 + (index % 4) * 2),
+            }
+        )
+        for index in range(56)
+    ]
+    current = base.model_copy(update={"day_count": 14, "entries": entries})
+    model = ScriptedModel(lambda _prompt, _schema: pytest.fail("model must not run"))
+    planner = PlannerAgent(model)
+
+    with pytest.raises(ValueError, match="maximum 56 stops"):
+        planner.propose(
+            intent=PlanChangeIntent(
+                action=IntentAction.ADD_PLACE,
+                place_name="Thien Mu Pagoda",
+            ),
+            request=TripRequest(
+                destination=current.destination,
+                start_date=current.start_date,
+                day_count=current.day_count,
+            ),
+            current_plan=current,
+            metadata={},
+        )
+
+
 def test_add_place_accepts_vietnamese_name_variant_but_not_another_place() -> None:
     current = plan()
     original = current.entries[0]
@@ -2196,5 +2240,89 @@ def test_add_place_accepts_vietnamese_name_variant_but_not_another_place() -> No
         update={"entries": [new_entry, wrong_place]}
     )
     assert validate_requested_change(intent, current, lost_existing_stop)[0].code == (
+        "requested_change_not_applied"
+    )
+
+
+def test_add_place_requires_requested_day() -> None:
+    current = plan()
+    original = current.entries[0]
+    added = original.model_copy(
+        update={
+            "id": "entry_pagoda",
+            "day_index": 3,
+            "place": original.place.model_copy(
+                update={"place_id": "pagoda", "name": "Thien Mu Pagoda"}
+            ),
+        }
+    )
+    intent = PlanChangeIntent(
+        action=IntentAction.ADD_PLACE,
+        place_name="Thien Mu Pagoda",
+        day_index=2,
+    )
+
+    wrong_day = current.model_copy(update={"entries": [original, added]})
+    assert validate_requested_change(intent, current, wrong_day)[0].code == (
+        "requested_change_not_applied"
+    )
+
+    right_day = current.model_copy(
+        update={"entries": [original, added.model_copy(update={"day_index": 2})]}
+    )
+    assert validate_requested_change(intent, current, right_day) == []
+
+
+def test_add_landscape_category_accepts_sourced_named_location() -> None:
+    current = plan().model_copy(update={"destination": "Hà Giang", "day_count": 5})
+    original = current.entries[0]
+    source = SourceReference(
+        source_id="terrace_guide",
+        title="Hoàng Su Phì terrace visitor guide",
+        url="https://travel.example/ha-giang/hoang-su-phi",
+        snippet="Ruộng bậc thang Hoàng Su Phì visitor information.",
+    )
+    new_entry = original.model_copy(
+        update={
+            "id": "terrace_stop",
+            "day_index": 2,
+            "place": original.place.model_copy(
+                update={
+                    "place_id": "terrace",
+                    "name": "Ruộng bậc thang Hoàng Su Phì",
+                    "source_references": [source],
+                }
+            ),
+        }
+    )
+    intent = PlanChangeIntent(
+        action=IntentAction.ADD_PLACE, place_name="ruộng bậc thang"
+    )
+    candidate = PlanCandidate(
+        plan=current.model_copy(
+            update={"entries": [original, new_entry], "revision": 2}
+        ),
+        summary="Thêm ruộng bậc thang.",
+        returned_source_urls={
+            str(source.url),
+            str(original.place.source_references[0].url),
+        },
+        returned_sources=[source, original.place.source_references[0]],
+    )
+    request = TripRequest(
+        destination="Hà Giang", start_date=current.start_date, day_count=5
+    )
+    assert (
+        validate_candidate(candidate, request, intent=intent, current_plan=current)
+        == []
+    )
+
+    wrong_entry = new_entry.model_copy(
+        update={
+            "place": new_entry.place.model_copy(update={"name": "Chợ Hoàng Su Phì"})
+        }
+    )
+    wrong_plan = candidate.plan.model_copy(update={"entries": [original, wrong_entry]})
+    assert validate_requested_change(intent, current, wrong_plan)[0].code == (
         "requested_change_not_applied"
     )

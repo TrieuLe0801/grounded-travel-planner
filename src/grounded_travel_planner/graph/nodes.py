@@ -210,6 +210,16 @@ class GraphNodes:
                 start_date=current_plan.start_date,
                 day_count=target,
             )
+        elif action is IntentAction.REVISE_TRIP and current_plan is not None:
+            request = TripRequest(
+                destination=current_plan.destination,
+                start_date=getattr(intent, "start_date", None)
+                or (request.start_date if request is not None else None)
+                or current_plan.start_date,
+                day_count=getattr(intent, "day_count", None)
+                or (request.day_count if request is not None else None)
+                or current_plan.day_count,
+            )
         elif request is None and current_plan is not None:
             request = TripRequest(
                 destination=current_plan.destination,

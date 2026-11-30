@@ -56,3 +56,16 @@ gate requires a better matching strategy and a new decision.
 - The model name or provider changes.
 - Live search evidence requires richer source provenance than Tavily results
   provide.
+
+## User Amendment — 2026-11-30 — Bounded Place Edit Proposals
+
+For Chat `add_place` and `replace_place`, Planner returns one typed place patch
+instead of regenerating the full itinerary. Planner reconstructs a complete
+candidate from the canonical current plan: additions receive a new entry ID;
+replacements retain the target entry ID and schedule; untouched entries remain
+unchanged. An explicitly requested addition day/time is applied and validated.
+The complete candidate still passes existing source and schedule
+validation before commit. A failed proposal preserves the prior plan. Other
+plan changes keep the full-plan proposal contract. This bounds generated output
+for common place edits without changing Planner ownership, search quotas, graph
+limits, or repair limits.
