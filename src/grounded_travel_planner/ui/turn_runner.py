@@ -1,4 +1,4 @@
-"""Background execution for bounded Streamlit planning turns."""
+"""Background execution for bounded planning turns."""
 
 from __future__ import annotations
 
@@ -71,7 +71,7 @@ class TurnCapacityExceeded(RuntimeError):
 
 
 class TurnRunner:
-    """Run blocking service calls without letting workers touch Streamlit state."""
+    """Run blocking service calls without letting workers touch session state."""
 
     def __init__(self, max_workers: int = 4, max_pending_turns: int = 8) -> None:
         if max_workers < 1:

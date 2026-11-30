@@ -1,11 +1,27 @@
 # Implementation Plan
 
 Status: Active
-Last updated: 2026-11-29
+Last updated: 2026-11-30
 
 This plan tracks remaining acceptance and concise changes that affect it.
 Product requirements and accepted architecture are defined in the
 [project charter](project-charter.md) and [ADRs](adr/README.md).
+
+As of 2026-11-30, React and the Python HTTP adapter are the supported product
+UI path. The Streamlit UI, its dedicated tests and dependency were removed.
+The shared graph diagram and background turn runner remain for FastAPI. Python
+verification passed 309 tests with one optional PostgreSQL skip; all four
+quality checks, lock validation, package build and frontend check/build passed.
+
+## Implemented update: past start-date warning — 2026-11-30
+
+The React trip selector asks for confirmation before creating or revising an
+itinerary whose selected start date is earlier than the browser's current local
+date. Cancelling prevents the turn request and any destination-change reset;
+accepting continues the existing flow. Today and future dates proceed without
+this warning. Frontend check/build and 88 mocked Playwright checks passed, with
+six intentional duplicate viewport skips. Live and deployed behavior remain
+unverified.
 
 ## Implemented update: same-place revisions — 2026-11-29
 

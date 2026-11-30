@@ -1,1 +1,1 @@
-"""Streamlit UI package."""
+"""Shared web presentation helpers."""

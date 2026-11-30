@@ -2520,6 +2520,10 @@ function App() {
     setErrors(next);
     if (Object.keys(next).length) return;
     if (unchangedTrip) return;
+    const now = new Date();
+    const localToday = new Date(now.getTime() - now.getTimezoneOffset() * 60_000)
+      .toISOString().slice(0, 10);
+    if (startDate < localToday && !window.confirm(labels.confirmPastDate)) return;
     if (state.plan && !sameDestination) {
       if (!window.confirm(labels.confirmReset)) return;
       setSubmitting(true);

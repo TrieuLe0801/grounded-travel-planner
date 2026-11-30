@@ -3,10 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from pathlib import Path
 from typing import Any
-
-from streamlit.testing.v1 import AppTest
 
 from grounded_travel_planner.adapters import NoOpTraceSink
 from grounded_travel_planner.agents import ChatAgent, CoordinatorAgent, PlannerAgent
@@ -18,14 +15,6 @@ from grounded_travel_planner.ui.graph_diagram import (
     compiled_graph_svg,
     render_topology_svg,
     topology_from_compiled_graph,
-)
-
-PAGE_PATH = (
-    Path(__file__).parents[1]
-    / "src"
-    / "grounded_travel_planner"
-    / "ui"
-    / "graph_architecture.py"
 )
 
 
@@ -104,31 +93,3 @@ def test_svg_escapes_dynamic_graph_labels() -> None:
     assert "<script>" not in svg
     assert "&lt;script&gt;alert(1)&lt;/script&gt;" in svg
     assert "A &amp; B &lt; C" in svg
-
-
-def test_graph_page_renders_offline_without_changing_session_plan(
-    monkeypatch,
-) -> None:
-    service = _service()
-    monkeypatch.setattr(
-        TravelPlannerService,
-        "from_environment",
-        classmethod(lambda cls: service),
-    )
-    app = AppTest.from_file(PAGE_PATH)
-    sentinel = {"plan": "must remain session-owned"}
-    app.session_state.current_plan = sentinel
-    app.run(timeout=10)
-
-    text = "\n".join(
-        str(item.value)
-        for collection in (app.title, app.caption, app.subheader, app.markdown)
-        for item in collection
-        if getattr(item, "value", "")
-    )
-    assert "Kiến trúc LangGraph" in text
-    assert "dịch vụ render bên ngoài" in text
-    assert app.session_state.current_plan == sentinel
-    assert len(app.get("image")) == 1
-    assert len(app.get("download_button")) == 1
-    assert app.get("download_button")[0].label == "Tải sơ đồ SVG"

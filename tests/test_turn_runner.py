@@ -1,4 +1,4 @@
-"""Offline regression coverage for Streamlit background planning turns."""
+"""Offline regression coverage for background planning turns."""
 
 from __future__ import annotations
 
@@ -99,7 +99,7 @@ def test_turn_runner_captures_copies_and_completes_after_foreground_rerun() -> N
     )
 
     assert service.entered.wait(timeout=1)
-    # A Streamlit rerun/page change only reads session state while the worker runs.
+    # Page navigation only reads session state while the worker runs.
     foreground_snapshot = {"thread": pending.thread_id, "message": pending.message}
     assert foreground_snapshot == {
         "thread": "thread-original",
