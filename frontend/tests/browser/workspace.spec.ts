@@ -610,7 +610,7 @@ test("new trip returns to setup after confirming plan reset", async ({ page }) =
   }));
   await page.goto("/");
   page.once("dialog", (dialog) => dialog.accept());
-  await page.getByRole("button", { name: "Chuyến đi mới" }).click();
+  await page.getByRole("button", { name: "Chuyến đi mới", exact: true }).click();
   await expect(page.getByLabel("Điểm đến")).toBeVisible();
   await expect(page.getByRole("button", { name: "Tạo lịch trình" })).toBeVisible();
 });
