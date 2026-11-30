@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 from collections.abc import Mapping
+from copy import deepcopy
+from datetime import date
 from pathlib import Path
 from typing import Any, TypeVar
 
@@ -16,6 +18,7 @@ from grounded_travel_planner.contracts import (
     ChatResponse,
     ChatSearchDecision,
     CoordinatorDecision,
+    PlannerPlacePatch,
     PlannerProposal,
     SearchResult,
     SightseeingPlan,
@@ -67,6 +70,32 @@ class _ScriptedModel:
             return schema.model_validate(
                 {
                     "plan": self.case["candidate_plan"],
+                    "summary": "fixture candidate",
+                }
+            )
+        if schema is PlannerPlacePatch:
+            current_ids = {
+                entry["id"] for entry in self.case["current_plan"]["entries"]
+            }
+            changed = next(
+                entry
+                for entry in self.case["candidate_plan"]["entries"]
+                if entry["id"] not in current_ids
+                or next(
+                    (
+                        old["place"] != entry["place"]
+                        for old in self.case["current_plan"]["entries"]
+                        if old["id"] == entry["id"]
+                    ),
+                    False,
+                )
+            )
+            return schema.model_validate(
+                {
+                    "place": changed["place"],
+                    "day_index": changed["day_index"],
+                    "start_time": changed["start_time"],
+                    "end_time": changed["end_time"],
                     "summary": "fixture candidate",
                 }
             )
@@ -131,9 +160,24 @@ def test_chat_edit_evaluation_case(case: dict[str, Any]) -> None:
     assert len(search.calls) == expected["search_calls"]
     assert current == original
     assert response.current_plan is not None
-    assert [entry.id for entry in response.current_plan.entries] == expected[
-        "entry_ids"
-    ]
+    if response.committed and case["intent"]["action"] in {
+        "add_place",
+        "replace_place",
+    }:
+        assert [entry.place.name for entry in response.current_plan.entries] == [
+            entry["place"]["name"] for entry in case["candidate_plan"]["entries"]
+        ]
+        current_ids = [entry.id for entry in current.entries]
+        actual_ids = [entry.id for entry in response.current_plan.entries]
+        if case["intent"]["action"] == "add_place":
+            assert len(actual_ids) == len(current_ids) + 1
+            assert set(current_ids) < set(actual_ids)
+        else:
+            assert actual_ids == current_ids
+    else:
+        assert [entry.id for entry in response.current_plan.entries] == expected[
+            "entry_ids"
+        ]
     if "visible_entry_ids" in expected:
         assert [
             entry.id for entry in visible_schedule_entries(response.current_plan)
@@ -160,6 +204,11 @@ def test_chat_edit_evaluation_case(case: dict[str, Any]) -> None:
             entry
             for entry in response.current_plan.entries
             if entry.id == assertion["entry_id"]
+            or (
+                case["intent"]["action"] in {"add_place", "replace_place"}
+                and assertion["url"]
+                in {str(source.url) for source in entry.place.source_references}
+            )
         )
         source_urls = {str(source.url) for source in entry.place.source_references}
         assert assertion["url"] in source_urls
@@ -173,3 +222,43 @@ def test_chat_edit_evaluation_case(case: dict[str, Any]) -> None:
             assert assertion["url"] in returned_urls
         if "opening_hours" in assertion:
             assert entry.place.opening_hours == assertion["opening_hours"]
+
+
+def test_chat_start_date_revision_uses_intent_date() -> None:
+    case = deepcopy(_cases()[0])
+    case["intent"] = {
+        "action": "revise_trip",
+        "user_message": "Đổi ngày khởi hành sang 2026-11-03",
+        "start_date": "2026-11-03",
+    }
+    current = SightseeingPlan.model_validate(case["current_plan"])
+    service, search = _service_for(case)
+    response = service.handle_turn(
+        thread_id="chat-date-revision",
+        message=case["intent"]["user_message"],
+        current_plan=current,
+    )
+    assert response.committed
+    assert response.current_plan is not None
+    assert response.current_plan.start_date == date(2026, 11, 3)
+    assert response.current_plan.entries == current.entries
+    assert search.calls == []
+
+
+def test_chat_replace_place_keeps_entry_id() -> None:
+    case = deepcopy(
+        next(case for case in _cases() if case["id"].startswith("replace-commits"))
+    )
+    case["candidate_plan"]["entries"][0]["id"] = "imperial-city"
+    current = SightseeingPlan.model_validate(case["current_plan"])
+    service, search = _service_for(case)
+    response = service.handle_turn(
+        thread_id="chat-replace-same-id",
+        message=case["message"],
+        current_plan=current,
+    )
+    assert response.committed
+    assert response.current_plan is not None
+    assert response.current_plan.entries[0].id == "imperial-city"
+    assert response.current_plan.entries[0].place.name == "Thien Mu Pagoda"
+    assert len(search.calls) == 1

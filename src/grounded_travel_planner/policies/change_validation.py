@@ -26,6 +26,9 @@ _PLACE_DESCRIPTORS = {
     "village",
 }
 
+# A broad landscape request needs a specific, sourced visitor location.
+_PLACE_CATEGORY_PREFIXES = {("ruong", "bac", "thang")}
+
 
 def _name_tokens(value: str) -> tuple[str, ...]:
     decomposed = unicodedata.normalize("NFKD", value.casefold()).replace("\u0111", "d")
@@ -41,6 +44,11 @@ def _place_name_matches(actual: str, requested: str) -> bool:
     if not actual_tokens or not requested_tokens:
         return False
     if actual_tokens == requested_tokens:
+        return True
+    if (
+        requested_tokens in _PLACE_CATEGORY_PREFIXES
+        and actual_tokens[: len(requested_tokens)] == requested_tokens
+    ):
         return True
     if len(requested_tokens) < 2:
         return False
@@ -59,7 +67,7 @@ def _entry_matches(entry, intent: PlanChangeIntent) -> bool:
     return False
 
 
-def _target_entry(
+def target_entry(
     plan: SightseeingPlan,
     intent: PlanChangeIntent,
 ):
@@ -232,13 +240,31 @@ def validate_requested_change(
             or not _retains_current_places(current_plan, candidate_plan)
         ):
             return _issue(f"Candidate did not add {intent.place_name}.")
+        if (
+            intent.day_index is not None
+            or intent.start_time is not None
+            or intent.end_time is not None
+        ):
+            current_ids = {entry.id for entry in current_plan.entries}
+            requested_addition_matches = any(
+                _place_name_matches(entry.place.name, intent.place_name)
+                and entry.id not in current_ids
+                and (intent.day_index is None or entry.day_index == intent.day_index)
+                and (intent.start_time is None or entry.start_time == intent.start_time)
+                and (intent.end_time is None or entry.end_time == intent.end_time)
+                for entry in candidate_plan.entries
+            )
+            if not requested_addition_matches:
+                return _issue(
+                    "Candidate did not add the requested place on the requested day/time."
+                )
 
     elif intent.action is IntentAction.REMOVE_PLACE:
         if not (intent.entry_id or intent.place_name):
             return _issue("The remove-place request needs an entry or place.")
-        if _target_entry(current_plan, intent) is None:
+        if target_entry(current_plan, intent) is None:
             return _issue("The requested removal target is not in the current plan.")
-        if _target_entry(candidate_plan, intent) is not None:
+        if target_entry(candidate_plan, intent) is not None:
             return _issue("Candidate still contains the requested removal target.")
 
     elif intent.action is IntentAction.REPLACE_PLACE:
@@ -247,7 +273,7 @@ def validate_requested_change(
             or not intent.replacement_place_name
         ):
             return _issue("The replace request needs old and replacement places.")
-        if _target_entry(current_plan, intent) is None:
+        if target_entry(current_plan, intent) is None:
             return _issue(
                 "The requested replacement target is not in the current plan."
             )
@@ -255,7 +281,11 @@ def validate_requested_change(
             _place_name_matches(entry.place.name, intent.replacement_place_name)
             for entry in candidate_plan.entries
         )
-        old_present = _target_entry(candidate_plan, intent) is not None
+        old_name = target_entry(current_plan, intent).place.name
+        old_present = any(
+            _place_name_matches(entry.place.name, old_name)
+            for entry in candidate_plan.entries
+        )
         if not replacement_present or old_present:
             return _issue("Candidate did not replace the requested place.")
 
@@ -288,19 +318,19 @@ def validate_requested_change(
     elif intent.action is IntentAction.CHANGE_DAY:
         if intent.day_index is None or not (intent.entry_id or intent.place_name):
             return _issue("The day-change request needs a target and day.")
-        current_target = _target_entry(current_plan, intent)
+        current_target = target_entry(current_plan, intent)
         if current_target is None:
             return _issue("The requested day-change target is not in the current plan.")
         if current_target.day_index == intent.day_index:
             return _issue("Candidate did not change the requested day.")
-        target = _target_entry(candidate_plan, intent)
+        target = target_entry(candidate_plan, intent)
         if target is None or target.day_index != intent.day_index:
             return _issue("Candidate did not apply the requested day change.")
 
     elif intent.action is IntentAction.CHANGE_TIME:
         if not (intent.entry_id or intent.place_name):
             return _issue("The time-change request needs a target entry or place.")
-        current_target = _target_entry(current_plan, intent)
+        current_target = target_entry(current_plan, intent)
         if current_target is None:
             return _issue(
                 "The requested time-change target is not in the current plan."
@@ -315,7 +345,7 @@ def validate_requested_change(
             and intent.start_time is None
         ):
             return _issue("Candidate did not change the requested time.")
-        target = _target_entry(candidate_plan, intent)
+        target = target_entry(candidate_plan, intent)
         if target is None:
             return _issue("Candidate no longer contains the requested time target.")
         if intent.start_time is not None and target.start_time != intent.start_time:

@@ -7,6 +7,18 @@ This plan tracks remaining acceptance and concise changes that affect it.
 Product requirements and accepted architecture are defined in the
 [project charter](project-charter.md) and [ADRs](adr/README.md).
 
+## Implemented update: Chat place patch proposals — 2026-11-30
+
+For `add_place` and `replace_place`, Planner now returns a typed patch for one
+place. The Planner reconstructs the full candidate from the current itinerary,
+preserving unaffected entries and the target entry's ID and schedule on a
+replacement. Existing grounding, schedule validation, bounded repair and
+validate-before-commit behavior remain. Explicit day/time requests are enforced.
+Verification passed 314 tests with one
+optional PostgreSQL skip; isort, Black, flake8 and Ruff passed. Live model
+latency, the supplied LangSmith trace timing and deployed behavior remain
+unverified.
+
 As of 2026-11-30, React and the Python HTTP adapter are the supported product
 UI path. The Streamlit UI, its dedicated tests and dependency were removed.
 The shared graph diagram and background turn runner remain for FastAPI. Python

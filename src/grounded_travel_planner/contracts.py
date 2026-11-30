@@ -179,6 +179,18 @@ class PlannerProposal(BaseModel):
     issues: list[ValidationIssue] = Field(default_factory=list)
 
 
+class PlannerPlacePatch(BaseModel):
+    """Model-authored single-stop change; Planner retains the other stops."""
+
+    place: PlaceRecommendation
+    day_index: int | None = Field(default=None, ge=1, le=14)
+    start_time: time | None = None
+    end_time: time | None = None
+    notes: str | None = Field(default=None, max_length=1000)
+    summary: str = Field(default="", max_length=2000)
+    issues: list[ValidationIssue] = Field(default_factory=list)
+
+
 class PlanCandidate(PlannerProposal):
     """Grounded proposal carrying provider-owned source provenance."""
 

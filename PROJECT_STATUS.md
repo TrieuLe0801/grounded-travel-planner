@@ -8,12 +8,14 @@ Active scope is the city/place sightseeing planner in the [charter](docs/project
 
 ## Recent delivery
 
+- 2026-11-30: Chat place additions and replacements now use a typed single-place Planner patch, then reconstruct and validate the full plan. Explicit day/time requests are enforced. Offline verification: 314 passed, one optional PostgreSQL skip; Python quality checks passed. Live model latency and Hà Giang behavior remain unverified.
+- 2026-11-30: Chat start-date revisions now carry the requested date; in-place place replacement accepts a stable entry ID. A sourced, named rice-terrace stop can satisfy a generic Vietnamese terrace request. Offline verification: 312 passed, one optional PostgreSQL skip; Python quality checks passed. Live Hà Giang behavior remains unverified.
 - 2026-11-30: Removed Streamlit pages, dedicated tests/fixtures, launch instruction and dependency. Shared graph diagram and background runner remain for FastAPI.
 - 2026-11-30: React trip selector warns before past-date requests. Cancel preserves plan and sends no request.
 - 2026-11-29: Same-destination date/day-count changes revise current trip; destination change starts new trip. Revisions retain stops where possible and validate before commit.
 - 2026-11-29: Structured itinerary updates show session-owned stage progress; existing plan remains visible while pending.
 
-Latest recorded verification is for the Streamlit removal: 309 Python tests passed, one optional PostgreSQL test skipped; Python quality checks, lock validation, package build and frontend check/build passed. Live providers, account flows and deployed behavior were not tested. Browser evidence for the past-date warning: 88 mocked checks passed, six duplicate viewport checks skipped. See [current learning log](docs/learning-log/2026-10-14-scope-reset.md).
+Latest recorded verification is for the Chat place patch: 314 Python tests passed, one optional PostgreSQL test skipped; isort, Black, flake8 and Ruff passed. Live provider latency, LangSmith trace timing, and deployed behavior were not verified. Browser evidence for the past-date warning: 88 mocked checks passed, six duplicate viewport checks skipped. See [current learning log](docs/learning-log/2026-10-14-scope-reset.md).
 
 ## Snapshot and risks
 

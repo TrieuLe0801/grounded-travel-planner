@@ -38,12 +38,17 @@
       search and session-owned trip/chat state. Administrators can configure
       supported per-role model behavior; new turns use a durable settings
       snapshot. Storage recovery and live provider checks remain pending. New and edited trips accept 1–14 days in offline
-      tests; live 14-day output remains unverified.</p>
+      tests; live 14-day output remains unverified. Chat date edits, in-place
+      replacements and sourced named terrace additions pass offline regression
+      checks. Add/replace now use typed single-place Planner patches and preserve
+      unaffected entries and enforce requested days/times; 314 offline tests
+      and Python quality checks pass. Live
+      Hà Giang behavior and provider latency remain unverified.</p>
     </section>
     <section class="card done">
       <span class="badge">Implemented</span>
       <h3>Web interface</h3>
-      <p>JavaScript/Tailwind is current; Streamlit remains available. Refresh
+      <p>JavaScript/Tailwind is current; Streamlit has been removed. Refresh
       restores saved-tour, profile and administrator views after account check.
       The public landing includes a bilingual illustrated five-step guide with
       curved dashed decorative connectors and no repeated planning link;

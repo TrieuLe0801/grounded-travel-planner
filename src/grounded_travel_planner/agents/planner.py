@@ -9,18 +9,22 @@ from grounded_travel_planner.contracts import (
     IntentAction,
     PlanCandidate,
     PlanChangeIntent,
+    PlannerPlacePatch,
     PlannerProposal,
+    ScheduleEntry,
     SightseeingPlan,
     SourceReference,
     TavilyToolRequest,
     TripRequest,
     ValidationIssue,
+    visible_schedule_context,
     visible_schedule_entries,
 )
 from grounded_travel_planner.i18n import (
     Language,
     authored_content_language_instruction,
 )
+from grounded_travel_planner.policies.change_validation import target_entry
 from grounded_travel_planner.providers import StructuredChatModel
 from utils.ids import new_id
 
@@ -99,6 +103,19 @@ class PlannerAgent:
                 for item in sources
             ):
                 sources.append(source)
+        if intent.action in {IntentAction.ADD_PLACE, IntentAction.REPLACE_PLACE}:
+            if current_plan is None:
+                raise ValueError("A current plan is required for this place edit.")
+            return self._propose_place_patch(
+                intent=intent,
+                request=request,
+                current_plan=current_plan,
+                metadata=metadata,
+                session_summary=session_summary,
+                repair_issues=repair_issues or [],
+                sources=sources,
+                language=language,
+            )
         prompt = self._proposal_prompt(
             intent=intent,
             request=request,
@@ -120,6 +137,104 @@ class PlannerAgent:
             sources=sources,
         )
         return candidate
+
+    def _propose_place_patch(
+        self,
+        *,
+        intent: PlanChangeIntent,
+        request: TripRequest,
+        current_plan: SightseeingPlan,
+        metadata: Mapping[str, str],
+        session_summary: str,
+        repair_issues: list[ValidationIssue],
+        sources: list[SourceReference],
+        language: Language,
+    ) -> PlanCandidate:
+        prior_urls = _plan_source_urls(current_plan)
+        source_payload = [
+            source.model_dump(mode="json")
+            for source in sources
+            if str(source.url).rstrip("/") not in prior_urls
+        ]
+        target = (
+            target_entry(current_plan, intent)
+            if intent.action is IntentAction.REPLACE_PLACE
+            else None
+        )
+        if intent.action is IntentAction.REPLACE_PLACE and target is None:
+            raise ValueError("Replacement target is absent from current plan.")
+        if intent.action is IntentAction.ADD_PLACE and len(current_plan.entries) >= 56:
+            raise ValueError("The itinerary already has the maximum 56 stops.")
+        target_context = (
+            {
+                "entry_id": target.id,
+                "day_index": target.day_index,
+                "start_time": target.start_time.isoformat(),
+                "end_time": target.end_time.isoformat(),
+                "place_name": target.place.name,
+            }
+            if target is not None
+            else None
+        )
+        prompt = (
+            "Propose only one place patch for the requested itinerary edit. "
+            "Return place, summary, and issues. For add_place, also return "
+            "day_index, start_time, and end_time within trip bounds without "
+            "overlapping current stops. Honor any requested day and time exactly. "
+            "For replace_place, omit schedule fields: "
+            "the existing stop's ID, day, times, and notes will be preserved. "
+            "Use only supplied source URLs and IDs. Never invent opening hours; "
+            "use opening_hours='unverified' unless a supplied source supports them. "
+            "Name the place exactly as the requested name; a specific sourced "
+            "location may extend a generic landscape name. "
+            f"{authored_content_language_instruction(language)}\n"
+            f"Trip bounds: {request.model_dump_json()}\n"
+            f"Intent: {intent.model_dump_json(exclude={'user_message'}, exclude_none=True)}\n"
+            f"Current schedule: {json.dumps(visible_schedule_context(current_plan), ensure_ascii=False)}\n"
+            f"Replacement target: {json.dumps(target_context, ensure_ascii=False)}\n"
+            f"Available sources: {json.dumps(source_payload, ensure_ascii=False)}\n"
+            f"Coordinator summary: {session_summary[:1200]}\n"
+            f"Repair issues: {[issue.model_dump(mode='json') for issue in repair_issues]}"
+        )
+        patch = self._model.generate_structured(
+            prompt, PlannerPlacePatch, metadata=metadata
+        )
+        if intent.action is IntentAction.ADD_PLACE:
+            day_index = intent.day_index or patch.day_index
+            start_time = intent.start_time or patch.start_time
+            end_time = intent.end_time or patch.end_time
+            if day_index is None or start_time is None or end_time is None:
+                raise ValueError("Add-place patch needs day and visit times.")
+            entry = ScheduleEntry(
+                id=new_id("entry"),
+                day_index=day_index,
+                start_time=start_time,
+                end_time=end_time,
+                place=patch.place,
+                notes=patch.notes,
+            )
+            entries = [*current_plan.entries, entry]
+        else:
+            assert target is not None
+            replacement = target.model_copy(update={"place": patch.place})
+            entries = [
+                replacement if entry.id == target.id else entry
+                for entry in current_plan.entries
+            ]
+        proposed = PlannerProposal(
+            plan=SightseeingPlan.model_validate(
+                {
+                    **current_plan.model_dump(),
+                    "entries": entries,
+                    "summary": patch.summary,
+                }
+            ),
+            summary=patch.summary,
+            issues=patch.issues,
+        )
+        return self._ground_candidate(
+            proposed, request=request, current_plan=current_plan, sources=sources
+        )
 
     def _revise_without_new_days(
         self,
