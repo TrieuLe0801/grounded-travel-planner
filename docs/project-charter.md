@@ -38,73 +38,28 @@ selectors before the user chooses a day. Chat progress stays in the chat panel.
 The itinerary page shows a completion notice for a committed itinerary change
 or a rejected change, but not for an ordinary chat response.
 
-The public React entry is a bilingual introduction page. Its app description
-explains sightseeing planning and its purpose without describing sign-in
-mechanics. It provides direct Google, email/password and registration actions,
-with the existing email one-time-code flow available. Auth0 may reuse an active
-browser session; each direct action selects its connection. Sign-in completes before the planner,
-chat, visuals or saved tours appear. FastAPI requires sign-in on private API routes;
-the landing page and static assets remain public. Each live planner session is
-bound to its verified internal account UUID. On refresh, an authenticated user
-keeps the current workspace view while the app checks the account; the public
-landing appears only after the app confirms the visitor is unauthenticated.
-The plan and conversation rehydrate from the same server session. See ADR 0021.
+The public React entry is a bilingual introduction page with a guide to
+trip planning, sources, estimates, chat changes and saving. Users authenticate
+before opening private planner features. Account access is verified by the
+server, and each live planner session belongs to one account. The landing page
+and public assets remain available without authentication. Live trip and chat
+state remain session-only.
 
-The public landing also offers a bilingual guide before sign-in. It explains
-trip setup, source and estimate labels, chat changes and explicit saving. Its
-five steps form a connected flow diagram with local illustrations and a curved,
-dashed decorative route between numbered steps. Restrained entrance animation
-respects reduced-motion preferences. Users reach the guide by scrolling below
-the introduction; the guide has no separate start action. Direct sign-in actions
-remain in the introduction. The guide stays within the landing view and does
-not request private planner state.
+Administrators can manage application access and view account usage. Users can
+review linked sign-in methods and explicitly link an additional identity after
+proving control of both accounts. Matching email alone never transfers account
+ownership. The app does not store provider passwords.
 
-ADR 0023 adds application administrator access. Existing accounts remain active
-after the explicit migration; new identities with Auth0-verified email can use
-the app without administrator approval. An existing pending identity activates
-on its next verified login. An administrator can block and regrant application access,
-inspect LangSmith model token usage and cost by account. Blocking revokes account
-sessions but does not delete saved tours or LangSmith traces. Auth0 still owns
-credentials; live trip/chat state remains session-only.
+The landing page also offers a bilingual guide to trip setup, source and
+estimate labels, chat changes and explicit saving. Its five steps form a
+connected flow with local illustrations and a decorative route. Guide entrance
+motion respects reduced-motion preferences. Users scroll to the guide; it has
+no separate start action. The guide remains public and does not request private
+planner state.
 
-Registration uses an Auth0-hosted password form with password confirmation.
-Auth0 must enforce at least eight characters with uppercase, number, and
-special-character requirements, then send a verification email. The user
-confirms that email and signs in again. The app rejects an ID token without
-`email_verified=true`. Google SSO and existing email OTP sign-in remain
-available. The hosted form, policy and email delivery require tenant setup and
-live verification.
-
-Existing registered users sign in without registering again. The same Auth0
-identity keeps its account and saved tours. To use a new Google identity for an
-existing email account, the user signs in to the original account and explicitly
-links Google after authenticating it. A matching email alone cannot transfer
-the account or its tours.
-
-Personal information shows the verified email and linked sign-in methods.
-Users can enter through Google or Auth0 email/password; the existing email-code
-flow remains available. A Google-first user can create a password on Auth0's
-hosted form, verify the email, then return to the original account and
-authenticate the new database identity to link it. Existing users can
-explicitly link Google, email-code, or password identities after proving the
-current account and the new identity. Each linked method resolves to the same
-application UUID and saved tours. An unmatched new identity with an email
-already used by an account is not given a second UUID; it must be explicitly
-linked after proof of both identities. Existing duplicate UUIDs require an
-operator-approved, data-preserving reconciliation. The operator selects both
-UUIDs, confirms identity ownership, and keeps tour snapshots and audit history;
-the app never merges by email alone. Auth0-native profile linking remains out
-of scope. Tenant and browser verification are pending.
-
-An operator may manually link a user-confirmed Google identity to that user's
-existing admin account after exact identity checks and a database backup.
-Runtime sign-in never links accounts by email.
-
-The user can explicitly save a validated current tour and later review that
-snapshot from the same browser. Saved tours use a separate database and owner
-credential; they are read-only records of the plan and sources at save time.
-An application commit alone does not save a tour. The live itinerary and chat
-still belong to the current session.
+Users can explicitly save a validated tour and later review its immutable,
+read-only snapshot. Saving remains separate from committing an itinerary. Live
+itinerary and conversation state remain session-only.
 
 Clicking Home starts a fresh trip session and returns to the itinerary start.
 It clears the live plan, conversation and trip-form draft while preserving the
@@ -117,13 +72,10 @@ needs a grounded stop. Changing the destination starts a new trip. A failed
 revision leaves the current plan unchanged; saving remains an explicit,
 separate action.
 
-ADR 0016 selects account-owned saved tours through Auth0 email OTP; ADR 0021
-adds Auth0 session SSO with that email-code flow as fallback and requires
-sign-in for planner use. The prior account-ownership implementation
-and isolated migrations have offline evidence. The mandatory entry and
-session-owner changes remain subject to current verification. The running
-application remains on its earlier image until controlled rollout. Account
-ownership does not persist live itinerary or chat state.
+ADRs 0016 and 0021 define account-owned saved tours and require verified account
+access for private planner use. Account ownership does not persist live
+itinerary or chat state. Live account behavior and rollout require separate
+verification.
 
 ## Runtime Scope
 
@@ -142,31 +94,22 @@ The runtime has three roles:
   Planner or Chat. It is the only runtime node that calls the search provider,
   and returns sources only to the requesting role.
 
-`GTP_MODEL_PROVIDER` selects the global `openai` (the default) or `ollama`
-provider. `GTP_COORDINATOR_PROVIDER`, `GTP_PLANNER_PROVIDER` and
-`GTP_CHAT_PROVIDER` optionally override that provider by role. The three model
-variables select their respective role models; OpenAI defaults are `gpt-5.5`
-for Coordinator, `gpt-6.1-terra` for Planner and `gpt-4.1` for Chat. The default
-`.env.example` does not require a local server for normal OpenAI calls. When an
-OpenAI API call fails, the same role tries the configured local Ollama fallback
-model once. This path requires a reachable local server and installed model;
-failure leaves the prior plan intact. A role explicitly assigned to Ollama
-never falls back to OpenAI. The webapp keeps the live itinerary and
-conversation in session-local state. Only user-approved saved tour snapshots
-use durable storage. It does not use LangSmith traces as state storage.
+The Coordinator, Planner and Chat roles use supported model providers. Their
+default model assignments are `gpt-5.5`, `gpt-6.1-terra` and `gpt-4.1`,
+respectively. Provider selection and model availability are deployment-owned
+concerns. A failed model request preserves the prior plan. The webapp keeps the
+live itinerary and conversation in session-local state. Only user-approved
+saved tour snapshots use durable storage. It does not use LangSmith traces as
+state storage.
 
-An active administrator may configure the provider, model identifier,
-supplementary system guidance, temperature, top-p, and output-token limit for
-Coordinator, Planner, and Chat. Settings are global to the application, stored
-in its account database, validated and audited. Changes apply to new turns;
-each in-flight turn keeps its starting snapshot. The UI cannot set credentials,
-provider endpoints, arbitrary kwargs, or fallback models. Environment
-configuration remains the source for credentials, endpoints, and fallbacks.
-Admin guidance supplements a code-owned runtime guard; deterministic product
-validation and graph/search bounds remain unchanged. LangSmith model inputs and
-outputs are visible when tracing is enabled, including role prompts and model
-answers, with recognized credentials redacted. Secrets must never be supplied
-to model inputs. See the 2026-11-26 amendment to ADR 0024.
+An active administrator may adjust the provider, model identifier,
+supplementary system guidance, temperature, top-p and output-token limit for
+Coordinator, Planner and Chat. Settings are global, validated and audited.
+Changes apply to new turns; each in-flight turn keeps its starting snapshot.
+Administrator guidance cannot replace code-owned runtime guards, deterministic
+product validation or graph/search bounds. Tracing may record model inputs and
+outputs; credentials and private account data must not be supplied as model
+inputs or trace metadata.
 
 The webapp keeps the canonical plan, at most 12 conversation messages and a
 rolling summary of at most 1,200 characters in session-only state. Coordinator
@@ -218,7 +161,7 @@ integrates its result exactly once when the chat page polls or is reopened.
 - Only an explicit save action on a validated canonical plan creates a saved
   tour. Archive reads do not run agents/search or mutate the live plan. Every
   archive operation is scoped to a verified owner.
-- The React planner requires a verified Auth0 account. FastAPI checks account
+- The React planner requires a verified account. FastAPI checks account
   ownership on every live planner session and session-backed operation; a
   missing or mismatched account cannot read or change another account's state.
 - Private planner and saved-tour routes require active account access. Only an

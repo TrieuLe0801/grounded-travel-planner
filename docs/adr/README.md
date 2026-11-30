@@ -9,7 +9,7 @@ The active product/runtime scope is defined by ADR 0004 and the current
 | [0002 — Three-week POC](0002-three-week-poc-scope.md) | Superseded by 0004 |
 | [0003 — Previous POC UI](0003-streamlit-poc-ui.md) | Superseded by 0004 |
 | [0004 — City sightseeing runtime](0004-city-sightseeing-two-agent-runtime.md) | Accepted; partial updates in ADR 0009 |
-| [0022 — Cloudflare Tunnel public ingress](0022-cloudflare-tunnel-public-ingress.md) | Accepted; live cutover pending |
+| [0022 — Managed public ingress](0022-managed-public-ingress.md) | Accepted |
 | [0024 — Administrator runtime model settings](0024-administrator-runtime-model-settings.md) | Accepted; explicit settings migration pending |
 
 Use sequential filenames. Include status, context, decision, alternatives,
@@ -22,19 +22,10 @@ Tavily graph tool node; ADR 0013 defines the session-scoped bilingual UI locale.
 ADR 0014 permits only explicitly saved, validated tour snapshots. ADR 0015
 moves that archive from embedded SQLite to a PostgreSQL Compose container;
 live plan and conversation state remain session-only.
-ADR 0019 defines GitHub Actions CI and gated app deployment through a local
-Apple Silicon macOS launchd poller. Database migrations remain explicit.
-ADR 0020 defines per-role output ceilings, process-local HTTP turn quotas and
-redacted model-usage telemetry; actual monetary values remain in the runtime
-environment and provider-project spend limits remain separately configured.
-ADR 0021 makes Auth0 sign-in mandatory before React planner use, reuses active
-Auth0 sessions for SSO with the existing email-code flow as fallback, and binds
-each volatile planner session to its verified account owner.
-ADR 0022 selects Cloudflare Tunnel for the `citedtrip.app` public ingress and
-records the completed single-origin cutover; temporary ngrok ingress is retired.
-ADR 0023 adds application administrator access and account-scoped LangSmith
-token/cost reporting; deployment awaits the account-access migration and
-first-admin bootstrap.
-ADR 0024 adds durable, audited admin settings for the three runtime roles;
-environment configuration still owns credentials, endpoints, and fallbacks.
+ADR 0019 defines CI and gated application deployment. Data migrations remain
+explicit. ADR 0020 bounds model output and request work and records redacted
+usage telemetry. ADR 0021 requires verified account access for private planner
+features. ADR 0022 records the managed public-ingress decision. ADR 0023 adds
+administrator access management and account-scoped usage reporting. ADR 0024
+adds durable, audited runtime settings for the three roles.
 

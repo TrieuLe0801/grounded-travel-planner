@@ -13,18 +13,18 @@ Active scope is the city/place sightseeing planner in the [charter](docs/project
 - 2026-11-29: Same-destination date/day-count changes revise current trip; destination change starts new trip. Revisions retain stops where possible and validate before commit.
 - 2026-11-29: Structured itinerary updates show session-owned stage progress; existing plan remains visible while pending.
 
-Latest recorded verification is for the Streamlit removal: 309 Python tests passed, one optional PostgreSQL test skipped; Python quality checks, lock validation, package build and frontend check/build passed. Live providers, Auth0 and deployed behavior were not tested. Browser evidence for the past-date warning: 88 mocked checks passed, six duplicate viewport checks skipped. See [current learning log](docs/learning-log/2026-10-14-scope-reset.md).
+Latest recorded verification is for the Streamlit removal: 309 Python tests passed, one optional PostgreSQL test skipped; Python quality checks, lock validation, package build and frontend check/build passed. Live providers, account flows and deployed behavior were not tested. Browser evidence for the past-date warning: 88 mocked checks passed, six duplicate viewport checks skipped. See [current learning log](docs/learning-log/2026-10-14-scope-reset.md).
 
 ## Snapshot and risks
 
 - Local Ollama is final model fallback; thinking disabled. Empty, thinking-only, truncated and invalid structured output fail safely, preserving prior plan. Offline checks do not establish live workload behavior.
 - Opening hours remain unverified unless supported by search results. Live model, Tavily and LangSmith behavior needs separate credentialed verification.
 - Session state clears on app recreation. Process-local request limits reset on restart and do not coordinate replicas.
-- PostgreSQL settings backup/restore and deployed administrator settings edits remain unverified.
+- Storage recovery and deployed administrator settings edits remain unverified.
 
 ## Remaining acceptance
 
-Track live/deployed acceptance, provider behavior, Auth0 flows, backup/restore and administrator settings against the [implementation plan](docs/implementation-plan.md). Follow migration, backup and deployment gates before production rollout.
+Track live/deployed acceptance, provider behavior, account flows, recovery and administrator settings against the [implementation plan](docs/implementation-plan.md). Follow migration, backup and deployment gates before production rollout.
 
 ## Canonical records
 

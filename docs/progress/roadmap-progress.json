@@ -21,27 +21,27 @@
     {
       "id": "web-ui",
       "state": "Travel-guide redesign implemented; mocked browser QA passed; live QA pending",
-      "summary": "Travel-guide redesign remains. The public five-step guide has curved dashed decorative connectors and no repeated planning link; direct sign-in remains. The live save action is larger and uses the cover width more evenly. Vietnamese and English screenshots at 390, 768, 1024 and 1440 px showed no clipping or horizontal overflow. The trip selector precedes the current itinerary. Same-destination date/day changes create a validated revision with retained stops; changing destination starts a new trip after confirmation. A selected past start date now prompts a localized confirmation before a React create or structured revision request or destination reset; cancellation preserves the current plan. The mobile save button stays full-width, and the floating chat control moves clear when needed. React is the supported UI and accepts up to 14 days; Streamlit UI source and dependency were removed; shared FastAPI modules remain. Python verification passed 309 tests with one optional PostgreSQL skip; lock validation, package build and four Python quality checks passed. React start-date year selection and stage-based progress for initial and revised itineraries are implemented; progress is not a time estimate. Earlier offline tests passed 314 with one optional PostgreSQL skip; Python quality checks passed then. Current frontend check/build and 88 mocked browser checks passed with six intentional viewport skips. Live Auth0, providers and deployed behavior remain unverified."
+      "summary": "Travel-guide redesign remains. The public five-step guide has curved dashed decorative connectors and no repeated planning link; direct sign-in remains. The live save action is larger and uses the cover width more evenly. Vietnamese and English screenshots at 390, 768, 1024 and 1440 px showed no clipping or horizontal overflow. The trip selector precedes the current itinerary. Same-destination date/day changes create a validated revision with retained stops; changing destination starts a new trip after confirmation. A selected past start date now prompts a localized confirmation before a React create or structured revision request or destination reset; cancellation preserves the current plan. The mobile save button stays full-width, and the floating chat control moves clear when needed. React is the supported UI and accepts up to 14 days; Streamlit UI source and dependency were removed; shared FastAPI modules remain. Python verification passed 309 tests with one optional PostgreSQL skip; lock validation, package build and four Python quality checks passed. React start-date year selection and stage-based progress for initial and revised itineraries are implemented; progress is not a time estimate. Earlier offline tests passed 314 with one optional PostgreSQL skip; Python quality checks passed then. Current frontend check/build and 88 mocked browser checks passed with six intentional viewport skips. Live account, provider and deployed behavior remain unverified."
     },
     {
       "id": "saved-tours",
-      "state": "PostgreSQL Compose available; browser QA pending",
+      "state": "Durable snapshots available; browser QA pending",
       "summary": "Only explicitly saved, owner-scoped snapshots are durable. Browser save, list, detail, delete and owner-isolation flows remain to verify."
     },
     {
       "id": "authentication",
-      "state": "remember-login PostgreSQL schema repaired; Auth0 browser QA pending",
-      "summary": "The landing offers an unchecked remember option. Ordinary sessions expire after 30 minutes idle; new opted-in sessions have no fixed server deadline and renew their browser cookie after a successful account check. Older opted-in sessions retain their 30-day limit; browsers can still delete or limit cookies. Backed-up, write-paused PostgreSQL migration added the required column; 55 older sessions defaulted to false. The restarted app is healthy and public /api/auth/me with an invalid cookie returns HTTP 200 unauthenticated. Live Auth0 and remembered browser return remain unverified."
+      "state": "implemented; live account-flow QA pending",
+      "summary": "Private planner access requires a verified account. Account linking and administrator access are covered by offline integration checks. Live account entry, sign-out and administrator browser behavior remain unverified."
     },
     {
       "id": "account-administration",
-      "state": "implemented; live Auth0 and browser QA pending",
-      "summary": "Account access, usage and deletion are covered by offline integration. No live Auth0 deletion request or administrator browser flow was checked."
+      "state": "implemented; live account and browser QA pending",
+      "summary": "Account access, usage and deletion are covered by offline integration. No live account-removal request or administrator browser flow was checked."
     },
     {
       "id": "public-ingress",
-      "state": "Cloudflare host selected; account-flow checks pending",
-      "summary": "The confirmed public host is www.citedtrip.app. Read-only reachability does not establish Auth0 callback, OTP, planner or logout acceptance."
+      "state": "Managed public ingress; account-flow checks pending",
+      "summary": "Local reachability does not establish deployed account-flow acceptance."
     }
   ],
   "latest_local_compose": {
@@ -49,27 +49,26 @@
     "image": "sha256:286a871aff073cd2a37586c14a557f96aadc0ac96a588c1f8277a1a3a79c3138",
     "observed": "2026-11-17",
     "app": "healthy",
-    "postgresql": "healthy; not recreated",
     "local_root_http": 200,
-    "session_effect": "App recreation cleared session-only itinerary, conversation and pending-turn state."
+    "session_effect": "App recreation cleared session-only itinerary, conversation and pending-turn state.",
+    "durable_storage": "healthy; not recreated",
+    "postgresql": "healthy; not recreated"
   },
   "latest_offline_checks": {
     "date": "2026-11-29",
     "result": "311 passed; 1 optional PostgreSQL archive test skipped because opt-in settings were unset.",
     "python_and_frontend_checks": "isort, Black, flake8, Ruff and frontend typecheck/build passed for the same-destination revision change.",
     "mocked_browser_checks": "76 passed; 6 intentional duplicate viewport checks skipped. Same-destination date/day revisions, changed-destination reset, selector position and hydration passed. Phone and desktop screenshots showed full-width save clear of chat, with no clipping or horizontal overflow. Live/deployed behavior was not checked.",
-    "live_checks": "PostgreSQL remember-login schema migration was applied twice after a 13 MB backup and temporary restore; 9 users, 55 sessions and 19 tours matched. After restart, public /api/auth/me with invalid cookie changed from HTTP 503 to 200 unauthenticated. No live Auth0, real elapsed persistent browser sign-in or authenticated browser flow ran. Offline remember-login update passed 281 tests and 52 mocked Playwright checks. Live 14-day model and provider quality remain unverified.",
+    "live_checks": "Storage migration and recovery checks passed in an isolated environment. Public health remained available after app restart. No live account entry or authenticated browser flow ran. Live model quality remains unverified.",
     "checks_during_2026_11_17_rebuild": "No test suite ran."
   },
   "open_items": [
-    "Verify live Auth0 sign-in, remembered browser return and logout; the PostgreSQL remember-login schema was repaired, but the authenticated flow remains unchecked.",
-    "PostgreSQL runtime settings tables exist; verify full backup restore and write-pause evidence, then test administrator edits in the deployed app.",
-    "Verify Auth0 application settings and password, signup, verification-email, OTP, callback, planner and logout flows in a browser.",
-    "Verify account linking and administrator access, usage and deletion flows in a browser; do not infer live Auth0 behavior from offline tests.",
+    "Verify account entry, sign-out and identity linking in the target browser and deployment.",
+    "Verify administrator access, usage and account-removal flows in the deployed app.",
     "Verify saved-tour operations and owner isolation in the deployed app; mocked responsive UI checks have passed.",
     "Measure live source relevance, place coverage and host diversity; evaluate Chat accuracy across factual questions.",
     "Exercise live reorder and replace requests with separate evidence from offline tests.",
-    "Treat production rollout as a separate decision and preserve backup, migration, CI and deployment gates."
+    "Treat production rollout as a separate decision and preserve the required release gates."
   ],
   "notes": "This file is a compact roadmap summary, not an independent source of product policy or runtime verification. See PROJECT_STATUS.md, docs/project-charter.md, accepted ADRs and CI/experiment records.",
   "development_workflow": {

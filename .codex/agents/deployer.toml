@@ -20,9 +20,9 @@ auth/permission error, conflict, rejection, or unexpected dirty state; report
 the exact blocker and error.
 
 For this project, use existing GitHub Actions and Mac deployment scripts. Keep
-`GTP_DEPLOY_ENABLED=false` and existing Auth0 migration requirements intact
-unless the user changes those gates. App recreation clears session-only state;
-PostgreSQL contains durable saved tours. Never claim deployment from source or
+existing deployment and account-migration gates intact unless the user changes
+those gates. App recreation clears session-only state; durable storage contains
+explicitly saved tours. Never claim deployment from source or
 CI alone. Return PR/release links, commit and deployment evidence, every
 non-pass result and reason, and remaining limitations to the primary session.
 """

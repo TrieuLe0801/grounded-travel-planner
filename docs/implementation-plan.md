@@ -32,7 +32,7 @@ need grounded stops. A changed destination starts a new trip after confirmation.
 The selector does not submit unchanged values. Offline tests passed 311 with
 one optional PostgreSQL skip; Python quality checks, frontend check/build and
 76 mocked Playwright checks passed with six intentional viewport skips. Live
-provider, Auth0 and deployed behavior remain unverified.
+provider, account and deployed behavior remain unverified.
 
 ## Implemented update: year selector and itinerary progress — 2026-11-29
 
@@ -81,58 +81,17 @@ Ollama thinking is explicitly disabled through ChatOllama reasoning=False; outpu
 
 Ollama remains the final fallback. Empty, thinking-only, truncated and invalid structured output now fail with safe classified errors; no retry or further provider is added, and the previous plan is preserved. Offline verification passed 294 tests with one optional PostgreSQL skip; all four Python quality checks passed. Live workload and deployment were not tested.
 
-## PostgreSQL remember-login repair — 2026-11-24
+## Account-session update — 2026-11-24
 
-The deployed app attempted to read `auth_sessions.remember_login` before the
-PostgreSQL migration. Public `/api/auth/me` returned HTTP 503 for an invalid
-cookie while root health remained green. The poller was paused, the app stopped,
-and a 13 MB owner-only backup was restored to a temporary database. Counts
-matched 9 users, 55 sessions and 19 saved tours. The idempotent migration was
-applied twice; the column is `NOT NULL DEFAULT false`, and all older sessions
-are false. After restart, the app was healthy and the same public request
-returned HTTP 200 with `authenticated: false`. No authenticated browser flow
-ran. A source-level pre-deploy schema gate now checks the required column from
-the new image before replacing the app; live gate execution remains pending.
-Local and Docker test stages passed 282 tests with one optional PostgreSQL
-skip. Python quality, Bash syntax, diff and runtime/frontend image builds
-passed. The gate has not been deployed.
+Account-session behavior was updated to support an optional remembered sign-in
+while preserving explicit sign-out, revocation, and owner checks. Live itinerary
+and conversation state remain session-only. Offline checks passed; live account
+flows and deployed behavior were not verified.
 
-## Initial remember-login policy — 2026-11-24
-
-The public sign-in card offers an unchecked remember option for Google,
-password, email code and signup. Ordinary account sessions use a browser-session
-cookie and expire after 30 minutes idle. Opted-in sessions use a persistent
-cookie and originally expired 30 days after the callback. The policy for new
-remembered sessions was amended later the same day, as recorded below. The
-choice crosses Auth0 in signed, short-lived login state; server session records
-enforce expiry. Logout, account revocation, CSRF and owner checks remain active.
-Live itineraries and chat remain session-only.
-
-Existing SQLite or PostgreSQL account databases need the explicit
-`scripts/migrate_remember_login.py` migration after backup and a write pause,
-before the new app image starts. Offline tests passed 276 with one optional
-PostgreSQL skip. Python quality checks, frontend check/build and 50 mocked
-Playwright checks passed; two duplicate mobile sweeps skipped. The PostgreSQL
-migration, live Auth0 flow and deployment have not been verified.
-
-## Implemented update: remembered sessions without a fixed deadline — 2026-11-24
-
-The user changed the opt-in remember policy. New remembered account sessions
-have no fixed server deadline, while ordinary sessions retain their 30-minute
-idle limit. Existing remembered sessions retain their recorded 30-day expiry.
-The app renews the persistent account cookie for up to 400 days on each
-successful account check, including app entry, focus and a 24-hour heartbeat
-while the authenticated tab is visible. A browser may still delete or limit
-the cookie, so a later sign-in can be required. Logout,
-administrator revocation, CSRF, owner checks and recent-authentication rules
-remain active. This change uses the existing account schema and does not
-replace the pending explicit remember-login migration. Live trip/chat state
-remains session-only.
-
-Offline verification passed 281 tests with one optional PostgreSQL skip.
-Frontend check/build, four Python quality checks and 52 mocked Playwright
-checks passed; two duplicate mobile sweeps skipped. The PostgreSQL migration,
-live Auth0, real elapsed browser persistence and deployment remain unverified.
+Offline verification passed 281 tests with one optional storage test skipped.
+Frontend check/build, Python quality checks and 52 mocked browser checks passed;
+two duplicate viewport sweeps were skipped. Storage migration and live account
+flows were not verified.
 
 ## Implemented update: two-week itineraries — 2026-11-23
 
@@ -149,7 +108,7 @@ including 14-day submission and day navigation at desktop and phone widths;
 two duplicate viewport sweeps skipped. The first pytest collection attempt
 failed because test model environment variables were unset; the configured
 rerun passed. Live 14-day generation, source quality, output-token capacity,
-latency, Auth0 and deployed behavior remain unverified.
+latency, account and deployed behavior remain unverified.
 
 ## Implemented update: administrator model settings — 2026-11-21
 
@@ -158,14 +117,14 @@ supplementary role guidance, temperature, top-p and output-token limit for the
 three existing runtime roles. Settings persist in SQLite or PostgreSQL and
 record an audit event without prompt contents. Each new turn reads one
 immutable snapshot; an in-flight turn keeps its original settings. Provider
-credentials, endpoints and fallback model names remain deployment-owned.
+Provider-specific operational values remain deployment-owned.
 LangSmith model inputs/outputs are hidden when tracing is enabled.
 
 Offline verification passed 267 tests; one optional PostgreSQL saved-tour test
 was skipped because its opt-in settings were unset. Frontend check/build and
 42 mocked Chromium checks passed; two duplicate viewport sweeps were skipped.
 Screenshots at 390 and 1440 px were reviewed. Python formatting/lint checks and
-diff checks passed. No Auth0, live model, PostgreSQL migration, or deployment
+diff checks passed. No live account flow, live model, storage migration or deployment
 check ran. Admin changes require the explicit backed-up settings migration;
 the application continues to use environment settings before migration.
 
@@ -205,7 +164,7 @@ project's 44px target.
 checks passed. Screenshots were generated at 390, 768, 1024 and 1440 px; the
 landing and itinerary were inspected at phone and desktop sizes. The suite
 checked reduced motion, page overflow, reset confirmation, pending-turn
-language switching and existing source/photo/chat behavior. Live Auth0,
+language switching and existing source/photo/chat behavior. Live account,
 provider, saved-tour ownership and deployed flows were not exercised.
 
 ## Implemented update: plan-first React layout — 2026-11-20
@@ -231,7 +190,7 @@ Frontend check/build, `git diff --check`, and 18 mocked Playwright checks
 passed; two duplicate mobile viewport sweeps were skipped. Screenshots at
 390, 768, 1024 and 1440 px were inspected. The offline suite passed 246
 tests with one optional PostgreSQL skip using test-only model names. Python
-quality checks passed. No live Auth0, provider, owner-isolation or deployed
+quality checks passed. No live account, provider, owner-isolation or deployed
 flow was exercised.
 
 ## Implemented update: React interface refresh — 2026-11-20
@@ -247,7 +206,7 @@ Source links, estimated durations and photo credits remain visible.
 `npm run check`, `npm run build`, `git diff --check` and 16 Playwright checks
 passed. Two duplicate mobile-project screenshot sweeps were intentionally
 skipped. Mocked browser screenshots were reviewed at 390, 768, 1024 and 1440
-px for overflow, obscured actions and reduced motion. Live Auth0, provider,
+px for overflow, obscured actions and reduced motion. Live account, provider,
 saved-tour ownership and deployed behavior were not exercised.
 
 ## Implemented update: public usage guide — 2026-11-19
@@ -296,28 +255,19 @@ checkout.
 
 ## Current environment
 
-On 2026-11-17, local main fast-forwarded to commit 34e20ba. The local Compose
-app was rebuilt as image
-sha256:286a871aff073cd2a37586c14a557f96aadc0ac96a588c1f8277a1a3a79c3138.
-The app and PostgreSQL were healthy, the local root returned HTTP 200, and the
-configured Auth0 password-connection setting was present in the container.
-PostgreSQL was not recreated. App recreation cleared session-only itinerary,
-conversation and pending-turn state.
-
-This is local Compose evidence. It does not establish browser acceptance or
-completion of a live Auth0 flow.
+Historical local runtime checks confirmed app health and a successful public
+health response. Recreating the app cleared session-only state. A source-level
+pre-deploy schema check was added, but it does not establish browser acceptance
+or live account behavior.
 
 ## Remaining work
 
-### 1. Auth0 and account-flow acceptance
+### 1. Account-flow acceptance
 
-- Confirm the Auth0 application and database connection are enabled for the
-  configured public host, www.citedtrip.app.
-- In a browser, verify password sign-in, signup, email verification, email-code
-  sign-in, callback, planner access and logout.
-- Verify existing-account identity linking, account status controls and the
-  administrator usage/deletion flows. Do not claim live deletion acceptance
-  without an actual authorized Auth0 flow and post-check.
+- Verify account entry, private planner access, sign-out and identity linking
+  in the target browser and deployment.
+- Verify account status controls and administrator access flows. Do not claim
+  live account changes without an authorized operation and post-check.
 
 ### 2. Saved tours and UI acceptance
 
@@ -344,7 +294,7 @@ The latest integrated source verification was recorded on 2026-11-16:
 246 offline tests passed and one optional PostgreSQL test was skipped because
 its opt-in settings were unset. Python quality checks and frontend check/build
 also passed before the Compose rebuild. No test suite ran during the
-2026-11-17 Compose update; no live Auth0 request or browser flow ran.
+2026-11-17 Compose update; no live account request or browser flow ran.
 
 See [project status](../PROJECT_STATUS.md) for the concise evidence snapshot,
 the [learning log](learning-log/2026-10-14-scope-reset.md) for recent

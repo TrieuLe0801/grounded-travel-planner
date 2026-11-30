@@ -36,6 +36,13 @@ Compose storage, SQLite local fallback, owner isolation, and session-only live
 state. Treat app recreation as clearing session-only state. For account and
 ingress work, apply ADR 0023 and ADR 0022.
 
+Keep project documentation free of security setup procedures, sensitive
+configuration values or names, secret storage locations, exact authentication
+endpoints, cookie/session/token settings, and their expiry or renewal windows.
+Describe user-visible behavior and security goals at a high level. Keep required
+operational values in protected deployment systems; never copy secrets into
+tracked files.
+
 Derive test expectations from contracts or independent inputs. Never hardcode a
 passing result, weaken assertions, or change fixtures only to clear failures.
 Report every required check as passed, failed, skipped, or not run. Include the

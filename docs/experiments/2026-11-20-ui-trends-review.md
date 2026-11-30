@@ -36,7 +36,7 @@ Nguồn Squarespace ghi bài gốc ngày 2025-12-10 và đã cập nhật; khôn
 
 `cd frontend && npm run test:browser -- --project=chromium`
 
-Kết quả: **10 passed, 18.8s**, Chromium qua HTTP tại `127.0.0.1:4173`, API giả lập. Chụp 390/768/1024/1440 px; xem trực tiếp landing và itinerary tại 390/1440 px. Không phải nghiệm thu production, Auth0, provider hoặc độ đúng của nguồn.
+Kết quả: **10 passed, 18.8s**, Chromium qua HTTP tại `127.0.0.1:4173`, API giả lập. Chụp 390/768/1024/1440 px; xem trực tiếp landing và itinerary tại 390/1440 px. Không phải nghiệm thu production, account flow, provider hoặc độ đúng của nguồn.
 
 Ảnh tại thư mục test-results bị Git bỏ qua và có thể bị ghi đè khi chạy lại:
 
@@ -116,11 +116,11 @@ Nếu cần kết luận về mức dễ dùng, thực hiện thử tác vụ v�
 `npm run check`, `npm run build`, `git diff --check` và 17 mocked Chromium
 checks passed. Screenshot tại 390/768/1024/1440px được tạo; landing và
 itinerary đã được xem trực tiếp ở 390/1440px. API giả lập; không kiểm chứng
-Auth0, provider, owner-isolation hoặc production. Chat dock, tinh chỉnh tour
+account flow, provider, owner-isolation hoặc production. Chat dock, tinh chỉnh tour
 lưu/tài khoản/admin và thay đổi motion P2 chưa triển khai.
 
 ## Trạng thái kiểm tra của lượt nghiên cứu
 
 - Đạt: đọc source/contract; tìm kiếm và đọc các nguồn bên ngoài; 10 mocked Chromium checks; xem ảnh landing/itinerary mobile và desktop.
-- Chưa chạy: review hình ảnh sâu chat, tour lưu, tài khoản/admin; live Auth0/provider/production. Đây là giới hạn bằng chứng, không phải kết quả đạt.
+- Chưa chạy: review hình ảnh sâu chat, tour lưu, tài khoản/admin; live account/provider/production. Đây là giới hạn bằng chứng, không phải kết quả đạt.
 - Không áp dụng: full Python suite và frontend build vì không thay source ứng dụng; commit/push/deploy không thuộc lượt nghiên cứu.

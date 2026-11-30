@@ -58,29 +58,17 @@ work in the process; one-pending-turn-per-session and exact-once result
 integration remain in force. Public deployments still need their own ingress
 and rate controls.
 
-The HTTP adapter also bounds its in-memory session store to 1,024 sessions.
-Idle sessions expire after one hour; sessions with running turns are retained
-until their Futures complete. A full store rejects new sessions with a
-localized 503 without evicting recently active sessions. Reset replaces the
-old session atomically and preserves the selected language, so repeated resets
-do not accumulate abandoned state. These process-local limits bound retained
-objects; public ingress still needs rate controls to protect availability.
+The HTTP adapter bounds retained session state and rejects new work when local
+capacity is exhausted. Public ingress has separate availability controls.
 
-## Amendment — 2026-11-05 — ngrok session-allocation rate limit
+## Amendment — 2026-11-05 — Public ingress controls
 
-The optional Compose ngrok profile loads `deploy/ngrok-traffic-policy.json`.
-It limits `POST /api/session` and `POST /api/session/reset` to 20 requests per
-client IP in a sliding one-hour window and allows 20 `POST /api/turns` requests
-per client IP per hour to bound public provider use. The app does not trust
-forwarded client IP headers; ngrok applies the limit using its connection
-client IP before forwarding. This protects the configured ngrok path only.
-Other public ingress deployments still need equivalent limits. Uvicorn access
-logging is disabled for the runtime so the Auth0 callback query is not written
-to its request log.
+Public request controls are enforced at the ingress boundary. Request logs must
+not expose authentication material. Exact thresholds, routes and operational
+configuration are maintained outside project documentation.
 
 ### Retirement — 2026-11-12
 
-The ngrok Compose service and Traffic Policy were removed when Cloudflare Tunnel
-became the sole public ingress. The application's account and process-wide
-quotas remain active; this historical amendment no longer describes a deployed
-edge policy.
+Earlier ingress-specific request controls were retired. Application account and
+process-wide quotas remain active; exact ingress policy is maintained outside
+project documentation.

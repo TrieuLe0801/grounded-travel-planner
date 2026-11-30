@@ -5,7 +5,6 @@ Date: 2026-10-31
 Amended: 2026-11-01 for large saved-tour archives
 Storage engine superseded by ADR 0015 on 2026-11-01
 Browser-only ownership superseded for the next rollout by ADR 0016 on 2026-11-03.
-The current running app still uses the browser owner cookie.
 
 ## Context
 
@@ -26,11 +25,9 @@ storage.
   source references, estimates and verification flags. Saving does not run
   Planner, Chat or Tavily. Failed/rejected proposals and ordinary chat are not
   saved.
-- Give the browser a separate long-lived random HttpOnly owner credential.
-  Store only its hash in SQLite. Scope all archive reads and writes by that
-  owner. This supports revisiting tours from the same browser after the live
-  session expires or the app restarts. It does not provide accounts, recovery
-  after cookie loss, or cross-device access.
+- Associate archive records with an owner and enforce that ownership on every
+  archive operation. This supports revisiting tours independently of the live
+  session without changing the live plan.
 - Repeated saves of the same `plan_id` and revision for an owner return the
   existing saved record. Show saved tours read-only, with save time and a
   notice that source facts may be stale. Provide owner-scoped deletion.
@@ -65,9 +62,7 @@ storage.
 - The app needs a writable durable volume and database initialization in its
   deployment. A plain unconfigured single-process run can use a local ignored
   database path.
-- A browser owner cookie is a bearer credential. Its loss loses access; its
-  disclosure grants access. HTTPS deployment must protect it with a Secure
-  cookie and access to the database and backups must be restricted.
+- Protect owner credentials and stored tour data through deployment controls.
 - Saved snapshots preserve evidence as it was at save time, not fresh facts.
   Viewing them must not claim current opening hours or other current details.
 - Keyset pagination remains stable when new rows are inserted ahead of the
@@ -81,7 +76,7 @@ storage.
 
 ## Review Triggers
 
-- Users need account-based access, cross-device sync or cookie-loss recovery.
+- Users need account-based access, cross-device sync or account recovery.
 - The app moves beyond a single-host SQLite deployment or needs multi-instance
   writes.
 - Measured list latency, storage growth or write contention become unsuitable
