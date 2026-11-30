@@ -34,6 +34,22 @@ planning turn. No geographic route map is reintroduced.
 Retain the existing Streamlit implementation during migration so the new UI can
 be verified against its behavior before it becomes the primary entry point.
 
+## User Amendment — 2026-11-30 — Streamlit retired from product scope
+
+The user no longer uses Streamlit. The JavaScript/Tailwind frontend and Python
+HTTP adapter are the only supported product UI path. The retained Streamlit
+source is legacy code; this amendment does not remove it. New interface changes
+and browser acceptance target the web frontend. The earlier migration-retention
+decision above is superseded.
+
+## User Amendment — 2026-11-30 — Remove Streamlit implementation
+
+The user requested removal of Streamlit from the UI. Remove its application
+pages, dedicated tests and fixtures, launch instructions, and package dependency.
+Retain the graph diagram and background turn runner modules used by the HTTP
+adapter, even though they remain under the existing `ui` package. The React
+frontend and HTTP adapter are the only product UI path.
+
 ## Consequences
 
 - The web runtime adds a JavaScript build and a Python HTTP adapter.

@@ -6,8 +6,7 @@ source-backed itinerary and supports bounded chat edits.
 
 ## Current scope
 
-- JavaScript/Tailwind UI with a same-origin FastAPI adapter; Streamlit remains
-  available during the UI migration.
+- JavaScript/Tailwind UI with a same-origin FastAPI adapter.
 - LangGraph runtime with `Coordinator`, `Planner`, `Chat` and one shared
   `tavily_tool` node. Planner owns plan changes; Chat explains results and can
   search for current facts without mutating the plan.
@@ -50,12 +49,7 @@ npm ci
 npm run dev
 ```
 
-Open the Vite URL shown in the terminal. For the retained Streamlit UI:
-
-```bash
-uv run --env-file .env streamlit run \
-  src/grounded_travel_planner/ui/streamlit_app.py
-```
+Open the Vite URL shown in the terminal.
 
 ## Configuration
 

@@ -1,6 +1,32 @@
 # Project Status
 
-Last updated: 2026-11-29
+Last updated: 2026-11-30
+
+## Streamlit UI removed — 2026-11-30
+
+The Streamlit pages, dedicated tests and fixtures, launch instruction, and
+package dependency were removed. The shared graph diagram and background turn
+runner remain because FastAPI uses them. The React frontend and Python HTTP
+adapter remain the product UI. The full Python suite passed 309 tests with one
+optional PostgreSQL skip. isort, Black, flake8, Ruff, lock validation, package
+build, and frontend check/build passed. Live and deployed behavior were not
+tested.
+
+## Streamlit retired from product scope — 2026-11-30
+
+The user confirmed that Streamlit is no longer used. The React frontend and
+Python HTTP adapter are the supported product UI. Retained Streamlit source has
+not been removed. Interface acceptance now targets the React path.
+
+## Warning for past trip dates — 2026-11-30
+
+The React trip selector now asks for confirmation when a selected start date
+precedes the browser's current local date. This applies to initial creation and
+structured revisions before a turn request or session reset. Cancelling keeps
+the current plan and sends no request; accepting continues the existing flow.
+The warning is localized in Vietnamese and English. Frontend check/build and
+88 mocked Playwright checks passed; six duplicate viewport checks were skipped.
+Live and deployed behavior were not tested.
 
 ## Progress during itinerary revisions — 2026-11-29
 
@@ -143,7 +169,7 @@ source of the workspace's recorded deprecated calls remains unconfirmed.
 | Area | State | Evidence or open gate |
 |---|---|---|
 | Runtime | Implemented; 14-day bound verified offline | Coordinator, Planner and Chat retain bounded search, session context and validate-before-commit behavior. New and edited trips accept 1–14 days; initial plans require a grounded stop each day. Offline and mocked browser checks passed. Live 14-day model output, providers and latency remain unverified. Active admins can set role settings; backup restore and write-pause evidence remain pending. See ADR 0024. |
-| Web UI | Travel-guide redesign and 14-day selection implemented; mocked browser QA passed; live QA pending | React and Streamlit accept up to 14 days. React submits 14 days and renders 14 day links in mocked desktop/mobile checks. Live Auth0, providers and deployed behavior remain unverified. |
+| Web UI | Travel-guide redesign and 14-day selection implemented; mocked browser QA passed; live QA pending | React is the supported UI and accepts up to 14 days. It submits 14 days and renders 14 day links in mocked desktop/mobile checks. Streamlit UI source was removed. Live Auth0, providers and deployed behavior remain unverified. |
 | Saved tours | PostgreSQL Compose storage available; browser QA pending | Explicitly saved, owner-scoped snapshots are read-only. Verify save, list, detail, delete and owner isolation in a browser. |
 | Authentication | Remember-login PostgreSQL schema repaired; Auth0 browser QA pending | Sign-in offers an unchecked remember option: ordinary sessions expire after 30 minutes idle; new opted-in sessions have no fixed server deadline and renew their browser cookie on a successful account check. Older opted-in sessions keep their 30-day limit. The backed-up, write-paused PostgreSQL migration added `auth_sessions.remember_login`; 55 older sessions defaulted to false. The restarted app is healthy and public `/api/auth/me` with an invalid cookie returns HTTP 200 with `authenticated: false`. Real sign-in, callback, planner access, remembered return and logout remain unverified. |
 | Account administration | Source and offline integration verified; live QA pending | Account access, usage and deletion are implemented. No live Auth0 deletion request or administrator browser flow was checked. |

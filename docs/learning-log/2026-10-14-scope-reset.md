@@ -1,5 +1,40 @@
 # Learning Log — 2026-10-14 Scope Reset
 
+## 2026-11-30 — Streamlit UI removal
+
+- The user requested removal of Streamlit from the UI. Its pages, dedicated
+  tests and fixtures, launch instructions and package dependency were removed.
+  Shared graph SVG and background turn modules remain because FastAPI uses them.
+- The earlier decision below to retain legacy Streamlit source is superseded.
+  React and the Python HTTP adapter remain the supported product UI path.
+- Verification: 28 focused tests and 309 full-suite Python tests passed, with
+  one optional PostgreSQL skip. isort, Black, flake8, Ruff, lock validation,
+  package build, frontend check/build and diff check passed. Live and deployed
+  behavior were not tested.
+
+## 2026-11-30 — Streamlit retired from product scope
+
+- The user confirmed Streamlit is no longer used. React and the Python HTTP
+  adapter are the supported UI path. Streamlit source remains in the repository
+  as legacy code; no removal or runtime change was requested.
+- The past-date warning therefore applies to the supported trip selector.
+  Freeform Chat date edits are a separate interaction and were not changed.
+
+## 2026-11-30 — Warning before past-date trip requests
+
+- The user requested a warning before creating or editing a tour with a start
+  date before today. The current React selector covers initial creation and
+  structured same-destination revisions; changing destination also uses it.
+- The browser compares the selected date with its local calendar date at submit
+  time. A localized confirmation precedes any turn request or session reset.
+  Cancelling leaves the current plan and form in place. The runtime still permits
+  past dates when the user continues.
+- Five focused mocked Playwright cases passed on desktop and mobile (10 checks).
+  The full browser suite passed 88 checks with six intentional duplicate viewport
+  skips; frontend check/build and diff check passed. Freeform Chat edits and the
+  retained Streamlit form were not changed. Live and deployed behavior were not
+  tested.
+
 ## 2026-11-29 — Progress during itinerary revisions
 
 - The user requested a progress bar and completion percentage while updating

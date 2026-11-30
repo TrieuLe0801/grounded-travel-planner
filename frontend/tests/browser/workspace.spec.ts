@@ -303,6 +303,108 @@ test("date-only change offers a version without session reset", async ({ page })
   await expect.poll(() => calls).toEqual(["turn"]);
 });
 
+test("past start date warns before a new itinerary request", async ({ page }) => {
+  await page.clock.install({ time: new Date("2026-12-03T12:00:00Z") });
+  await mockWorkspace(page);
+  const calls: string[] = [];
+  await page.route("**/api/turns", (route) => {
+    calls.push("turn");
+    expect(route.request().postDataJSON().request.start_date).toBe("2026-12-02");
+    return route.fulfill({ contentType: "application/json", body: '{"accepted":true}' });
+  });
+  await page.goto("/");
+  const form = page.locator("form.departure-form");
+  await form.getByLabel("Điểm đến").fill("Huế");
+  await form.getByRole("button", { name: "Ngày bắt đầu" }).click();
+  await page.getByRole("dialog", { name: "Ngày bắt đầu" }).getByRole("button", { name: /, 2 tháng 12, 2026$/ }).click();
+  page.once("dialog", async (dialog) => {
+    expect(dialog.message()).toContain("Ngày bắt đầu đã qua");
+    await dialog.dismiss();
+  });
+  await form.getByRole("button", { name: "Tạo lịch trình" }).click();
+  expect(calls).toEqual([]);
+  page.once("dialog", async (dialog) => {
+    expect(dialog.message()).toContain("Ngày bắt đầu đã qua");
+    await dialog.accept();
+  });
+  await form.getByRole("button", { name: "Tạo lịch trình" }).click();
+  await expect.poll(() => calls).toEqual(["turn"]);
+});
+
+test("past date revision warns in English and cancel preserves current plan", async ({ page }) => {
+  await page.clock.install({ time: new Date("2026-12-03T12:00:00Z") });
+  await mockWorkspace(page, { withPlan: true, language: "en" });
+  const calls: string[] = [];
+  await page.route("**/api/turns", (route) => {
+    calls.push("turn");
+    return route.fulfill({ contentType: "application/json", body: '{"accepted":true}' });
+  });
+  await page.goto("/");
+  const form = page.locator("form.departure-form");
+  await form.getByLabel("Days").selectOption("2");
+  page.once("dialog", async (dialog) => {
+    expect(dialog.message()).toContain("The start date has passed");
+    await dialog.dismiss();
+  });
+  await form.getByRole("button", { name: "Create new version" }).click();
+  expect(calls).toEqual([]);
+  await expect(page.getByRole("heading", { name: "Hà Nội" })).toBeVisible();
+  page.once("dialog", async (dialog) => {
+    expect(dialog.message()).toContain("The start date has passed");
+    await dialog.accept();
+  });
+  await form.getByRole("button", { name: "Create new version" }).click();
+  await expect.poll(() => calls).toEqual(["turn"]);
+});
+
+test("past date warning precedes destination reset", async ({ page }) => {
+  await page.clock.install({ time: new Date("2026-12-03T12:00:00Z") });
+  await mockWorkspace(page, { withPlan: true });
+  const calls: string[] = [];
+  await page.route("**/api/session/reset", (route) => { calls.push("reset"); return route.fulfill({ status: 500 }); });
+  await page.route("**/api/turns", (route) => { calls.push("turn"); return route.fulfill({ contentType: "application/json", body: '{"accepted":true}' }); });
+  await page.goto("/");
+  const form = page.locator("form.departure-form");
+  await form.getByLabel("Điểm đến").fill("Huế");
+  page.once("dialog", async (dialog) => {
+    expect(dialog.message()).toContain("Ngày bắt đầu đã qua");
+    await dialog.dismiss();
+  });
+  await form.getByRole("button", { name: "Tạo chuyến đi mới" }).click();
+  expect(calls).toEqual([]);
+  await expect(page.getByRole("heading", { name: "Hà Nội" })).toBeVisible();
+});
+
+test("today does not show a past-date warning", async ({ page }) => {
+  await page.clock.install({ time: new Date("2026-12-03T12:00:00Z") });
+  await mockWorkspace(page);
+  const dialogs: string[] = [];
+  const calls: string[] = [];
+  page.on("dialog", async (dialog) => { dialogs.push(dialog.message()); await dialog.dismiss(); });
+  await page.route("**/api/turns", (route) => { calls.push(route.request().postDataJSON().request.start_date); return route.fulfill({ contentType: "application/json", body: '{"accepted":true}' }); });
+  await page.goto("/");
+  await page.getByLabel("Điểm đến").fill("Huế");
+  await page.getByRole("button", { name: "Tạo lịch trình" }).click();
+  await expect.poll(() => calls).toEqual(["2026-12-03"]);
+  expect(dialogs).toEqual([]);
+});
+
+test("future start date does not show a past-date warning", async ({ page }) => {
+  await page.clock.install({ time: new Date("2026-12-03T12:00:00Z") });
+  await mockWorkspace(page);
+  const dialogs: string[] = [];
+  const calls: string[] = [];
+  page.on("dialog", async (dialog) => { dialogs.push(dialog.message()); await dialog.dismiss(); });
+  await page.route("**/api/turns", (route) => { calls.push(route.request().postDataJSON().request.start_date); return route.fulfill({ contentType: "application/json", body: '{"accepted":true}' }); });
+  await page.goto("/");
+  await page.getByLabel("Điểm đến").fill("Huế");
+  await page.getByRole("button", { name: "Ngày bắt đầu" }).click();
+  await page.getByRole("dialog", { name: "Ngày bắt đầu" }).getByRole("button", { name: /, 4 tháng 12, 2026$/ }).click();
+  await page.getByRole("button", { name: "Tạo lịch trình" }).click();
+  await expect.poll(() => calls).toEqual(["2026-12-04"]);
+  expect(dialogs).toEqual([]);
+});
+
 test("next journey resets before creation and keeps plan if reset fails", async ({ page }) => {
   await mockWorkspace(page, { withPlan: true });
   const calls: string[] = [];

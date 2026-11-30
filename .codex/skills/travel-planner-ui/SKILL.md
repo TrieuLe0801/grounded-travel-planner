@@ -1,6 +1,6 @@
 ---
 name: travel-planner-ui
-description: Design or change the Grounded Travel Planner interface using its local product, accessibility, and evidence rules. Use for React/Tailwind or retained Streamlit UI work.
+description: Design or change the Grounded Travel Planner React/Tailwind interface using its local product, accessibility, and evidence rules.
 ---
 
 # Grounded Travel Planner UI
@@ -31,9 +31,8 @@ marketing-page compositions or word limits onto itinerary data and controls.
 
 ## Product boundaries
 
-- React/Tailwind is the current product UI with a thin same-origin FastAPI
-  adapter. Streamlit remains a supporting migration interface. Keep itinerary
-  rules, source grounding and canonical state in Python.
+- React/Tailwind is the supported product UI with a thin same-origin FastAPI
+  adapter. Keep itinerary rules, source grounding and canonical state in Python.
 - Vietnamese is the default; English is selectable. Keep locale in the session,
   capture it when a turn starts, and preserve in-flight work during a language
   switch. Keep dates in ISO form in APIs and localize their display.

@@ -27,8 +27,8 @@ diagram remains available to developers through the graph API, but its
 inspection page is hidden from the user interface.
 
 The current interface uses JavaScript and Tailwind on the same origin as a thin
-Python HTTP adapter. The earlier Streamlit interface remains available during
-migration; the Coordinator/Planner/Chat runtime and validation rules are shared.
+Python HTTP adapter. The Streamlit interface has been removed. The
+Coordinator/Planner/Chat runtime and validation rules remain in Python.
 
 The itinerary page uses plain-language progress feedback while creating or
 revising an itinerary. For a structured itinerary request, it also shows a
