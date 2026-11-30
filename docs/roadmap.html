@@ -36,10 +36,8 @@
       <h3>Planner runtime</h3>
       <p>Validated itinerary proposals, bounded session context, shared Tavily
       search and session-owned trip/chat state. Administrators can configure
-      per-role providers, models, additive instructions and bounded generation
-      settings; new turns use a durable settings snapshot. PostgreSQL settings
-      tables exist; backup restore, write-pause evidence and live provider
-      checks remain pending. New and edited trips accept 1–14 days in offline
+      supported per-role model behavior; new turns use a durable settings
+      snapshot. Storage recovery and live provider checks remain pending. New and edited trips accept 1–14 days in offline
       tests; live 14-day output remains unverified.</p>
     </section>
     <section class="card done">
@@ -71,20 +69,16 @@
     <section class="card active">
       <span class="badge">Browser QA pending</span>
       <h3>Saved tours</h3>
-      <p>Explicitly saved, owner-scoped snapshots use PostgreSQL Compose.
+      <p>Explicitly saved, owner-scoped snapshots remain separate from live plans.
       Verify save, list, detail, delete and owner isolation in a browser.</p>
     </section>
     <section class="card active">
-      <span class="badge">Live Auth0 QA pending</span>
+      <span class="badge">Account-flow QA pending</span>
       <h3>Authentication and accounts</h3>
-      <p>Remember-login source offers new opted-in sessions without a fixed
-      server deadline and renews the browser cookie on account checks. The
-      backed-up, write-paused PostgreSQL migration repaired the live schema;
-      public unauthenticated account check now returns HTTP 200. A source-level
-      pre-deploy schema gate is pending release. The configured public host is
-      www.citedtrip.app. Verify sign-in,
-      signup, email verification, OTP, account linking, callback, planner,
-      administrator actions, remembered return and logout in a live browser.</p>
+      <p>Private planner features require a verified account. Offline checks cover
+      account ownership and administration. Verify account entry, identity
+      linking, planner access and administrator actions in the target browser
+      and deployment.</p>
     </section>
     <section class="card active">
       <span class="badge">Evaluation pending</span>
@@ -95,9 +89,8 @@
     <section class="card active">
       <span class="badge">Local Compose observed</span>
       <h3>Current environment</h3>
-      <p>On 2026-11-17, the local app and PostgreSQL were healthy and the local
-      root returned HTTP 200. App recreation cleared session-only state.
-      No browser or live Auth0 flow was verified.</p>
+      <p>Historical local runtime checks passed. App recreation cleared
+      session-only state. Live account behavior was not verified.</p>
     </section>
   </div>
 
@@ -105,9 +98,8 @@
   <p>On 2026-11-21, CI configuration added push verification for
   <code>main</code> and repository-wide flake8. The main ruleset now requires
   the GitHub Actions <code>verify</code> check. The workflow edit takes effect
-  after it reaches <code>main</code>. The Mac poller now tracks <code>main</code> with its deployment gate
-  enabled. The current main commit has no push CI run, so the poller waited;
-  checkout, app image and healthy PostgreSQL stayed unchanged.</p>
+  after it reaches <code>main</code>. The deployment process tracks <code>main</code> and waits for successful
+  hosted checks before applying an application update.</p>
   <p>Five project skills and five roles now exist. The new requirement
   clarification skill supports focused questions for blocking decisions and
   deep interviews when requested. Runtime and product acceptance are unchanged.</p>
@@ -135,11 +127,10 @@
       GitHub run of the edited workflow occurred.</li>
     <li>Administrator model settings: 267 offline tests and 42 mocked browser
       checks passed; one optional PostgreSQL test and two duplicate viewport
-      sweeps skipped. Frontend and Python quality checks passed. The explicit
-      database migration, live providers and deployment were not checked.</li>
+      sweeps skipped. Frontend and Python quality checks passed. Storage migration, live providers and deployment were not checked.</li>
     <li>Travel-guide redesign: frontend check/build, diff check and 34 mocked
       browser checks passed; two duplicate viewport sweeps skipped. Live
-      Auth0/provider and deployed behavior were not checked.</li>
+      account/provider and deployed behavior were not checked.</li>
     <li>2026-11-20 plan-first layout: frontend check/build, diff check,
       18 mocked Playwright checks, 246 offline tests and Python quality checks
       passed. Two duplicate browser sweeps and one optional PostgreSQL test
@@ -151,7 +142,7 @@
     <li>Python quality checks and frontend check/build passed before the
       2026-11-17 Compose rebuild. No test suite ran during that rebuild.</li>
     <li>Read-only reachability and offline checks do not establish browser,
-      Auth0 or live-provider acceptance.</li>
+      account or live-provider acceptance.</li>
   </ul>
 
   <p>Ollama remains the final fallback. Empty, thinking-only, truncated and invalid structured output now fail with safe classified errors; no retry or further provider is added, and the previous plan is preserved. Offline verification passed 294 tests with one optional PostgreSQL skip; all four Python quality checks passed. Live workload and deployment were not tested.</p>

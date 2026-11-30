@@ -25,9 +25,7 @@ carry product decisions.
    enabling it through Codex's hook trust flow.
 2. Install Codex and `uv`, then run `uv sync`. Choose a model available to the
    signed-in account; development subagents inherit it.
-3. Set up credentials in ignored local environment files. Do not transfer
-   `.env`, personal Codex config, plugin cache, or credentials through Git.
-4. Check that Codex discovers all five agents and the five project skills.
+3. Check that Codex discovers all five agents and the five project skills.
    Follow `AGENTS.md` for this repository's active workflow.
 
 Browser checks use Playwright from `frontend/`: run
@@ -81,7 +79,7 @@ was reviewed as reference material, not installed or copied.
 | Delivery | Five roles and ordered handoffs | Retain delivery skill and roles; Planner owns design, Coordinator implementation, Tester independent review. |
 | UI | MASTER.md, landing spec, React tokens, real sources, bilingual copy and local SVG guide | Extend the existing UI skill with a scoped brief and interaction inventory. |
 | Browser | Playwright fixtures and responsive checks | Retain browser skill; compare matching before/after states and exercise preserved actions. |
-| Security | Auth0, CSRF and owner-scoped storage contracts | Retain explicit security-review skill; frequency alone does not remove a distinct safety responsibility. |
+| Security | Account access, request protection and owner-scoped storage contracts | Retain explicit security-review skill; frequency alone does not remove a distinct safety responsibility. |
 | Transfer | Setup instructions already maintained in this document | Remove the separate transfer skill and manifest; preserve its procedure here. |
 
 No skill invocation telemetry is available. This cleanup is based on overlap

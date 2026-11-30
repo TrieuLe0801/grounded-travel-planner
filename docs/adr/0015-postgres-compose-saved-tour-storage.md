@@ -36,7 +36,7 @@ accessible after the switch.
   hashes, timestamps and snapshot bytes, verify the result, then switch the
   app. Retain the old SQLite volume through the recovery period. Do not
   silently import or overwrite data during ordinary app startup.
-- Store the PostgreSQL password only in an ignored local environment file.
+- Keep database credentials in protected deployment configuration.
   Compose supplies it to the database and app containers. Keep the host data
   directory outside the repository. Back it up regularly; a bind mount alone
   does not protect against host loss.

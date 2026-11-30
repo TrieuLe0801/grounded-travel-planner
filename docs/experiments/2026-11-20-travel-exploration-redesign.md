@@ -42,7 +42,7 @@ Decorative compass treatments do not represent an actual route or destination.
   switching without losing session state.
 - Keep saved snapshots read-only and preserve archive/account actions.
 - Check phone, tablet and desktop at 390, 768, 1024 and 1440 px; review screenshots
-  and run frontend type/build and mocked Playwright checks. Live Auth0, providers,
+  and run frontend type/build and mocked Playwright checks. Live account, providers,
   storage ownership and deployment require separate evidence.
 
 ## Baseline
@@ -73,7 +73,7 @@ Existing event handlers and provider integrations are unchanged.
   the desktop project exercises all four target widths.
 - Passed: `git diff --check` and progress JSON parsing.
 - Not run: Python pytest/isort/Black/flake8/Ruff, because no Python code or
-  configuration changed. Live Auth0, provider, database ownership and deployed
+  configuration changed. Live account, provider, data ownership and deployed
   acceptance were not run; browser API responses are mocked.
 
 Tester independently ran the initial 32-test suite and added regression checks

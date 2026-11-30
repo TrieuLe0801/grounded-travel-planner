@@ -13,16 +13,14 @@ verified sign-in.
   Users scroll below the introduction to see the guide; do not add a guide jump
   button. Use local, decorative SVG illustrations for the five steps. Keep
   direct sign-in and registration actions easy to reach.
-- Keep SSO, email-code, and other authentication mechanics out of the app
-  description. Use Auth0 for both actions; the registration action requests
-  Auth0's signup screen. Do not add a local password form or collect profile
-  fields in the app.
+- Keep authentication mechanics out of the app description. Do not collect
+  account credentials or profile fields in the app.
 - Use the existing blue palette, Lexend headings, Source Sans 3 body, and Lucide
   icons. Do not add scroll-triggered storytelling or unsourced travel photos.
 - Use restrained entrance animation when guide cards enter the viewport, only
   when reduced motion is not requested.
-- Keep Vietnamese default and English selectable. Carry the selected locale
-  through the Auth0 return URL and apply it to the authenticated session.
+- Keep Vietnamese default and English selectable. Preserve the selected locale
+  when account entry returns to the planner.
 
 ## Access and feedback
 
@@ -41,9 +39,8 @@ verified sign-in.
 Use a deep blue editorial cover with a concise exploration heading, factual
 product description, source/chat benefits and local decorative landscape and
 compass artwork. The artwork is abstract, not a representation of a real place.
-The sign-in card remains a separate white surface with the existing direct
-Google, email/password, registration and email-code actions. On phones it comes
-first, preserving sign-in access in the initial viewport.
+The account-entry card remains a separate white surface. On phones it comes
+first, preserving account access in the initial viewport.
 
 The guide reads as a connected five-step flow. Use a curved, dashed route
 through the numbered nodes on phones and between alternating paper cards on
