@@ -231,6 +231,8 @@ const dateLocale = (language: Language) =>
   language === "vi" ? "vi-VN" : "en-US";
 
 function initialView(): View {
+  if (window.location.pathname === "/admin/model-settings") return "admin-model-settings";
+  if (window.location.pathname === "/admin") return "admin";
   const requested = new URLSearchParams(window.location.search).get("view");
   return requested && (refreshableViews as string[]).includes(requested)
     ? requested as View
@@ -1907,6 +1909,13 @@ function App() {
   }, [auth?.authenticated]);
   useEffect(() => {
     const parameters = new URLSearchParams(window.location.search);
+    if (view === "admin" || view === "admin-model-settings") {
+      parameters.delete("view");
+      const query = parameters.toString();
+      const nextUrl = `${view === "admin" ? "/admin" : "/admin/model-settings"}${query ? `?${query}` : ""}`;
+      if (`${window.location.pathname}${window.location.search}` !== nextUrl) window.history.replaceState(null, "", nextUrl);
+      return;
+    }
     if (view === "itinerary" || view === "graph") parameters.delete("view");
     else parameters.set("view", view);
     const query = parameters.toString();
@@ -2011,7 +2020,7 @@ function App() {
         setAuth(current);
         return;
       }
-      if (!current.is_admin && (view === "admin" || view === "admin-model-settings")) setView("itinerary");
+      if (!current.is_admin && (window.location.pathname.startsWith("/admin") || view === "admin" || view === "admin-model-settings")) setView("itinerary");
       await load(current.csrf_token);
       const parameters = new URLSearchParams(window.location.search);
       const requestedLanguage = parameters.get("lang");
@@ -2030,10 +2039,10 @@ function App() {
       if (readDeepLink && parameters.get("view") === "saved") {
         setView("saved");
       }
-      if (readDeepLink && parameters.get("view") === "admin" && current.is_admin) {
+      if (readDeepLink && (window.location.pathname === "/admin" || parameters.get("view") === "admin") && current.is_admin) {
         setView("admin");
       }
-      if (readDeepLink && parameters.get("view") === "admin-model-settings" && current.is_admin) {
+      if (readDeepLink && (window.location.pathname === "/admin/model-settings" || parameters.get("view") === "admin-model-settings") && current.is_admin) {
         setView("admin-model-settings");
       }
       if (readDeepLink && parameters.get("view") === "profile") {
@@ -2042,7 +2051,7 @@ function App() {
       if (readDeepLink && parameters.has("lang")) {
         parameters.delete("lang");
         const query = parameters.toString();
-        window.history.replaceState(null, "", query ? `/?${query}` : "/");
+        window.history.replaceState(null, "", query ? `${window.location.pathname}?${query}` : window.location.pathname);
       }
       setAuth(current);
     } catch (error) {
@@ -2066,7 +2075,7 @@ function App() {
     if (parameters.get("auth_link") === "email_otp") setAuthNotice("linkEmailCodeDone");
     parameters.delete("auth_link");
     const query = parameters.toString();
-    window.history.replaceState(null, "", query ? `/?${query}` : "/");
+    window.history.replaceState(null, "", query ? `${window.location.pathname}?${query}` : window.location.pathname);
     void recheckAuth(true);
   }, []);
   useEffect(() => {
