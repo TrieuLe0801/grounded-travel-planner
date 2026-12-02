@@ -153,6 +153,7 @@ test("itinerary creation shows server stage percentage until completion", async 
 });
 
 test("itinerary revision shows stage percentage with prior plan until completion", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-11-30T12:00:00Z"));
   await mockWorkspace(page, { withPlan: true });
   let phase: "idle" | "queued" | "search" | "done" = "idle";
   const session = () => ({
@@ -257,6 +258,7 @@ test("trip selector precedes current plan and keeps it on cancelled new trip", a
 });
 
 test("same destination makes a version without resetting the session", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-11-30T12:00:00Z"));
   await mockWorkspace(page, { withPlan: true });
   const calls: string[] = [];
   await page.route("**/api/session/reset", (route) => { calls.push("reset"); return route.fulfill({ status: 500 }); });
@@ -628,13 +630,15 @@ test("saved tours, profile and admin keep authenticated navigation", async ({ pa
   await page.goto("/?view=profile");
   await expect(page.getByRole("heading", { name: "Thông tin cá nhân" })).toBeVisible();
   await expect(page.locator("dd", { hasText: "traveler@example.com" })).toBeVisible();
-  await page.goto("/?view=admin");
+  await page.goto("/admin");
   await expect(page.getByRole("heading", { name: "Quản lý người dùng" })).toBeVisible();
+  await expect(page).toHaveURL(/\/admin$/);
   await expect(page.getByText("other@example.com")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Cấu hình mô hình runtime" })).toHaveCount(0);
   expect(modelSettingsGets).toBe(0);
-  await page.goto("/?view=admin-model-settings");
+  await page.goto("/admin/model-settings");
   await expect(page.getByRole("heading", { name: "Cấu hình mô hình runtime" })).toBeVisible();
+  await expect(page).toHaveURL(/\/admin\/model-settings$/);
   await expect(page.getByText(/Không nhập API key, mật khẩu, URL dịch vụ hoặc bí mật/)).toBeVisible();
   await expect(page.getByLabel("Mã mô hình").nth(1)).toHaveValue("planner-model");
   expect(modelSettingsGets).toBe(1);
@@ -645,10 +649,11 @@ test("saved tours, profile and admin keep authenticated navigation", async ({ pa
 
 test("non-admin cannot open the administrator view from a deep link", async ({ page }) => {
   await mockWorkspace(page, { admin: false });
-  await page.goto("/?view=admin-model-settings");
+  await page.goto("/admin/model-settings");
   await expect(page.getByRole("heading", { name: "Quản lý người dùng" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Cấu hình mô hình runtime" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Lập lịch tham quan" })).toBeVisible();
+  await expect(page).toHaveURL(/\/$/);
 });
 
 test("admin model settings save sends CSRF and keeps secret-bearing fields absent", async ({ page }) => {
@@ -668,7 +673,7 @@ test("admin model settings save sends CSRF and keeps secret-bearing fields absen
     expect(JSON.stringify(payload)).not.toMatch(/api[_-]?key|password|base_url/i);
     await route.fulfill({ contentType: "application/json", body: JSON.stringify({ revision: 4, settings: payload }) });
   });
-  await page.goto("/?view=admin-model-settings");
+  await page.goto("/admin/model-settings");
   await page.getByLabel("Mã mô hình").nth(1).fill("planner-tuned");
   await page.getByLabel("Temperature (0–2)").nth(1).fill("0.75");
   await page.getByLabel("Top-p (0–1, không gồm 0)").nth(1).fill("0.9");
@@ -687,7 +692,7 @@ test("admin model settings loading state does not expose a premature save action
     await settingsLoad;
     await route.fulfill({ contentType: "application/json", body: JSON.stringify({ revision: 3, settings: modelSettings }) });
   });
-  await page.goto("/?view=admin-model-settings");
+  await page.goto("/admin/model-settings");
   await expect(page.getByRole("status").getByText("Đang tải cấu hình mô hình…")).toBeVisible();
   await expect(page.getByRole("button", { name: "Lưu cấu hình mô hình" })).toHaveCount(0);
   finishSettingsLoad?.();
@@ -706,7 +711,7 @@ test("admin model settings explain missing migration and retry loading", async (
     }
     await route.fulfill({ contentType: "application/json", body: JSON.stringify({ revision: 3, settings: modelSettings }) });
   });
-  await page.goto("/?view=admin-model-settings");
+  await page.goto("/admin/model-settings");
   await expect(page.getByRole("alert").getByText(/cần migration cho cấu hình mô hình/i)).toBeVisible();
   await expect(page.getByRole("alert").getByText(/scripts\/migrate_runtime_model_settings\.py/)).toBeVisible();
   await expect(page.getByRole("button", { name: "Lưu cấu hình mô hình" })).toHaveCount(0);
@@ -722,7 +727,7 @@ test("admin model settings show a generic load error when the API fails for anot
     contentType: "application/json",
     body: JSON.stringify({ detail: "internal error" }),
   }));
-  await page.goto("/?view=admin-model-settings");
+  await page.goto("/admin/model-settings");
   await expect(page.getByRole("alert").getByText("Không thể tải cấu hình mô hình.")).toBeVisible();
   await expect(page.getByRole("alert").getByText(/internal error/)).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Tải lại cấu hình" })).toBeVisible();
@@ -742,7 +747,7 @@ test("admin model settings retain rejected draft after language switch", async (
     body: JSON.stringify({ language: "en", plan: null, pending: false, response: null, conversation: [] }),
   }));
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/?view=admin-model-settings");
+  await page.goto("/admin/model-settings");
   const plannerModel = page.getByLabel("Mã mô hình").nth(1);
   await plannerModel.fill("draft-model");
   await page.getByRole("button", { name: "Lưu cấu hình mô hình" }).click();
@@ -767,9 +772,9 @@ test("desktop header keeps chat available outside admin", async ({ page }) => {
   await expect(headerChat).toBeVisible();
   await page.goto("/?view=profile");
   await expect(headerChat).toBeVisible();
-  await page.goto("/?view=admin");
+  await page.goto("/admin");
   await expect(headerChat).toBeHidden();
-  await page.goto("/?view=admin-model-settings");
+  await page.goto("/admin/model-settings");
   await expect(headerChat).toBeHidden();
 });
 
