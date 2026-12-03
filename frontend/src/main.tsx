@@ -1178,9 +1178,23 @@ function ChatWidget({
       frame = window.requestAnimationFrame(updatePosition);
     };
     schedulePosition();
+    const layoutObserver = new ResizeObserver(schedulePosition);
+    layoutObserver.observe(document.body);
+    const form = tripSubmitButtonRef.current?.form;
+    if (form) {
+      layoutObserver.observe(form);
+      if (form.parentElement) layoutObserver.observe(form.parentElement);
+    }
+    if (saveButtonRef.current) layoutObserver.observe(saveButtonRef.current);
+    let active = true;
+    void document.fonts.ready.then(() => {
+      if (active) schedulePosition();
+    });
     window.addEventListener("scroll", schedulePosition, { passive: true });
     window.addEventListener("resize", schedulePosition);
     return () => {
+      active = false;
+      layoutObserver.disconnect();
       window.removeEventListener("scroll", schedulePosition);
       window.removeEventListener("resize", schedulePosition);
       window.cancelAnimationFrame(frame);
