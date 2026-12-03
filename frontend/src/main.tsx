@@ -749,6 +749,35 @@ function ExplorationArt() {
   );
 }
 
+function MapCompassArt({ title }: { title: string }) {
+  return (
+    <div className="map-compass-art" aria-label={title} role="img">
+      <p className="map-compass-title font-heading">{title}</p>
+      <svg viewBox="0 0 560 220" fill="none" aria-hidden="true" focusable="false">
+        <path d="M30 165c84-98 121 34 206-36s113-85 175-15 83 37 119-15" />
+        <path d="M30 179c84-98 121 34 206-36s113-85 175-15 83 37 119-15" />
+        <path d="M55 191h450M90 148l24 16m106-48 18 17m117-61 17 21m99 33 23 11" />
+        <circle cx="112" cy="141" r="8" /><circle cx="233" cy="109" r="8" />
+        <circle cx="350" cy="72" r="8" /><circle cx="468" cy="119" r="8" />
+        <circle cx="477" cy="52" r="38" />
+        <path d="m477 23 10 29-10 29-10-29 10-29Zm0 29 20-12m-20 12-20 12" />
+      </svg>
+    </div>
+  );
+}
+
+function LandmarkSketches() {
+  return (
+    <svg className="landmark-sketches" viewBox="0 0 1200 240" fill="none" aria-hidden="true" focusable="false">
+      <g>
+        <path d="M60 202h250M92 202l35-86 35 86m-53-39h38m-29-24h20m-34 63v-39h46v39m-48-39 60 39m-57 0 57-39M230 202V95l16-27 16 27v107m-31-79h31m-27 34h23m-37 45h50" />
+        <path d="M443 201h260M477 201l42-46 34 24 44-61 36 31 35-40 43 92M539 201v-45m58-38v83m71-52v52M850 201h285M884 201l32-53 32 53m-52-27h40m-25-26 5-29 6 29m38 53v-83l45-24 45 24v83m-73-52h56m-56 24h56m-44-49h32" />
+        <path d="M1003 91 1023 54l20 37m-38 0h36m-54 110h107" />
+      </g>
+    </svg>
+  );
+}
+
 function PlanView({
   plan,
   visuals,
@@ -2835,6 +2864,7 @@ function App() {
         </main>
         <section id="how-to-use" className="mx-auto max-w-7xl scroll-mt-6 px-4 pb-16 sm:px-6" aria-labelledby="guide-title">
           <div className="explore-guide py-8 sm:py-10">
+            <LandmarkSketches />
             <p className="journal-eyebrow">{labels.guideEyebrow}</p>
             <h2 id="guide-title" className="mt-2 font-heading text-3xl font-bold">{labels.guideTitle}</h2>
             <p className="mt-3 max-w-2xl leading-7 text-slate-700">{labels.guideDescription}</p>
@@ -3201,7 +3231,7 @@ function App() {
                 <div className="trip-revision-progress min-w-0">{itineraryProgress}</div>
               ) : (
                 <div className="trip-revision-art explore-story min-w-0 items-center justify-center">
-                  <ExplorationArt />
+                  <MapCompassArt title={labels.revisionArtTitle} />
                 </div>
               )}
             </section>}

@@ -259,7 +259,8 @@ test("trip selector precedes current plan and keeps it on cancelled new trip", a
   } else {
     const formBox = (await form.boundingBox())!;
     const artBox = (await illustration.boundingBox())!;
-    await expect(illustration.locator(".exploration-art")).toBeVisible();
+    await expect(illustration.locator(".map-compass-art")).toBeVisible();
+    await expect(illustration.getByText("Bản đồ hành trình của bạn")).toBeVisible();
     if (width >= 1024) {
       expect(artBox.x).toBeGreaterThan(formBox.x + formBox.width);
       expect(Math.abs(artBox.y - formBox.y)).toBeLessThan(2);
@@ -329,7 +330,8 @@ test("English version form hydrates from current plan", async ({ page }) => {
   if (page.viewportSize()!.width < 640) {
     await expect(page.locator(".trip-revision-art")).toBeHidden();
   } else {
-    await expect(page.locator(".trip-revision-art .exploration-art")).toBeVisible();
+    await expect(page.locator(".trip-revision-art .map-compass-art")).toBeVisible();
+    await expect(page.locator(".trip-revision-art")).toContainText("Your journey map");
   }
   await expect(form.getByLabel("Destination")).toHaveValue("Hà Nội");
   await expect(form.getByRole("button", { name: "Start date" }).locator("#start-date-value")).toHaveText("December 1, 2026");
