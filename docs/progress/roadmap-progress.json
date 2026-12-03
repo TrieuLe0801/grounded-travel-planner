@@ -1,5 +1,5 @@
 {
-  "version": 149,
+  "version": 150,
   "updated": "2026-12-03",
   "active_scope": "city-place-sightseeing-webapp",
   "current_milestone": "Milestone 1: executable city/place sightseeing vertical slice",
@@ -21,7 +21,7 @@
     {
       "id": "web-ui",
       "state": "Current-trip editor layout implemented; mocked browser QA passed; live QA pending",
-      "summary": "Travel-guide redesign remains. The public five-step guide has curved dashed decorative connectors and no repeated planning link; direct sign-in remains. The live save action is larger and uses the cover width more evenly. Vietnamese and English screenshots at 390, 768, 1024 and 1440 px showed no clipping or horizontal overflow. The trip selector precedes the current itinerary. Same-destination date/day changes create a validated revision with retained stops; changing destination starts a new trip after confirmation. A selected past start date now prompts a localized confirmation before a React create or structured revision request or destination reset; cancellation preserves the current plan. The mobile save button stays full-width, and the floating chat control moves clear when needed. React is the supported UI and accepts up to 14 days; Streamlit UI source and dependency were removed; shared FastAPI modules remain. Python verification passed 309 tests with one optional PostgreSQL skip; lock validation, package build and four Python quality checks passed. React start-date year selection and stage-based progress for initial and revised itineraries are implemented; progress is not a time estimate. The current-trip editor now pairs its form with bilingual guidance on desktop and stacks on smaller screens. Revision progress occupies the guidance area without moving the plan, and the desktop create button is larger. Current verification: 314 offline tests passed with one optional PostgreSQL skip; Python quality and frontend check/build passed; 88 mocked browser checks passed with six intentional viewport skips. Live account, provider and deployed behavior remain unverified."
+      "summary": "Travel-guide redesign remains. The public five-step guide has curved dashed decorative connectors and no repeated planning link; direct sign-in remains. The live save action is larger and uses the cover width more evenly. Vietnamese and English screenshots at 390, 768, 1024 and 1440 px showed no clipping or horizontal overflow. The trip selector precedes the current itinerary. Same-destination date/day changes create a validated revision with retained stops; changing destination starts a new trip after confirmation. A selected past start date now prompts a localized confirmation before a React create or structured revision request or destination reset; cancellation preserves the current plan. The mobile save button stays full-width, and the floating chat control moves clear when needed. React is the supported UI and accepts up to 14 days; Streamlit UI source and dependency were removed; shared FastAPI modules remain. Python verification passed 309 tests with one optional PostgreSQL skip; lock validation, package build and four Python quality checks passed. React start-date year selection and stage-based progress for initial and revised itineraries are implemented; progress is not a time estimate. Current-trip editor uses existing map/compass artwork on tablet and desktop; phones hide it. Revision progress stays visible on phones without shifting the itinerary. The post-generation chat popup explains how to add or edit stops, days and times. Current verification: 314 offline tests passed with one optional PostgreSQL skip; Python quality and frontend check/build passed; 89 mocked browser checks passed with seven intentional viewport skips. Live account, provider and deployed behavior remain unverified."
     },
     {
       "id": "saved-tours",
@@ -57,8 +57,8 @@
   "latest_offline_checks": {
     "date": "2026-12-03",
     "result": "314 passed; 1 optional PostgreSQL archive test skipped because opt-in settings were unset.",
-    "python_and_frontend_checks": "isort, Black, flake8 and Ruff passed; frontend check and build passed for the current-trip editor update.",
-    "mocked_browser_checks": "88 passed; 6 intentional duplicate viewport checks skipped. Current-trip form and guidance aligned at desktop widths and stacked at phone/tablet widths. Revision progress did not move the plan in reduced-motion checks. Desktop create button was enlarged. Live/deployed behavior was not checked.",
+    "python_and_frontend_checks": "isort, Black, flake8 and Ruff passed; frontend check and build passed for the current-trip editor and chat guidance update.",
+    "mocked_browser_checks": "89 passed; 7 intentional duplicate viewport checks skipped. The editor uses existing map/compass artwork on tablet and desktop; phones hide the artwork. Chat explains itinerary editing after plan creation. Revision progress remains visible on phones without moving the itinerary. Live/deployed behavior was not checked.",
     "live_checks": "Storage migration and recovery checks passed in an isolated environment. Public health remained available after app restart. No live account entry or authenticated browser flow ran. Live model quality remains unverified.",
     "checks_during_2026_11_17_rebuild": "No test suite ran."
   },

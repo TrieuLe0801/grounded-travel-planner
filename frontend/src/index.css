@@ -350,6 +350,16 @@
   }
 }
 @media (max-width: 639px) {
+  .trip-revision-art {
+    display: none;
+  }
+  .trip-revision-progress {
+    position: fixed;
+    z-index: 39;
+    bottom: 5rem;
+    left: 1rem;
+    width: min(18rem, calc(100vw - 6rem));
+  }
   .explore-story {
     padding: 1.5rem;
   }
