@@ -107,6 +107,25 @@ test("planner submits a fourteen-day request", async ({ page }) => {
   expect(payload.message).toContain("14 ngày");
 });
 
+test("trip submit action fills form width in new and revision states", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "chromium", "One browser project checks both target widths");
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const withPlan of [false, true]) {
+      await mockWorkspace(page, { withPlan });
+      await page.goto("/");
+      const form = page.locator("form.departure-form");
+      const destination = (await form.getByLabel("Điểm đến").boundingBox())!;
+      const action = form.getByRole("button", { name: withPlan ? "Tạo phiên bản mới" : "Tạo lịch trình" });
+      const button = (await action.boundingBox())!;
+      expect(Math.abs(button.x - destination.x)).toBeLessThan(1);
+      expect(Math.abs(button.width - destination.width)).toBeLessThan(1);
+      await expect(action).toHaveCSS("justify-content", "center");
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    }
+  }
+});
+
 test("itinerary creation shows server stage percentage until completion", async ({ page }) => {
   await mockWorkspace(page);
   let phase: "idle" | "queued" | "search" | "done" = "idle";
@@ -951,5 +970,42 @@ test("Vietnamese create action stays clear of chat launcher at phone width", asy
   const overlapX = Math.min(create!.x + create!.width, chat!.x + chat!.width) - Math.max(create!.x, chat!.x);
   const overlapY = Math.min(create!.y + create!.height, chat!.y + chat!.height) - Math.max(create!.y, chat!.y);
   expect(overlapX <= 0 || overlapY <= 0, "chat launcher must not cover the Vietnamese create action").toBe(true);
+  const days = (await page.getByLabel("Số ngày").boundingBox())!;
+  const dayOverlapX = Math.min(days.x + days.width, chat!.x + chat!.width) - Math.max(days.x, chat!.x);
+  const dayOverlapY = Math.min(days.y + days.height, chat!.y + chat!.height) - Math.max(days.y, chat!.y);
+  expect(dayOverlapX <= 0 || dayOverlapY <= 0, "chat launcher must not cover the day-count select").toBe(true);
+  const destination = page.getByLabel("Điểm đến");
+  const destinationBox = (await destination.boundingBox())!;
+  const shift = chat!.y + 8 - destinationBox.y;
+  const form = page.locator("form.departure-form");
+  await form.evaluate((element, offset) => { element.style.marginTop = `${offset}px`; }, shift);
+  await expect.poll(async () => {
+    const field = (await destination.boundingBox())!;
+    const launcher = (await page.getByRole("button", { name: "Mở cửa sổ chat" }).boundingBox())!;
+    const width = Math.min(field.x + field.width, launcher.x + launcher.width) - Math.max(field.x, launcher.x);
+    const height = Math.min(field.y + field.height, launcher.y + launcher.height) - Math.max(field.y, launcher.y);
+    return width <= 0 || height <= 0;
+  }, { message: "chat launcher must adapt when form content shifts without scrolling" }).toBe(true);
+  await form.evaluate((element) => { element.style.marginTop = ""; });
+  for (const { name, control } of [
+    { name: "destination", control: page.getByLabel("Điểm đến") },
+    { name: "start date", control: page.getByRole("button", { name: "Ngày bắt đầu" }) },
+    { name: "day count", control: page.getByLabel("Số ngày") },
+    { name: "create", control: page.getByRole("button", { name: "Tạo lịch trình" }) },
+  ]) {
+    await control.evaluate((element) => element.scrollIntoView({ block: "end" }));
+    await expect.poll(async () => {
+      const field = (await control.boundingBox())!;
+      const launcher = (await page.getByRole("button", { name: "Mở cửa sổ chat" }).boundingBox())!;
+      const width = Math.min(field.x + field.width, launcher.x + launcher.width) - Math.max(field.x, launcher.x);
+      const height = Math.min(field.y + field.height, launcher.y + launcher.height) - Math.max(field.y, launcher.y);
+      const browser = await page.evaluate(() => ({
+        scrollY: window.scrollY,
+        viewport: { width: window.innerWidth, height: window.innerHeight },
+        launcherBottom: getComputedStyle(document.querySelector("button.fixed[aria-controls='chat-panel']")!).bottom,
+      }));
+      return { clear: width <= 0 || height <= 0, name, field, launcher, ...browser };
+    }, { message: `chat launcher must not cover ${name} while scrolling` }).toMatchObject({ clear: true });
+  }
   await page.screenshot({ path: testInfo.outputPath("workspace-390-vi.png"), fullPage: true });
 });

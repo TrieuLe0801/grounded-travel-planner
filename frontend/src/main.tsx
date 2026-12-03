@@ -1103,6 +1103,7 @@ function ChatWidget({
   onSend,
   language,
   saveButtonRef,
+  tripSubmitButtonRef,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -1116,6 +1117,7 @@ function ChatWidget({
   onSend: (message: string) => Promise<boolean>;
   language: Language;
   saveButtonRef: { current: HTMLButtonElement | null };
+  tripSubmitButtonRef: { current: HTMLButtonElement | null };
 }) {
   const labels = text(language);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -1147,34 +1149,58 @@ function ChatWidget({
     const updatePosition = () => {
       frame = 0;
       launcher.style.bottom = "";
-      const save = saveButtonRef.current;
-      if (!save || window.innerWidth >= 768) return;
-      const bounds = save.getBoundingClientRect();
-      const launcherTop = window.innerHeight - 72;
+      if (window.innerWidth >= 768) return;
       const launcherLeft = window.innerWidth - 16 - launcher.offsetWidth;
-      if (
-        bounds.right > launcherLeft &&
-        bounds.left < window.innerWidth - 16 &&
-        bounds.top < window.innerHeight - 16 &&
-        bounds.bottom > launcherTop
-      ) {
-        launcher.style.bottom = `${window.innerHeight - bounds.top + 12}px`;
+      let bottom = 16;
+      const formControls = tripSubmitButtonRef.current?.form?.querySelectorAll<HTMLElement>("input, select, button");
+      const controls = Array.from(formControls ?? []);
+      if (saveButtonRef.current) controls.push(saveButtonRef.current);
+      const boundsByControl = controls
+        .filter((control) => control.getClientRects().length > 0)
+        .map((control) => control.getBoundingClientRect())
+        .sort((a, b) => b.top - a.top);
+      for (const bounds of boundsByControl) {
+        const launcherTop = window.innerHeight - bottom - launcher.offsetHeight;
+        const launcherBottom = window.innerHeight - bottom;
+        if (
+          bounds.right > launcherLeft &&
+          bounds.left < window.innerWidth - 16 &&
+          bounds.top < launcherBottom &&
+          bounds.bottom > launcherTop
+        ) {
+          bottom = window.innerHeight - bounds.top + 12;
+        }
       }
+      launcher.style.bottom = `${bottom}px`;
     };
     const schedulePosition = () => {
       if (frame) return;
       frame = window.requestAnimationFrame(updatePosition);
     };
     schedulePosition();
+    const layoutObserver = new ResizeObserver(schedulePosition);
+    layoutObserver.observe(document.body);
+    const form = tripSubmitButtonRef.current?.form;
+    if (form) {
+      layoutObserver.observe(form);
+      if (form.parentElement) layoutObserver.observe(form.parentElement);
+    }
+    if (saveButtonRef.current) layoutObserver.observe(saveButtonRef.current);
+    let active = true;
+    void document.fonts.ready.then(() => {
+      if (active) schedulePosition();
+    });
     window.addEventListener("scroll", schedulePosition, { passive: true });
     window.addEventListener("resize", schedulePosition);
     return () => {
+      active = false;
+      layoutObserver.disconnect();
       window.removeEventListener("scroll", schedulePosition);
       window.removeEventListener("resize", schedulePosition);
       window.cancelAnimationFrame(frame);
       launcher.style.bottom = "";
     };
-  }, [saveButtonRef, state.plan]);
+  }, [saveButtonRef, tripSubmitButtonRef, state.plan]);
 
   const submitChat = (event: FormEvent) => {
     event.preventDefault();
@@ -1807,6 +1833,7 @@ function App() {
   const [days, setDays] = useState(2);
   const hydratedPlanRevision = useRef<string | null>(null);
   const saveButtonRef = useRef<HTMLButtonElement>(null);
+  const tripSubmitButtonRef = useRef<HTMLButtonElement>(null);
   const [message, setMessage] = useState("");
   const [errors, setErrors] = useState<FormErrors>({});
   const [requestError, setRequestError] = useState<LocalizedMessage>("");
@@ -2725,8 +2752,9 @@ function App() {
           </label>
         </div>
         <button
+          ref={tripSubmitButtonRef}
           disabled={state.pending || submitting || unchangedTrip}
-          className="inline-flex min-h-12 items-center justify-center justify-self-start gap-2 rounded-xl bg-primary px-5 font-bold text-white shadow-lg shadow-blue-500/25 hover:bg-blue-500 disabled:opacity-60 lg:min-h-14 lg:min-w-56 lg:px-8 lg:text-lg"
+          className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary px-5 font-bold text-white shadow-lg shadow-blue-500/25 hover:bg-blue-500 disabled:opacity-60 lg:min-h-14 lg:px-8 lg:text-lg"
         >
           {state.pending && lastTurnSource === "itinerary" ? (
             <LoaderCircle className="animate-spin" />
@@ -3256,6 +3284,7 @@ function App() {
         onSend={(sent) => submit({ message: sent }, "chat")}
         language={state.language}
         saveButtonRef={saveButtonRef}
+        tripSubmitButtonRef={tripSubmitButtonRef}
       />}
       <footer className="mx-auto flex max-w-7xl flex-wrap gap-4 px-4 py-8 text-sm text-slate-500 sm:px-6">
         <span className="inline-flex items-center gap-1">
