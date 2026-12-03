@@ -8,6 +8,8 @@ Active scope is the city/place sightseeing planner in the [charter](docs/project
 
 ## Recent delivery
 
+- 2026-12-03: Planner repair now gets explicit instructions to resolve known opening-hours conflicts by moving visits inside verified daily windows. Regression verification: 315 tests passed, one optional PostgreSQL test skipped; isort, Black, flake8 and Ruff passed. Live provider behavior remains unverified.
+
 - 2026-12-03: Replaced current-trip editor instructions with existing map/compass artwork on tablet and desktop; phones hide the artwork. Revision progress stays visible on phones without shifting the current plan. After itinerary creation, chat explains how to add or edit stops, days and times. Frontend check/build passed; mocked Playwright passed 89 checks with seven intentional viewport skips; Python suite passed 314 tests with one optional PostgreSQL skip; Python quality checks passed. Live and deployed behavior remain unverified.
 - 2026-12-03 (earlier iteration): The current-trip editor briefly paired its form with bilingual guidance and enlarged the desktop create button. A later update replaced that guidance with map/compass artwork and kept phone progress visible. Earlier verification passed 88 browser checks with six intentional viewport skips and 314 tests with one optional PostgreSQL skip.
 - 2026-11-30: Coordinator, Planner and Chat provider requests now allow 120 seconds with OpenAI and Ollama. Targeted adapter/fallback checks passed; full offline verification: 314 passed, one optional PostgreSQL test skipped. Live timeout behavior is unverified.

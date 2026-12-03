@@ -71,6 +71,7 @@ class PlannerAgent:
         metadata: Mapping[str, str],
         session_summary: str = "",
         repair_issues: list[ValidationIssue] | None = None,
+        repair_plan: SightseeingPlan | None = None,
         retained_sources: list[SourceReference] | None = None,
         language: Language = "vi",
     ) -> PlanCandidate:
@@ -113,6 +114,7 @@ class PlannerAgent:
                 metadata=metadata,
                 session_summary=session_summary,
                 repair_issues=repair_issues or [],
+                repair_plan=repair_plan,
                 sources=sources,
                 language=language,
             )
@@ -123,6 +125,7 @@ class PlannerAgent:
             session_summary=session_summary,
             sources=sources,
             repair_issues=repair_issues or [],
+            repair_plan=repair_plan,
             language=language,
         )
         proposed = self._model.generate_structured(
@@ -147,6 +150,7 @@ class PlannerAgent:
         metadata: Mapping[str, str],
         session_summary: str,
         repair_issues: list[ValidationIssue],
+        repair_plan: SightseeingPlan | None,
         sources: list[SourceReference],
         language: Language,
     ) -> PlanCandidate:
@@ -194,6 +198,7 @@ class PlannerAgent:
             f"Replacement target: {json.dumps(target_context, ensure_ascii=False)}\n"
             f"Available sources: {json.dumps(source_payload, ensure_ascii=False)}\n"
             f"Coordinator summary: {session_summary[:1200]}\n"
+            f"Candidate schedule to repair: {json.dumps(_repair_schedule_context(repair_plan), ensure_ascii=False)}\n"
             f"Repair issues: {[issue.model_dump(mode='json') for issue in repair_issues]}"
         )
         patch = self._model.generate_structured(
@@ -358,6 +363,7 @@ class PlannerAgent:
         session_summary: str,
         sources: list[SourceReference],
         repair_issues: list[ValidationIssue],
+        repair_plan: SightseeingPlan | None = None,
         language: Language,
     ) -> str:
         current_payload = _planner_plan_context(current_plan)
@@ -405,10 +411,15 @@ class PlannerAgent:
             "stop on every newly added day. For shorten_trip, copy every entry "
             "on retained days exactly, including nested source_references and "
             "all source data; only drop entries beyond the new final day.\n"
+            "When repairing validation issues, resolve every issue before "
+            "returning. For opening_hours_conflict, move the visit wholly inside "
+            "the place's verified daily opening window while keeping the stop "
+            "and other entries grounded and non-overlapping.\n"
             f"Trip bounds: destination={request.destination}; start_date={request.start_date}; day_count={request.day_count}\n"
             f"Intent: {intent.model_dump_json(exclude={'user_message'}, exclude_none=True)}\n"
             f"Coordinator handoff summary: {session_summary[:1200]}\n"
             f"Current plan (chronological; visible_index is the user-facing stop number): {json.dumps(current_payload, ensure_ascii=False, separators=(',', ':'))}\n"
+            f"Candidate schedule to repair: {json.dumps(_repair_schedule_context(repair_plan), ensure_ascii=False, separators=(',', ':'))}\n"
             "Returned sources: "
             f"{json.dumps(source_payload, ensure_ascii=False, separators=(',', ':'))}\n"
             "Repair issues: "
@@ -504,3 +515,27 @@ def _planner_plan_context(plan: SightseeingPlan | None) -> dict[str, object] | N
         entries.append(item)
     payload["entries"] = entries
     return payload
+
+
+def _repair_schedule_context(plan: SightseeingPlan | None) -> dict[str, object] | None:
+    """Share failed schedule facts without forwarding untrusted source claims."""
+
+    if plan is None:
+        return None
+    return {
+        "destination": plan.destination,
+        "start_date": plan.start_date.isoformat(),
+        "day_count": plan.day_count,
+        "entries": [
+            {
+                "entry_id": entry.id,
+                "day_index": entry.day_index,
+                "start_time": entry.start_time.isoformat(),
+                "end_time": entry.end_time.isoformat(),
+                "place_name": entry.place.name,
+                "opening_hours": entry.place.opening_hours,
+                "opening_hours_verified": entry.place.opening_hours_verified,
+            }
+            for entry in visible_schedule_entries(plan)
+        ],
+    }
