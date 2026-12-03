@@ -2726,7 +2726,7 @@ function App() {
         </div>
         <button
           disabled={state.pending || submitting || unchangedTrip}
-          className="inline-flex min-h-12 items-center justify-center justify-self-start gap-2 rounded-xl bg-primary px-5 font-bold text-white shadow-lg shadow-blue-500/25 hover:bg-blue-500 disabled:opacity-60 lg:min-h-14 lg:min-w-56 lg:px-8 lg:text-lg"
+          className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary px-5 font-bold text-white shadow-lg shadow-blue-500/25 hover:bg-blue-500 disabled:opacity-60 lg:min-h-14 lg:px-8 lg:text-lg"
         >
           {state.pending && lastTurnSource === "itinerary" ? (
             <LoaderCircle className="animate-spin" />

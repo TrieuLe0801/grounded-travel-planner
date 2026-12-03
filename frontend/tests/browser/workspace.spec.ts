@@ -107,6 +107,25 @@ test("planner submits a fourteen-day request", async ({ page }) => {
   expect(payload.message).toContain("14 ngày");
 });
 
+test("trip submit action fills form width in new and revision states", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "chromium", "One browser project checks both target widths");
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const withPlan of [false, true]) {
+      await mockWorkspace(page, { withPlan });
+      await page.goto("/");
+      const form = page.locator("form.departure-form");
+      const destination = (await form.getByLabel("Điểm đến").boundingBox())!;
+      const action = form.getByRole("button", { name: withPlan ? "Tạo phiên bản mới" : "Tạo lịch trình" });
+      const button = (await action.boundingBox())!;
+      expect(Math.abs(button.x - destination.x)).toBeLessThan(1);
+      expect(Math.abs(button.width - destination.width)).toBeLessThan(1);
+      await expect(action).toHaveCSS("justify-content", "center");
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    }
+  }
+});
+
 test("itinerary creation shows server stage percentage until completion", async ({ page }) => {
   await mockWorkspace(page);
   let phase: "idle" | "queued" | "search" | "done" = "idle";
