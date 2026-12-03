@@ -970,5 +970,24 @@ test("Vietnamese create action stays clear of chat launcher at phone width", asy
   const overlapX = Math.min(create!.x + create!.width, chat!.x + chat!.width) - Math.max(create!.x, chat!.x);
   const overlapY = Math.min(create!.y + create!.height, chat!.y + chat!.height) - Math.max(create!.y, chat!.y);
   expect(overlapX <= 0 || overlapY <= 0, "chat launcher must not cover the Vietnamese create action").toBe(true);
+  const days = (await page.getByLabel("Số ngày").boundingBox())!;
+  const dayOverlapX = Math.min(days.x + days.width, chat!.x + chat!.width) - Math.max(days.x, chat!.x);
+  const dayOverlapY = Math.min(days.y + days.height, chat!.y + chat!.height) - Math.max(days.y, chat!.y);
+  expect(dayOverlapX <= 0 || dayOverlapY <= 0, "chat launcher must not cover the day-count select").toBe(true);
+  for (const control of [
+    page.getByLabel("Điểm đến"),
+    page.getByRole("button", { name: "Ngày bắt đầu" }),
+    page.getByLabel("Số ngày"),
+    page.getByRole("button", { name: "Tạo lịch trình" }),
+  ]) {
+    await control.evaluate((element) => element.scrollIntoView({ block: "end" }));
+    await expect.poll(async () => {
+      const field = (await control.boundingBox())!;
+      const launcher = (await page.getByRole("button", { name: "Mở cửa sổ chat" }).boundingBox())!;
+      const width = Math.min(field.x + field.width, launcher.x + launcher.width) - Math.max(field.x, launcher.x);
+      const height = Math.min(field.y + field.height, launcher.y + launcher.height) - Math.max(field.y, launcher.y);
+      return width <= 0 || height <= 0;
+    }, { message: "chat launcher must not cover form controls while scrolling" }).toBe(true);
+  }
   await page.screenshot({ path: testInfo.outputPath("workspace-390-vi.png"), fullPage: true });
 });
