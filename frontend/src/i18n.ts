@@ -46,10 +46,6 @@ const catalog = {
     createNewTrip: "Tạo chuyến đi mới",
     reviseJourney: "Lịch trình hiện tại",
     adjustJourney: "Điều chỉnh ngày và số ngày",
-    revisionGuideTitle: "Điều chỉnh chuyến đi",
-    revisionGuideDates: "Giữ điểm đến để đổi ngày hoặc số ngày. Các điểm dừng phù hợp sẽ được giữ lại.",
-    revisionGuideDestination: "Đổi điểm đến sẽ bắt đầu chuyến đi mới sau khi bạn xác nhận.",
-    revisionGuideChat: "Dùng chat để sửa điểm dừng. Xem lại lịch trình rồi lưu tour khi đã hài lòng.",
     destinationPlaceholder: "Ví dụ: Huế",
     startJourney: "Thiết lập chuyến tham quan",
     day: "Ngày",
@@ -88,7 +84,7 @@ const catalog = {
     assistant: "Trợ lý",
     you: "Bạn",
     chatEmpty:
-      "Hãy mô tả thay đổi bạn muốn. Trợ lý có thể thêm, bỏ, đổi thứ tự hoặc thời gian; lịch chỉ cập nhật sau khi kiểm tra nguồn và thời gian.",
+      "Bạn có thể dùng chat để thêm hoặc chỉnh sửa lịch trình: thêm, bỏ, thay thế, sắp xếp lại điểm dừng hoặc đổi ngày và giờ. Hãy mô tả thay đổi bạn muốn; lịch chỉ cập nhật sau khi kiểm tra nguồn và thời gian.",
     chatBeforePlan:
       "Bạn có thể hỏi về chuyến đi ngay. Để đổi ngày, giờ hoặc điểm dừng cụ thể, hãy tạo lịch trình trước.",
     chatExamples: [
@@ -328,10 +324,6 @@ const catalog = {
     createNewTrip: "Create new trip",
     reviseJourney: "Current itinerary",
     adjustJourney: "Change dates and trip length",
-    revisionGuideTitle: "Adjust your trip",
-    revisionGuideDates: "Keep the destination to change dates or trip length. Suitable stops will be retained.",
-    revisionGuideDestination: "Changing the destination starts a new trip after your confirmation.",
-    revisionGuideChat: "Use chat to edit stops. Review the itinerary, then save the tour when ready.",
     destinationPlaceholder: "For example: Hue",
     startJourney: "Set up your sightseeing trip",
     day: "Day",
@@ -371,7 +363,7 @@ const catalog = {
     assistant: "Assistant",
     you: "You",
     chatEmpty:
-      "Describe the change you want. The assistant can add, remove, reorder, or reschedule stops; your itinerary updates only after source and time checks.",
+      "Use chat to add or edit your itinerary: add, remove, replace, or reorder stops, or change days and times. Describe the change you want; your itinerary updates only after source and time checks.",
     chatBeforePlan:
       "You can ask travel questions now. To change a specific day, time, or stop, create an itinerary first.",
     chatExamples: [

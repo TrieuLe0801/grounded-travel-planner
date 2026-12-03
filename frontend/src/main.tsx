@@ -1128,6 +1128,7 @@ function ChatWidget({
     content: turn.content,
     source_references: turn.source_references,
   }));
+  const showPlanGuidance = Boolean(state.plan && messages.length <= 2);
 
   useEffect(() => {
     if (!open) return;
@@ -1261,23 +1262,26 @@ function ChatWidget({
                     content={state.plan ? labels.chatEmpty : labels.chatBeforePlan}
                     language={language}
                   />
-                  {state.plan && <div className="ml-auto grid max-w-[88%] gap-2">
-                    {labels.chatExamples.map((example) => (
-                      <button
-                        type="button"
-                        key={example}
-                        onClick={() => setMessage(example)}
-                        className="min-h-11 rounded-xl border border-blue-200 bg-blue-50 px-3 text-left text-sm font-semibold text-slate-700 transition hover:border-primary hover:bg-blue-100"
-                      >
-                        {example}
-                      </button>
-                    ))}
-                  </div>}
                 </>
               )}
               {messages.map((chatMessage) => (
                 <ChatBubble key={chatMessage.id} {...chatMessage} language={language} />
               ))}
+              {showPlanGuidance && messages.length > 0 && (
+                <ChatBubble role="agent" content={labels.chatEmpty} language={language} />
+              )}
+              {showPlanGuidance && <div className="ml-auto grid max-w-[88%] gap-2">
+                {labels.chatExamples.map((example) => (
+                  <button
+                    type="button"
+                    key={example}
+                    onClick={() => setMessage(example)}
+                    className="min-h-11 rounded-xl border border-blue-200 bg-blue-50 px-3 text-left text-sm font-semibold text-slate-700 transition hover:border-primary hover:bg-blue-100"
+                  >
+                    {example}
+                  </button>
+                ))}
+              </div>}
               {state.pending && (
                 <div role="status" aria-live="polite">
                   <ChatBubble role="agent" content={labels.chatPending} language={language} />
@@ -1343,7 +1347,7 @@ function ChatWidget({
         ref={launcherRef}
         type="button"
         onClick={() => onOpenChange(!open)}
-        className="fixed bottom-4 right-4 z-40 inline-flex min-h-14 min-w-14 items-center justify-center rounded-full bg-primary text-white shadow-xl shadow-blue-900/20 transition hover:bg-blue-500 focus-visible:ring-4 focus-visible:ring-blue-400 md:hidden"
+        className={`fixed bottom-4 right-4 z-40 inline-flex min-h-14 min-w-14 items-center justify-center rounded-full bg-primary text-white shadow-xl shadow-blue-900/20 transition hover:bg-blue-500 focus-visible:ring-4 focus-visible:ring-blue-400 md:hidden ${open ? "invisible pointer-events-none" : ""}`}
         aria-expanded={open}
         aria-controls="chat-panel"
         aria-label={open ? labels.closeChat : labels.openChat}
@@ -3193,21 +3197,13 @@ function App() {
             </section>}
             {state.plan && <section className="trip-departure mb-8 grid gap-6 lg:grid-cols-[1.05fr_.95fr] lg:items-stretch lg:gap-8">
               {departureForm}
-              <aside className="explore-story min-w-0" aria-labelledby="revision-guide-title">
-                <p className="journal-eyebrow mb-3"><Compass size={16} aria-hidden="true" />{labels.reviseJourney}</p>
-                <h2 id="revision-guide-title" className="font-heading text-xl font-bold tracking-tight">{labels.revisionGuideTitle}</h2>
-                <div className="relative mt-6 max-sm:pr-12">
-                  <ol className={`grid gap-4 ${itineraryProgress ? "invisible" : ""}`} aria-hidden={Boolean(itineraryProgress)}>
-                    {[labels.revisionGuideDates, labels.revisionGuideDestination, labels.revisionGuideChat].map((step, index) => (
-                      <li className="flex items-start gap-4" key={step}>
-                        <span className="grid size-9 shrink-0 place-items-center rounded-full border border-blue-300 text-sm font-bold text-blue-100" aria-hidden="true">{String(index + 1).padStart(2, "0")}</span>
-                        <p className="pt-1 leading-6 text-blue-100">{step}</p>
-                      </li>
-                    ))}
-                  </ol>
-                  {itineraryProgress && <div className="absolute left-0 right-0 top-0 max-sm:right-12">{itineraryProgress}</div>}
+              {itineraryProgress ? (
+                <div className="trip-revision-progress min-w-0">{itineraryProgress}</div>
+              ) : (
+                <div className="trip-revision-art explore-story min-w-0 items-center justify-center">
+                  <ExplorationArt />
                 </div>
-              </aside>
+              )}
             </section>}
             {requestError && lastTurnSource !== "chat" && (
               <p
