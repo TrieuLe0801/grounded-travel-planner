@@ -159,6 +159,51 @@
   display: grid;
   gap: 1.5rem;
 }
+.explore-guide {
+  position: relative;
+  isolation: isolate;
+}
+.landmark-sketches {
+  position: absolute;
+  z-index: -1;
+  top: 1rem;
+  right: 0;
+  width: min(100%, 62rem);
+  height: 13rem;
+  color: #2563eb;
+  opacity: .09;
+  pointer-events: none;
+}
+.landmark-sketches path {
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.map-compass-art {
+  width: min(100%, 36rem);
+  color: #bfdbfe;
+}
+.map-compass-title {
+  margin-bottom: 1rem;
+  color: #eff6ff;
+  font-size: clamp(1.25rem, 2vw, 1.75rem);
+  font-weight: 700;
+  text-align: center;
+}
+.map-compass-art svg {
+  display: block;
+  width: 100%;
+  max-height: 13rem;
+}
+.map-compass-art svg path,
+.map-compass-art svg circle {
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: .8;
+}
 .guide-flow-item {
   position: relative;
   display: flex;
