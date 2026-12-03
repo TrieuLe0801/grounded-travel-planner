@@ -154,6 +154,7 @@ test("itinerary creation shows server stage percentage until completion", async 
 
 test("itinerary revision shows stage percentage with prior plan until completion", async ({ page }) => {
   await page.clock.setFixedTime(new Date("2026-11-30T12:00:00Z"));
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await mockWorkspace(page, { withPlan: true });
   let phase: "idle" | "queued" | "search" | "done" = "idle";
   const session = () => ({
@@ -176,10 +177,19 @@ test("itinerary revision shows stage percentage with prior plan until completion
   });
   await page.route("**/api/visuals?*", (route) => route.fulfill({ contentType: "application/json", body: '{"visuals_by_entry":{}}' }));
   await page.goto("/");
+  await page.evaluate(() => document.fonts.ready);
+  const coverTop = await page.locator(".journey-cover").evaluate((element) => element.getBoundingClientRect().top + window.scrollY);
   await page.getByLabel("Số ngày").selectOption("2");
   await page.getByRole("button", { name: "Tạo phiên bản mới" }).click();
   const progress = page.getByRole("progressbar", { name: "Tiến độ xử lý lịch trình" });
   await expect(progress).toHaveAttribute("aria-valuenow", "0");
+  if (page.viewportSize()!.width < 640) {
+    const progressCard = (await page.getByRole("status").filter({ has: progress }).boundingBox())!;
+    const chatLauncher = (await page.getByRole("button", { name: "Mở cửa sổ chat" }).boundingBox())!;
+    expect(progressCard.x + progressCard.width).toBeLessThan(chatLauncher.x);
+  }
+  const pendingCoverTop = await page.locator(".journey-cover").evaluate((element) => element.getBoundingClientRect().top + window.scrollY);
+  expect(Math.abs(pendingCoverTop - coverTop), "progress must not move the current plan").toBeLessThan(2);
   await expect(page.getByText("0%", { exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Hà Nội" })).toBeVisible();
 
@@ -221,7 +231,17 @@ test("trip selector precedes current plan and keeps it on cancelled new trip", a
   await page.route("**/api/turns", (route) => { calls.push("turn"); return route.fulfill({ contentType: "application/json", body: '{"accepted":true}' }); });
   await page.goto("/");
   const form = page.locator("form.departure-form");
+  const guide = page.getByRole("complementary", { name: "Điều chỉnh chuyến đi" });
   await expect(form.getByText("Lịch trình hiện tại")).toBeVisible();
+  await expect(guide.getByText(/Đổi điểm đến sẽ bắt đầu chuyến đi mới/)).toBeVisible();
+  const formBox = (await form.boundingBox())!;
+  const guideBox = (await guide.boundingBox())!;
+  if (page.viewportSize()!.width >= 1024) {
+    expect(guideBox.x).toBeGreaterThan(formBox.x + formBox.width);
+    expect(Math.abs(guideBox.y - formBox.y)).toBeLessThan(2);
+  } else {
+    expect(guideBox.y).toBeGreaterThan(formBox.y + formBox.height);
+  }
   await expect(form.getByLabel("Điểm đến")).toHaveValue("Hà Nội");
   await expect(form.getByLabel("Số ngày")).toHaveValue("1");
   expect(await form.evaluate((element) => Boolean(element.compareDocumentPosition(document.querySelector(".journey-journal")) & Node.DOCUMENT_POSITION_FOLLOWING))).toBe(true);
@@ -281,6 +301,7 @@ test("English version form hydrates from current plan", async ({ page }) => {
   await mockWorkspace(page, { withPlan: true, language: "en" });
   await page.goto("/");
   const form = page.locator("form.departure-form");
+  await expect(page.getByRole("complementary", { name: "Adjust your trip" })).toBeVisible();
   await expect(form.getByLabel("Destination")).toHaveValue("Hà Nội");
   await expect(form.getByRole("button", { name: "Start date" }).locator("#start-date-value")).toHaveText("December 1, 2026");
   await expect(form.getByRole("button", { name: "Create new version" })).toBeDisabled();
@@ -289,6 +310,7 @@ test("English version form hydrates from current plan", async ({ page }) => {
 });
 
 test("date-only change offers a version without session reset", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-11-30T12:00:00Z"));
   await mockWorkspace(page, { withPlan: true });
   const calls: string[] = [];
   await page.route("**/api/session/reset", (route) => { calls.push("reset"); return route.fulfill({ status: 500 }); });
@@ -882,6 +904,12 @@ test("workspace layout fits representative widths with reduced motion", async ({
       const overlapX = Math.min(save!.x + save!.width, chat!.x + chat!.width) - Math.max(save!.x, chat!.x);
       const overlapY = Math.min(save!.y + save!.height, chat!.y + chat!.height) - Math.max(save!.y, chat!.y);
       expect(overlapX <= 0 || overlapY <= 0, "chat launcher must not cover the save action").toBe(true);
+      for (const step of await page.getByRole("complementary", { name: "Adjust your trip" }).locator("li p").all()) {
+        const text = (await step.boundingBox())!;
+        const textOverlapX = Math.min(text.x + text.width, chat!.x + chat!.width) - Math.max(text.x, chat!.x);
+        const textOverlapY = Math.min(text.y + text.height, chat!.y + chat!.height) - Math.max(text.y, chat!.y);
+        expect(textOverlapX <= 0 || textOverlapY <= 0, "chat launcher must not cover guide text").toBe(true);
+      }
       await expect(page.locator("button.fixed[aria-controls='chat-panel']")).toBeVisible();
     }
     if (width === 768) {

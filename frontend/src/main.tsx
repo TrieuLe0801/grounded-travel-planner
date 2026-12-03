@@ -2620,6 +2620,34 @@ function App() {
       setRequestError(apiErrorMessageKey(error, "errorConnection"));
     }
   };
+  const itineraryProgress = state.pending && (lastTurnSource === "itinerary" || state.progress) && (
+    <section
+      className="rounded-2xl border border-blue-200 bg-blue-50 p-4 text-blue-900"
+      role="status"
+      aria-live="polite"
+    >
+      <div className="flex items-center gap-3">
+        <LoaderCircle className="size-5 shrink-0 animate-spin" aria-hidden="true" />
+        <span className="font-semibold">{labels.pending}</span>
+        {state.progress && <span className="ml-auto font-bold tabular-nums">{state.progress.percent}%</span>}
+      </div>
+      {state.progress && <>
+        <div
+          role="progressbar"
+          aria-label={labels.progressLabel}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={state.progress.percent}
+          aria-valuetext={`${state.progress.percent}% · ${progressStages[state.progress.stage] || labels.progressQueued}`}
+          className="mt-3 h-2 overflow-hidden rounded-full bg-blue-200"
+        >
+          <div className="h-full rounded-full bg-primary transition-[width] duration-300 motion-reduce:transition-none" style={{ width: `${state.progress.percent}%` }} />
+        </div>
+        <p className="mt-2 text-sm">{progressStages[state.progress.stage] || labels.progressQueued}</p>
+        <p className="mt-1 text-xs text-blue-800">{labels.progressNote}</p>
+      </>}
+    </section>
+  );
   const departureForm = (
     <form
       noValidate
@@ -2698,7 +2726,7 @@ function App() {
         </div>
         <button
           disabled={state.pending || submitting || unchangedTrip}
-          className="inline-flex min-h-12 items-center justify-center justify-self-start gap-2 rounded-xl bg-primary px-5 font-bold text-white shadow-lg shadow-blue-500/25 hover:bg-blue-500 disabled:opacity-60"
+          className="inline-flex min-h-12 items-center justify-center justify-self-start gap-2 rounded-xl bg-primary px-5 font-bold text-white shadow-lg shadow-blue-500/25 hover:bg-blue-500 disabled:opacity-60 lg:min-h-14 lg:min-w-56 lg:px-8 lg:text-lg"
         >
           {state.pending && lastTurnSource === "itinerary" ? (
             <LoaderCircle className="animate-spin" />
@@ -3135,7 +3163,24 @@ function App() {
               </div>
               {departureForm}
             </section>}
-            {state.plan && <section className="trip-departure mb-8 max-w-2xl">{departureForm}</section>}
+            {state.plan && <section className="trip-departure mb-8 grid gap-6 lg:grid-cols-[1.05fr_.95fr] lg:items-stretch lg:gap-8">
+              {departureForm}
+              <aside className="explore-story min-w-0" aria-labelledby="revision-guide-title">
+                <p className="journal-eyebrow mb-3"><Compass size={16} aria-hidden="true" />{labels.reviseJourney}</p>
+                <h2 id="revision-guide-title" className="font-heading text-xl font-bold tracking-tight">{labels.revisionGuideTitle}</h2>
+                <div className="relative mt-6 max-sm:pr-12">
+                  <ol className={`grid gap-4 ${itineraryProgress ? "invisible" : ""}`} aria-hidden={Boolean(itineraryProgress)}>
+                    {[labels.revisionGuideDates, labels.revisionGuideDestination, labels.revisionGuideChat].map((step, index) => (
+                      <li className="flex items-start gap-4" key={step}>
+                        <span className="grid size-9 shrink-0 place-items-center rounded-full border border-blue-300 text-sm font-bold text-blue-100" aria-hidden="true">{String(index + 1).padStart(2, "0")}</span>
+                        <p className="pt-1 leading-6 text-blue-100">{step}</p>
+                      </li>
+                    ))}
+                  </ol>
+                  {itineraryProgress && <div className="absolute left-0 right-0 top-0 max-sm:right-12">{itineraryProgress}</div>}
+                </div>
+              </aside>
+            </section>}
             {requestError && lastTurnSource !== "chat" && (
               <p
                 className="mt-5 rounded-xl bg-red-50 p-4 text-red-800"
@@ -3144,34 +3189,7 @@ function App() {
                 {labels[requestError]}
               </p>
             )}
-            {state.pending && (lastTurnSource === "itinerary" || state.progress) && (
-              <section
-                className="mt-7 rounded-2xl border border-blue-200 bg-blue-50 p-4 text-blue-900"
-                role="status"
-                aria-live="polite"
-              >
-                <div className="flex items-center gap-3">
-                  <LoaderCircle className="size-5 shrink-0 animate-spin" aria-hidden="true" />
-                  <span className="font-semibold">{labels.pending}</span>
-                  {state.progress && <span className="ml-auto font-bold tabular-nums">{state.progress.percent}%</span>}
-                </div>
-                {state.progress && <>
-                  <div
-                    role="progressbar"
-                    aria-label={labels.progressLabel}
-                    aria-valuemin={0}
-                    aria-valuemax={100}
-                    aria-valuenow={state.progress.percent}
-                    aria-valuetext={`${state.progress.percent}% · ${progressStages[state.progress.stage] || labels.progressQueued}`}
-                    className="mt-3 h-2 overflow-hidden rounded-full bg-blue-200"
-                  >
-                    <div className="h-full rounded-full bg-primary transition-[width] duration-300 motion-reduce:transition-none" style={{ width: `${state.progress.percent}%` }} />
-                  </div>
-                  <p className="mt-2 text-sm">{progressStages[state.progress.stage] || labels.progressQueued}</p>
-                  <p className="mt-1 text-xs text-blue-800">{labels.progressNote}</p>
-                </>}
-              </section>
-            )}
+            {!state.plan && itineraryProgress && <div className="mt-7">{itineraryProgress}</div>}
             {showTurnStatus && (
               <TurnStatus
                 response={state.response}
