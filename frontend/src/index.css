@@ -134,6 +134,38 @@
   height: auto;
   max-height: 120px;
 }
+.exploration-art .explore-land {
+  fill: #2563eb;
+  opacity: .14;
+}
+.exploration-art .explore-rice,
+.exploration-art .explore-temple,
+.exploration-art .explore-karst,
+.exploration-art .explore-lantern,
+.exploration-art .explore-lotus {
+  fill: none;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.exploration-art .explore-rice {
+  stroke: #6ee7b7;
+}
+.exploration-art .explore-temple,
+.exploration-art .explore-karst {
+  stroke: #93c5fd;
+}
+.exploration-art .explore-lantern {
+  stroke: #fbbf24;
+}
+.exploration-art .explore-lotus {
+  stroke: #f9a8d4;
+}
+.exploration-art .explore-river {
+  stroke: #60a5fa;
+  stroke-width: 1;
+  opacity: .45;
+}
 .exploration-compass {
   position: absolute;
   top: 12%;
@@ -166,17 +198,81 @@
 .landmark-sketches {
   position: absolute;
   z-index: -1;
-  top: 1rem;
+  top: 4rem;
   right: 0;
   width: min(100%, 62rem);
   height: 13rem;
-  color: #2563eb;
-  opacity: .09;
+  opacity: .42;
   pointer-events: none;
 }
-.landmark-sketches path {
-  stroke: currentColor;
+.landmark-sketches .landscape-karst,
+.landmark-sketches .landscape-temple,
+.landmark-sketches .landscape-lanterns {
+  stroke: #2563eb;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.landmark-sketches .landscape-terraces {
+  stroke: #16836d;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.landmark-sketches .landscape-lotus {
+  stroke: #c2416c;
+  stroke-width: 2.3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.landmark-sketches .landscape-ground {
+  stroke: #64748b;
+  stroke-width: 1.5;
+}
+.landmark-sketches .landscape-wash {
+  opacity: .25;
+}
+.map-compass-art .art-route,
+.map-compass-art .art-pagoda,
+.map-compass-art .art-compass {
+  stroke: #7dd3fc;
+}
+.map-compass-art .art-route {
+  stroke-width: 2.5;
+  stroke-dasharray: 5 8;
+  stroke-linecap: round;
+}
+.map-compass-art .art-pagoda,
+.map-compass-art .art-compass,
+.map-compass-art .art-lantern,
+.map-compass-art .art-lotus {
+  fill: none;
   stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.map-compass-art .art-lantern {
+  stroke: #fbbf24;
+}
+.map-compass-art .art-lotus {
+  stroke: #fb7185;
+}
+.map-compass-art .art-horizon {
+  fill: #1e4976;
+  opacity: .54;
+}
+.map-compass-art .art-water {
+  stroke: #38bdf8;
+  stroke-width: 1.5;
+  opacity: .6;
+}
+.map-compass-art .art-route-light {
+  stroke: #f0c36a;
+  stroke-width: 1;
+  stroke-dasharray: none;
+  opacity: .8;
+}
+.landmark-sketches path {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
@@ -198,10 +294,6 @@
 }
 .map-compass-art svg path,
 .map-compass-art svg circle {
-  stroke: currentColor;
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
   opacity: .8;
 }
 .guide-flow-item {
@@ -395,6 +487,11 @@
   }
 }
 @media (max-width: 639px) {
+  .landmark-sketches {
+    top: 11rem;
+    height: 5rem;
+    opacity: .28;
+  }
   .trip-revision-art {
     display: none;
   }
