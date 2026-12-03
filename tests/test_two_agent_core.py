@@ -1578,6 +1578,87 @@ def test_known_opening_hours_conflict_is_rejected() -> None:
     assert "opening_hours_conflict" in codes
 
 
+def test_known_opening_hours_conflict_is_repaired_before_commit() -> None:
+    hours_source = source(supports_hours=True)
+    search_item = SearchResult(
+        source_id=hours_source.source_id,
+        title=hours_source.title,
+        url=hours_source.url,
+        snippet=hours_source.snippet,
+        score=0.95,
+        supports_opening_hours=True,
+    )
+    rejected_plan = plan(
+        source_reference=hours_source,
+        opening_hours="10:00-17:00",
+        opening_hours_verified=True,
+    )
+    day_two = rejected_plan.entries[0].model_copy(
+        update={
+            "id": "entry_day_2",
+            "day_index": 2,
+            "place": rejected_plan.entries[0].place.model_copy(
+                update={"place_id": "place_day_2", "name": "Hue Museum"}
+            ),
+        }
+    )
+    rejected_plan = rejected_plan.model_copy(
+        update={"entries": [*rejected_plan.entries, day_two]}
+    )
+    repaired_plan = rejected_plan.model_copy(
+        update={
+            "entries": [
+                rejected_plan.entries[0].model_copy(
+                    update={"start_time": time(10), "end_time": time(11, 30)}
+                ),
+                rejected_plan.entries[1].model_copy(
+                    update={"start_time": time(10), "end_time": time(11, 30)}
+                ),
+            ]
+        }
+    )
+    prompts: list[str] = []
+
+    def planner_handler(prompt: str, schema: type[BaseModel]) -> BaseModel:
+        assert schema is PlannerProposal
+        prompts.append(prompt)
+        if len(prompts) == 2:
+            assert '"opening_hours":"10:00-17:00"' in prompt
+            assert '"start_time":"09:00:00"' in prompt
+            assert '"end_time":"10:30:00"' in prompt
+        return PlannerProposal(
+            plan=rejected_plan if len(prompts) == 1 else repaired_plan
+        )
+
+    search = FakeSearch([search_item])
+    planner_llm = ScriptedModel(planner_handler, model_name=PLANNER_TEST_MODEL)
+    service = TravelPlannerService(
+        CoordinatorAgent(coordinator_model(IntentAction.CREATE_TRIP)),
+        PlannerAgent(planner_llm),
+        ChatAgent(chat_model()),
+        search=search,
+        config=RuntimeConfig(),
+    )
+
+    response = service.handle_turn(
+        thread_id="thread-opening-hours-repair",
+        message="Create a two-day Hue plan.",
+        request=TripRequest(
+            destination="Hue",
+            start_date=date(2026, 11, 1),
+            day_count=2,
+        ),
+    )
+
+    assert response.validation_issues == []
+    assert response.status is ResponseStatus.COMMITTED
+    assert response.committed is True
+    assert response.repair_attempts == 1
+    assert len(prompts) == 2
+    assert "opening_hours_conflict" in prompts[1]
+    assert "verified daily opening window" in prompts[1]
+
+
 def test_unverified_opening_hours_are_normalized_and_do_not_block_commit() -> None:
     candidate_plan = plan(
         opening_hours="08:00-17:00",
