@@ -240,7 +240,6 @@ test("plan keeps source and estimates visible and chat offers edit examples", as
   await expect(page.getByText(/Test creator · CC BY 4.0/)).toBeVisible();
   await expect(page.getByRole("link", { name: "nguồn ảnh" })).toHaveAttribute("href", "https://example.com/photo");
   await page.getByRole("button", { name: "Mở cửa sổ chat" }).click();
-  await expect(page.getByText(/dùng chat để thêm hoặc chỉnh sửa lịch trình/)).toBeVisible();
   await expect(page.getByRole("button", { name: "Đổi thứ tự hai điểm tham quan" })).toBeVisible();
 });
 
@@ -251,22 +250,16 @@ test("trip selector precedes current plan and keeps it on cancelled new trip", a
   await page.route("**/api/turns", (route) => { calls.push("turn"); return route.fulfill({ contentType: "application/json", body: '{"accepted":true}' }); });
   await page.goto("/");
   const form = page.locator("form.departure-form");
-  const illustration = page.locator(".trip-revision-art");
+  const guide = page.getByRole("complementary", { name: "Điều chỉnh chuyến đi" });
   await expect(form.getByText("Lịch trình hiện tại")).toBeVisible();
-  const width = page.viewportSize()!.width;
-  if (width < 640) {
-    await expect(illustration).toBeHidden();
+  await expect(guide.getByText(/Đổi điểm đến sẽ bắt đầu chuyến đi mới/)).toBeVisible();
+  const formBox = (await form.boundingBox())!;
+  const guideBox = (await guide.boundingBox())!;
+  if (page.viewportSize()!.width >= 1024) {
+    expect(guideBox.x).toBeGreaterThan(formBox.x + formBox.width);
+    expect(Math.abs(guideBox.y - formBox.y)).toBeLessThan(2);
   } else {
-    const formBox = (await form.boundingBox())!;
-    const artBox = (await illustration.boundingBox())!;
-    await expect(illustration.locator(".map-compass-art")).toBeVisible();
-    await expect(illustration.getByText("Bản đồ hành trình của bạn")).toBeVisible();
-    if (width >= 1024) {
-      expect(artBox.x).toBeGreaterThan(formBox.x + formBox.width);
-      expect(Math.abs(artBox.y - formBox.y)).toBeLessThan(2);
-    } else {
-      expect(artBox.y).toBeGreaterThan(formBox.y + formBox.height);
-    }
+    expect(guideBox.y).toBeGreaterThan(formBox.y + formBox.height);
   }
   await expect(form.getByLabel("Điểm đến")).toHaveValue("Hà Nội");
   await expect(form.getByLabel("Số ngày")).toHaveValue("1");
@@ -327,12 +320,7 @@ test("English version form hydrates from current plan", async ({ page }) => {
   await mockWorkspace(page, { withPlan: true, language: "en" });
   await page.goto("/");
   const form = page.locator("form.departure-form");
-  if (page.viewportSize()!.width < 640) {
-    await expect(page.locator(".trip-revision-art")).toBeHidden();
-  } else {
-    await expect(page.locator(".trip-revision-art .map-compass-art")).toBeVisible();
-    await expect(page.locator(".trip-revision-art")).toContainText("Your journey map");
-  }
+  await expect(page.getByRole("complementary", { name: "Adjust your trip" })).toBeVisible();
   await expect(form.getByLabel("Destination")).toHaveValue("Hà Nội");
   await expect(form.getByRole("button", { name: "Start date" }).locator("#start-date-value")).toHaveText("December 1, 2026");
   await expect(form.getByRole("button", { name: "Create new version" })).toBeDisabled();
@@ -935,7 +923,12 @@ test("workspace layout fits representative widths with reduced motion", async ({
       const overlapX = Math.min(save!.x + save!.width, chat!.x + chat!.width) - Math.max(save!.x, chat!.x);
       const overlapY = Math.min(save!.y + save!.height, chat!.y + chat!.height) - Math.max(save!.y, chat!.y);
       expect(overlapX <= 0 || overlapY <= 0, "chat launcher must not cover the save action").toBe(true);
-      await expect(page.locator(".trip-revision-art")).toBeHidden();
+      for (const step of await page.getByRole("complementary", { name: "Adjust your trip" }).locator("li p").all()) {
+        const text = (await step.boundingBox())!;
+        const textOverlapX = Math.min(text.x + text.width, chat!.x + chat!.width) - Math.max(text.x, chat!.x);
+        const textOverlapY = Math.min(text.y + text.height, chat!.y + chat!.height) - Math.max(text.y, chat!.y);
+        expect(textOverlapX <= 0 || textOverlapY <= 0, "chat launcher must not cover guide text").toBe(true);
+      }
       await expect(page.locator("button.fixed[aria-controls='chat-panel']")).toBeVisible();
     }
     if (width === 768) {

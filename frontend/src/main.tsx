@@ -738,48 +738,14 @@ function ExplorationArt() {
   return (
     <div className="exploration-art" aria-hidden="true">
       <svg viewBox="0 0 640 200" fill="none" focusable="false">
-        <path className="explore-land" d="M0 171c70-54 132-60 202-28 53 24 75 28 116 20 55-11 91-60 148-45 62 17 84 43 174 45v37H0v-29Z" />
-        <g className="explore-rice"><path d="M4 177c58-39 107-49 154-35 33 10 54 26 91 38m-245 7c61-26 105-32 153-22 31 6 55 15 80 22m-233 0c67-15 113-16 159-8 18 3 35 6 52 8" /></g>
-        <g className="explore-temple"><path d="M253 170h108m-97 0v-28h86v28m-93-28h100l-50-31-50 31Zm20-1v-17h18v17m28 0v-17h18v17m-41-48 8-13 8 13m-31 49v-18h31v18" /></g>
-        <g className="explore-karst"><path d="M414 174c9-23 13-48 25-65 10-13 21-21 28-36 9 15 21 24 29 37 13 21 16 43 27 64m-94 0c13-18 18-37 38-59 18 22 23 43 38 59m-91 0h112" /></g>
-        <g className="explore-lantern"><path d="M561 102v9m-9 5h18l4 13-13 10-13-10 4-13Zm-2 5h22m-23 12h24m-12 11v11" /></g>
-        <g className="explore-lotus"><path d="M386 180c-13-2-18-12-15-22 8 2 13 9 15 22Zm0 0c-9-13-6-24 0-31 6 7 9 18 0 31Zm0 0c3-13 7-20 15-22 3 10-2 20-15 22Zm-12 2h24m-19 6h14" /></g>
-        <path className="explore-river" d="M0 188c81-12 108 7 176 0s97-8 153 0 100 7 149 0 94-6 162 1" />
+        <circle cx="480" cy="72" r="38" fill="currentColor" opacity=".14" />
+        <circle cx="480" cy="72" r="55" stroke="currentColor" opacity=".25" />
+        <path d="M0 165 100 72 177 132 286 36 409 151 492 107 640 183V200H0Z" fill="currentColor" opacity=".1" />
+        <path d="m0 165 100-93 77 60L286 36l123 115 83-44 148 76M244 73l42 15 23-30" stroke="currentColor" strokeWidth="2" opacity=".55" />
+        <path d="M0 185c115-32 162 23 276-2s183-18 364 3" stroke="currentColor" opacity=".35" />
       </svg>
       <Compass className="exploration-compass" strokeWidth={1} />
     </div>
-  );
-}
-
-function MapCompassArt({ title }: { title: string }) {
-  return (
-    <div className="map-compass-art" aria-label={title} role="img">
-      <p className="map-compass-title font-heading">{title}</p>
-      <svg viewBox="0 0 560 220" fill="none" aria-hidden="true" focusable="false">
-        <path className="art-horizon" d="M24 177c54-12 92-8 132 2 53 13 93-12 137-10 61 2 90 22 137 7 39-12 69-10 106-2v27H24v-24Z" />
-        <path className="art-route" d="M48 166c69-67 108-11 165-40s84-57 140-31 77 58 139 9" />
-        <g className="art-pagoda" transform="translate(53 91)"><path d="M0 42h68M8 42V24h52v18M4 24h60L34 8 4 24Zm15 0 15-12 15 12M15 42V29m19 13V29m19 13V29M27 8l7-8 7 8M28 42v-8a6 6 0 0 1 12 0v8" /></g>
-        <g className="art-lantern" transform="translate(229 92)"><path d="M18 0v8m-9 5h18l4 14-13 11L5 27l4-14Zm-1 5h16M7 26h24m-13 12v7" /></g>
-        <g className="art-lotus" transform="translate(349 114)"><path d="M20 35c-16-1-23-13-20-25 10 3 16 10 20 25Zm0 0C9 20 12 8 20 0c8 8 11 20 0 35Zm0 0c4-15 10-22 20-25 3 12-4 24-20 25Zm-13 2c8 1 18 1 26 0m-22 7c5-2 9-3 13-3s8 1 13 3" /></g>
-        <g className="art-compass" transform="translate(460 32)"><circle cx="34" cy="34" r="30" /><path d="m34 11 8 23-8 23-8-23 8-23Zm0 23 17-10M34 34 17 44M34 0v6m34 28h-6M34 68v-6M0 34h6" /></g>
-        <path className="art-water" d="M24 192c50-8 70 6 117 0s67-7 105 0 64 7 104 0 67-7 101 0 55 4 85-1" />
-      </svg>
-    </div>
-  );
-}
-
-function LandmarkSketches() {
-  return (
-    <svg className="landmark-sketches" viewBox="0 0 1200 240" fill="none" aria-hidden="true" focusable="false">
-      <defs><linearGradient id="vn-sky" x1="180" y1="18" x2="1040" y2="210" gradientUnits="userSpaceOnUse"><stop stopColor="#dbeafe"/><stop offset=".52" stopColor="#fef3c7"/><stop offset="1" stopColor="#dcfce7"/></linearGradient></defs>
-      <path className="landscape-wash" d="M0 191c119-40 184-22 282-3 97 18 144-4 239-30 102-28 170-5 262 15 91 20 215-33 417-9v76H0v-49Z" fill="url(#vn-sky)" />
-      <g className="landscape-karst"><path d="M676 193c15-38 20-82 40-111 14-20 33-34 42-55 12 22 31 33 43 53 20 33 27 76 43 113m-137 0c16-25 19-48 28-66m52 66c-14-26-17-49-27-68m-34 68c15-31 21-66 38-93 18 28 22 62 39 93"/><path d="M650 194h230"/></g>
-      <g className="landscape-terraces"><path d="M18 190c57-49 109-67 173-58 48 7 76 30 116 48m-277 10c66-35 111-46 164-38 47 7 74 23 113 38m-247 0c61-22 108-28 159-20 34 5 59 13 87 20"/><path d="M38 187c19-29 38-42 64-52m35-3c-4 20-3 39 1 58m-62-17c27-6 51-7 75-3"/></g>
-      <g className="landscape-temple"><path d="M362 190h199m-181 0v-48h163v48m-171-48h179l-89-51-90 51Zm32-3v-29h36v29m53 0v-29h36v29m-75-77 14-21 14 21m-56 100v-31h57v31m-68-48 53-30 53 30"/><path d="M393 142h139M416 190v-18m28 18v-18m29 18v-18m28 18v-18"/></g>
-      <g className="landscape-lanterns"><path d="M974 83v13m-11 5h22l5 17-16 13-16-13 5-17Zm-2 7h26m-28 15h30m-15 19v11m59-70v13m-11 5h22l5 17-16 13-16-13 5-17Zm-2 7h26m-28 15h30m-15 19v11"/></g>
-      <g className="landscape-lotus"><path d="M899 193c-18-2-25-16-21-29 11 3 18 12 21 29Zm0 0c-13-18-9-32 0-42 9 10 13 24 0 42Zm0 0c4-17 10-26 21-29 4 13-3 27-21 29Zm-17 2c10 2 24 2 34 0m-29 8c7-3 13-4 19-4s12 1 19 4"/></g>
-      <path className="landscape-ground" d="M0 197c150-16 256 12 402 0s225-10 350 0 257 11 448-2" />
-    </svg>
   );
 }
 
@@ -1162,7 +1128,6 @@ function ChatWidget({
     content: turn.content,
     source_references: turn.source_references,
   }));
-  const showPlanGuidance = Boolean(state.plan && messages.length <= 2);
 
   useEffect(() => {
     if (!open) return;
@@ -1296,26 +1261,23 @@ function ChatWidget({
                     content={state.plan ? labels.chatEmpty : labels.chatBeforePlan}
                     language={language}
                   />
+                  {state.plan && <div className="ml-auto grid max-w-[88%] gap-2">
+                    {labels.chatExamples.map((example) => (
+                      <button
+                        type="button"
+                        key={example}
+                        onClick={() => setMessage(example)}
+                        className="min-h-11 rounded-xl border border-blue-200 bg-blue-50 px-3 text-left text-sm font-semibold text-slate-700 transition hover:border-primary hover:bg-blue-100"
+                      >
+                        {example}
+                      </button>
+                    ))}
+                  </div>}
                 </>
               )}
               {messages.map((chatMessage) => (
                 <ChatBubble key={chatMessage.id} {...chatMessage} language={language} />
               ))}
-              {showPlanGuidance && messages.length > 0 && (
-                <ChatBubble role="agent" content={labels.chatEmpty} language={language} />
-              )}
-              {showPlanGuidance && <div className="ml-auto grid max-w-[88%] gap-2">
-                {labels.chatExamples.map((example) => (
-                  <button
-                    type="button"
-                    key={example}
-                    onClick={() => setMessage(example)}
-                    className="min-h-11 rounded-xl border border-blue-200 bg-blue-50 px-3 text-left text-sm font-semibold text-slate-700 transition hover:border-primary hover:bg-blue-100"
-                  >
-                    {example}
-                  </button>
-                ))}
-              </div>}
               {state.pending && (
                 <div role="status" aria-live="polite">
                   <ChatBubble role="agent" content={labels.chatPending} language={language} />
@@ -1381,7 +1343,7 @@ function ChatWidget({
         ref={launcherRef}
         type="button"
         onClick={() => onOpenChange(!open)}
-        className={`fixed bottom-4 right-4 z-40 inline-flex min-h-14 min-w-14 items-center justify-center rounded-full bg-primary text-white shadow-xl shadow-blue-900/20 transition hover:bg-blue-500 focus-visible:ring-4 focus-visible:ring-blue-400 md:hidden ${open ? "invisible pointer-events-none" : ""}`}
+        className="fixed bottom-4 right-4 z-40 inline-flex min-h-14 min-w-14 items-center justify-center rounded-full bg-primary text-white shadow-xl shadow-blue-900/20 transition hover:bg-blue-500 focus-visible:ring-4 focus-visible:ring-blue-400 md:hidden"
         aria-expanded={open}
         aria-controls="chat-panel"
         aria-label={open ? labels.closeChat : labels.openChat}
@@ -2869,7 +2831,6 @@ function App() {
         </main>
         <section id="how-to-use" className="mx-auto max-w-7xl scroll-mt-6 px-4 pb-16 sm:px-6" aria-labelledby="guide-title">
           <div className="explore-guide py-8 sm:py-10">
-            <LandmarkSketches />
             <p className="journal-eyebrow">{labels.guideEyebrow}</p>
             <h2 id="guide-title" className="mt-2 font-heading text-3xl font-bold">{labels.guideTitle}</h2>
             <p className="mt-3 max-w-2xl leading-7 text-slate-700">{labels.guideDescription}</p>
@@ -3232,13 +3193,21 @@ function App() {
             </section>}
             {state.plan && <section className="trip-departure mb-8 grid gap-6 lg:grid-cols-[1.05fr_.95fr] lg:items-stretch lg:gap-8">
               {departureForm}
-              {itineraryProgress ? (
-                <div className="trip-revision-progress min-w-0">{itineraryProgress}</div>
-              ) : (
-                <div className="trip-revision-art explore-story min-w-0 items-center justify-center">
-                  <MapCompassArt title={labels.revisionArtTitle} />
+              <aside className="explore-story min-w-0" aria-labelledby="revision-guide-title">
+                <p className="journal-eyebrow mb-3"><Compass size={16} aria-hidden="true" />{labels.reviseJourney}</p>
+                <h2 id="revision-guide-title" className="font-heading text-xl font-bold tracking-tight">{labels.revisionGuideTitle}</h2>
+                <div className="relative mt-6 max-sm:pr-12">
+                  <ol className={`grid gap-4 ${itineraryProgress ? "invisible" : ""}`} aria-hidden={Boolean(itineraryProgress)}>
+                    {[labels.revisionGuideDates, labels.revisionGuideDestination, labels.revisionGuideChat].map((step, index) => (
+                      <li className="flex items-start gap-4" key={step}>
+                        <span className="grid size-9 shrink-0 place-items-center rounded-full border border-blue-300 text-sm font-bold text-blue-100" aria-hidden="true">{String(index + 1).padStart(2, "0")}</span>
+                        <p className="pt-1 leading-6 text-blue-100">{step}</p>
+                      </li>
+                    ))}
+                  </ol>
+                  {itineraryProgress && <div className="absolute left-0 right-0 top-0 max-sm:right-12">{itineraryProgress}</div>}
                 </div>
-              )}
+              </aside>
             </section>}
             {requestError && lastTurnSource !== "chat" && (
               <p

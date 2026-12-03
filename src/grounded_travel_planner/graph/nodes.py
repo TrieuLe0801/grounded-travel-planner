@@ -413,7 +413,6 @@ class GraphNodes:
                     metadata=_metadata(state, self.planner.role),
                     session_summary=state.get("session_summary", ""),
                     repair_issues=issues,
-                    repair_plan=candidate.plan,
                     retained_sources=_candidate_sources(state),
                     language=state.get("language", "vi"),
                 )

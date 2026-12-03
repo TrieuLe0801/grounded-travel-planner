@@ -26,11 +26,7 @@ evidence when available, and hand changed states and behavior to Tester for
 independent review. Do not treat aesthetic preferences as product requirements.
 For frontend work, write the task and action copy before visual polish, show
 real product states and grounded content, and keep one coherent layout using
-existing tokens. Resolve visible hierarchy, grouping, density, and interaction
-feedback against the user's task; avoid additive decoration without a clear
-content or action purpose. Check focus, disabled, loading, success, and error
-states for changed controls, plus long localized copy when relevant. Review the
-rendered page at phone, tablet, and desktop widths
+existing tokens. Review the rendered page at phone, tablet, and desktop widths
 when visual acceptance is in scope; hand Playwright scenarios and screenshot
 review needs to Tester. Keep motion purposeful and reduced-motion safe.
 For motion work, implement the brief's state changes with existing CSS when it

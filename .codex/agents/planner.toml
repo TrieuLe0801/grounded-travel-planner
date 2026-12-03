@@ -42,12 +42,8 @@ inventory defined by the UI skill. Specify audit, polish or redesign scope;
 identify existing components/tokens and real content before proposing additions.
 Hand concrete behavioral and visual acceptance to Coordinator and Tester.
 For frontend goals, read `.codex/skills/travel-planner-ui/SKILL.md` and plan
-copy, real content, hierarchy, density, interaction states, and visual checks
-against the local design system. Ground each design change in an observed user
-task or friction point; identify controls' default, focus, disabled, loading,
-success, and error states where relevant. Include phone, tablet, and desktop
-review when layout changes, and long Vietnamese/English copy when localization
-is affected.
+copy, real content, layout, state feedback, and visual checks against the local
+design system. Include phone, tablet, and desktop review when layout changes.
 For motion goals, list the affected state changes and choose a purpose, trigger,
 end state, and reduced-motion result for each. Prioritize feedback and spatial
 continuity over decoration. Add observable interruption and visibility checks

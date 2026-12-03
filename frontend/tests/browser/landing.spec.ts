@@ -132,7 +132,6 @@ test("public landing layout at phone, tablet and desktop widths", async ({ page 
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/");
     const flowItems = page.locator("#how-to-use .guide-flow-item");
-    await expect(page.locator("#how-to-use .landmark-sketches")).toBeVisible();
     await expect(flowItems).toHaveCount(5);
     await expect(page.locator("#how-to-use .guide-flow-node")).toHaveText(["01", "02", "03", "04", "05"]);
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
