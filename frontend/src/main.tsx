@@ -738,11 +738,13 @@ function ExplorationArt() {
   return (
     <div className="exploration-art" aria-hidden="true">
       <svg viewBox="0 0 640 200" fill="none" focusable="false">
-        <circle cx="480" cy="72" r="38" fill="currentColor" opacity=".14" />
-        <circle cx="480" cy="72" r="55" stroke="currentColor" opacity=".25" />
-        <path d="M0 165 100 72 177 132 286 36 409 151 492 107 640 183V200H0Z" fill="currentColor" opacity=".1" />
-        <path d="m0 165 100-93 77 60L286 36l123 115 83-44 148 76M244 73l42 15 23-30" stroke="currentColor" strokeWidth="2" opacity=".55" />
-        <path d="M0 185c115-32 162 23 276-2s183-18 364 3" stroke="currentColor" opacity=".35" />
+        <path className="explore-land" d="M0 171c70-54 132-60 202-28 53 24 75 28 116 20 55-11 91-60 148-45 62 17 84 43 174 45v37H0v-29Z" />
+        <g className="explore-rice"><path d="M4 177c58-39 107-49 154-35 33 10 54 26 91 38m-245 7c61-26 105-32 153-22 31 6 55 15 80 22m-233 0c67-15 113-16 159-8 18 3 35 6 52 8" /></g>
+        <g className="explore-temple"><path d="M253 170h108m-97 0v-28h86v28m-93-28h100l-50-31-50 31Zm20-1v-17h18v17m28 0v-17h18v17m-41-48 8-13 8 13m-31 49v-18h31v18" /></g>
+        <g className="explore-karst"><path d="M414 174c9-23 13-48 25-65 10-13 21-21 28-36 9 15 21 24 29 37 13 21 16 43 27 64m-94 0c13-18 18-37 38-59 18 22 23 43 38 59m-91 0h112" /></g>
+        <g className="explore-lantern"><path d="M561 102v9m-9 5h18l4 13-13 10-13-10 4-13Zm-2 5h22m-23 12h24m-12 11v11" /></g>
+        <g className="explore-lotus"><path d="M386 180c-13-2-18-12-15-22 8 2 13 9 15 22Zm0 0c-9-13-6-24 0-31 6 7 9 18 0 31Zm0 0c3-13 7-20 15-22 3 10-2 20-15 22Zm-12 2h24m-19 6h14" /></g>
+        <path className="explore-river" d="M0 188c81-12 108 7 176 0s97-8 153 0 100 7 149 0 94-6 162 1" />
       </svg>
       <Compass className="exploration-compass" strokeWidth={1} />
     </div>
@@ -754,13 +756,13 @@ function MapCompassArt({ title }: { title: string }) {
     <div className="map-compass-art" aria-label={title} role="img">
       <p className="map-compass-title font-heading">{title}</p>
       <svg viewBox="0 0 560 220" fill="none" aria-hidden="true" focusable="false">
-        <path d="M30 165c84-98 121 34 206-36s113-85 175-15 83 37 119-15" />
-        <path d="M30 179c84-98 121 34 206-36s113-85 175-15 83 37 119-15" />
-        <path d="M55 191h450M90 148l24 16m106-48 18 17m117-61 17 21m99 33 23 11" />
-        <circle cx="112" cy="141" r="8" /><circle cx="233" cy="109" r="8" />
-        <circle cx="350" cy="72" r="8" /><circle cx="468" cy="119" r="8" />
-        <circle cx="477" cy="52" r="38" />
-        <path d="m477 23 10 29-10 29-10-29 10-29Zm0 29 20-12m-20 12-20 12" />
+        <path className="art-horizon" d="M24 177c54-12 92-8 132 2 53 13 93-12 137-10 61 2 90 22 137 7 39-12 69-10 106-2v27H24v-24Z" />
+        <path className="art-route" d="M48 166c69-67 108-11 165-40s84-57 140-31 77 58 139 9" />
+        <g className="art-pagoda" transform="translate(53 91)"><path d="M0 42h68M8 42V24h52v18M4 24h60L34 8 4 24Zm15 0 15-12 15 12M15 42V29m19 13V29m19 13V29M27 8l7-8 7 8M28 42v-8a6 6 0 0 1 12 0v8" /></g>
+        <g className="art-lantern" transform="translate(229 92)"><path d="M18 0v8m-9 5h18l4 14-13 11L5 27l4-14Zm-1 5h16M7 26h24m-13 12v7" /></g>
+        <g className="art-lotus" transform="translate(349 114)"><path d="M20 35c-16-1-23-13-20-25 10 3 16 10 20 25Zm0 0C9 20 12 8 20 0c8 8 11 20 0 35Zm0 0c4-15 10-22 20-25 3 12-4 24-20 25Zm-13 2c8 1 18 1 26 0m-22 7c5-2 9-3 13-3s8 1 13 3" /></g>
+        <g className="art-compass" transform="translate(460 32)"><circle cx="34" cy="34" r="30" /><path d="m34 11 8 23-8 23-8-23 8-23Zm0 23 17-10M34 34 17 44M34 0v6m34 28h-6M34 68v-6M0 34h6" /></g>
+        <path className="art-water" d="M24 192c50-8 70 6 117 0s67-7 105 0 64 7 104 0 67-7 101 0 55 4 85-1" />
       </svg>
     </div>
   );
@@ -769,11 +771,14 @@ function MapCompassArt({ title }: { title: string }) {
 function LandmarkSketches() {
   return (
     <svg className="landmark-sketches" viewBox="0 0 1200 240" fill="none" aria-hidden="true" focusable="false">
-      <g>
-        <path d="M60 202h250M92 202l35-86 35 86m-53-39h38m-29-24h20m-34 63v-39h46v39m-48-39 60 39m-57 0 57-39M230 202V95l16-27 16 27v107m-31-79h31m-27 34h23m-37 45h50" />
-        <path d="M443 201h260M477 201l42-46 34 24 44-61 36 31 35-40 43 92M539 201v-45m58-38v83m71-52v52M850 201h285M884 201l32-53 32 53m-52-27h40m-25-26 5-29 6 29m38 53v-83l45-24 45 24v83m-73-52h56m-56 24h56m-44-49h32" />
-        <path d="M1003 91 1023 54l20 37m-38 0h36m-54 110h107" />
-      </g>
+      <defs><linearGradient id="vn-sky" x1="180" y1="18" x2="1040" y2="210" gradientUnits="userSpaceOnUse"><stop stopColor="#dbeafe"/><stop offset=".52" stopColor="#fef3c7"/><stop offset="1" stopColor="#dcfce7"/></linearGradient></defs>
+      <path className="landscape-wash" d="M0 191c119-40 184-22 282-3 97 18 144-4 239-30 102-28 170-5 262 15 91 20 215-33 417-9v76H0v-49Z" fill="url(#vn-sky)" />
+      <g className="landscape-karst"><path d="M676 193c15-38 20-82 40-111 14-20 33-34 42-55 12 22 31 33 43 53 20 33 27 76 43 113m-137 0c16-25 19-48 28-66m52 66c-14-26-17-49-27-68m-34 68c15-31 21-66 38-93 18 28 22 62 39 93"/><path d="M650 194h230"/></g>
+      <g className="landscape-terraces"><path d="M18 190c57-49 109-67 173-58 48 7 76 30 116 48m-277 10c66-35 111-46 164-38 47 7 74 23 113 38m-247 0c61-22 108-28 159-20 34 5 59 13 87 20"/><path d="M38 187c19-29 38-42 64-52m35-3c-4 20-3 39 1 58m-62-17c27-6 51-7 75-3"/></g>
+      <g className="landscape-temple"><path d="M362 190h199m-181 0v-48h163v48m-171-48h179l-89-51-90 51Zm32-3v-29h36v29m53 0v-29h36v29m-75-77 14-21 14 21m-56 100v-31h57v31m-68-48 53-30 53 30"/><path d="M393 142h139M416 190v-18m28 18v-18m29 18v-18m28 18v-18"/></g>
+      <g className="landscape-lanterns"><path d="M974 83v13m-11 5h22l5 17-16 13-16-13 5-17Zm-2 7h26m-28 15h30m-15 19v11m59-70v13m-11 5h22l5 17-16 13-16-13 5-17Zm-2 7h26m-28 15h30m-15 19v11"/></g>
+      <g className="landscape-lotus"><path d="M899 193c-18-2-25-16-21-29 11 3 18 12 21 29Zm0 0c-13-18-9-32 0-42 9 10 13 24 0 42Zm0 0c4-17 10-26 21-29 4 13-3 27-21 29Zm-17 2c10 2 24 2 34 0m-29 8c7-3 13-4 19-4s12 1 19 4"/></g>
+      <path className="landscape-ground" d="M0 197c150-16 256 12 402 0s225-10 350 0 257 11 448-2" />
     </svg>
   );
 }
