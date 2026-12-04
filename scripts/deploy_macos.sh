@@ -29,6 +29,17 @@ config_file="${GTP_DEPLOY_CONFIG:-$HOME/.config/grounded-travel-planner/deploy.e
 [[ -f "$workspace/Dockerfile" ]] || fail "Dockerfile is missing from workspace."
 [[ -f "$config_file" ]] || fail "local deploy config is missing: $config_file"
 
+if [[ -n "${GITHUB_SHA:-}" ]]; then
+    workspace_sha="$(git -C "$workspace" rev-parse HEAD 2>/dev/null)" || \
+        fail "GitHub deployment workspace is not a Git checkout."
+    [[ "$workspace_sha" == "$GITHUB_SHA" ]] || \
+        fail "deployment workspace does not match the verified GitHub commit."
+    workspace_status="$(git -C "$workspace" status --porcelain --untracked-files=all)" || \
+        fail "could not inspect GitHub deployment workspace status."
+    [[ -z "$workspace_status" ]] || \
+        fail "GitHub deployment workspace contains local changes."
+fi
+
 config_mode="$(stat -f '%Lp' "$config_file")"
 [[ "$config_mode" == "600" || "$config_mode" == "400" ]] || \
     fail "local deploy config must have mode 600 or 400."
@@ -58,6 +69,11 @@ esac
 export GTP_DATA_DIR
 export GTP_DEPLOY_ENV_FILE
 export DOCKER_BUILDKIT=1
+
+if [[ "$mode" == "deploy" ]]; then
+    [[ "${GTP_DEPLOY_ENABLED:-false}" == "true" ]] || \
+        fail "deployment is disabled on this host."
+fi
 
 created_env_link=false
 if [[ -e "$workspace/.env" || -L "$workspace/.env" ]]; then

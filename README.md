@@ -96,6 +96,22 @@ The Compose app is served at `http://127.0.0.1:8503` by default. Live
 OpenAI/Tavily/LangSmith verification is separate from the offline suite and is
 recorded under `docs/experiments/` when run.
 
+## Main-branch deployment
+
+The `main` push workflow deploys the app service only after hosted verification
+passes. The deploy job requires an online Apple Silicon Mac runner registered
+with the `grounded-travel-planner-deploy` label. That host must have Docker
+Desktop available, its protected deployment configuration and persistent data
+ready, and the local deployment gate enabled. PostgreSQL must already be
+healthy; deployments do not start or recreate the database or run migrations.
+The deploy job uses the exact verified commit and refuses a dirty or mismatched
+workflow checkout. If the runner is unavailable, the job remains queued.
+
+Before enabling the runner, stop and remove the legacy polling LaunchAgent so
+it cannot race the event-triggered deployment. Keep all host configuration out
+of GitHub Actions and the repository. App recreation clears session-only trip
+and conversation state. See [ADR 0019](docs/adr/0019-macos-ci-cd.md).
+
 ## Repository map
 
 ```text

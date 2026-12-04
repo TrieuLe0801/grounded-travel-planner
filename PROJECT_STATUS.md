@@ -8,6 +8,7 @@ Active scope is the city/place sightseeing planner in the [charter](docs/project
 
 ## Recent delivery
 
+- 2026-12-04: Main-branch deployment now runs as a GitHub Actions job after hosted verification, on a designated self-hosted Apple Silicon Mac. The deploy script requires the host gate, verifies the workflow checkout matches the tested commit, and refuses dirty checkouts. Activation and live deployment remain pending; see ADR 0019.
 - 2026-12-03: The current-trip editor now pairs its form with bilingual guidance on desktop and stacks on smaller screens. Revision progress uses the guidance area, keeping the itinerary in place while pending. The desktop create button is larger. Mocked browser verification passed 88 checks with six intentional viewport skips; frontend check/build and Python quality checks passed. The offline suite passed 314 tests with one optional PostgreSQL skip. Live and deployed behavior remain unverified.
 - 2026-11-30: Coordinator, Planner and Chat provider requests now allow 120 seconds with OpenAI and Ollama. Targeted adapter/fallback checks passed; full offline verification: 314 passed, one optional PostgreSQL test skipped. Live timeout behavior is unverified.
 - 2026-11-30: Chat place additions and replacements now use a typed single-place Planner patch, then reconstruct and validate the full plan. Explicit day/time requests are enforced. Offline verification: 314 passed, one optional PostgreSQL skip; Python quality checks passed. Live model latency and Hà Giang behavior remain unverified.

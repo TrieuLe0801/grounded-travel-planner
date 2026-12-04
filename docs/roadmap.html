@@ -100,11 +100,12 @@
   </div>
 
   <h2>Development workflow</h2>
-  <p>On 2026-11-21, CI configuration added push verification for
-  <code>main</code> and repository-wide flake8. The main ruleset now requires
-  the GitHub Actions <code>verify</code> check. The workflow edit takes effect
-  after it reaches <code>main</code>. The deployment process tracks <code>main</code> and waits for successful
-  hosted checks before applying an application update.</p>
+  <p>On 2026-12-04, deployment was changed from periodic polling to a GitHub
+  Actions job triggered by a <code>main</code> push after hosted verification
+  succeeds. It requires a designated self-hosted Apple Silicon Mac runner and
+  the host deployment gate. Activation is pending runner setup, protected host
+  configuration and disabling the legacy polling LaunchAgent; no deployment
+  was performed.</p>
   <p>Five project skills and five roles now exist. The new requirement
   clarification skill supports focused questions for blocking decisions and
   deep interviews when requested. Runtime and product acceptance are unchanged.</p>
