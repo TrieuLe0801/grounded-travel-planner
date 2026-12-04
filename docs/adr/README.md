@@ -12,6 +12,7 @@ The active product/runtime scope is defined by ADR 0004 and the current
 | [0022 — Managed public ingress](0022-managed-public-ingress.md) | Accepted |
 | [0024 — Administrator runtime model settings](0024-administrator-runtime-model-settings.md) | Accepted; explicit settings migration pending |
 | [0025 — Guest preview and provider admission](0025-guest-preview-and-provider-admission.md) | Accepted |
+| [0026 — Administrator guest usage controls](0026-administrator-guest-usage-controls.md) | Accepted |
 
 Use sequential filenames. Include status, context, decision, alternatives,
 consequences and review triggers in each new record.
@@ -31,4 +32,5 @@ administrator access management and account-scoped usage reporting. ADR 0024
 adds durable, audited runtime settings for the three roles.
 ADR 0025 allows bounded guest itinerary previews and adds server-side provider
 admission controls while preserving account ownership for saved tours.
+ADR 0026 adds audited guest-preview controls and provider reservation summaries.
 

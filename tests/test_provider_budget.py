@@ -15,6 +15,7 @@ from grounded_travel_planner.provider_budget import (
     ProviderCallBudget,
 )
 from grounded_travel_planner.providers import ProviderError
+from grounded_travel_planner.usage import account_usage_context
 
 
 class _Reply(BaseModel):
@@ -48,6 +49,55 @@ def test_budget_reserves_input_and_output_atomically_across_workers(tmp_path) ->
     budgets[0].reserve_tavily()
     with pytest.raises(ProviderBudgetExceeded):
         budgets[1].reserve_tavily()
+    totals = reopened.snapshot()
+    assert totals["guest_model_day_used"] == 6
+    assert totals["model_day_denied"] == 18
+    assert totals["guest_tavily_day_used"] == 1
+
+
+def test_budget_tracks_only_guest_or_authenticated_aggregate(tmp_path) -> None:
+    budget = ProviderCallBudget(
+        daily_token_limit=20,
+        monthly_token_limit=20,
+        daily_tavily_limit=20,
+        monthly_tavily_limit=20,
+        database_path=tmp_path / "scopes.sqlite",
+    )
+    budget.reserve_model(1, 1)
+    with account_usage_context("internal-account-id"):
+        budget.reserve_model(2, 1)
+        budget.reserve_tavily()
+    totals = budget.snapshot()
+    assert totals["guest_model_day_used"] == 2
+    assert totals["authenticated_model_day_used"] == 3
+    assert totals["authenticated_tavily_day_used"] == 1
+    assert "internal-account-id" not in str(totals)
+
+
+def test_reduced_admin_limit_blocks_next_reservation(tmp_path) -> None:
+    budget = ProviderCallBudget(
+        daily_token_limit=20,
+        monthly_token_limit=20,
+        daily_tavily_limit=20,
+        monthly_tavily_limit=20,
+        database_path=tmp_path / "reduced.sqlite",
+    )
+    budget.reserve_model(3, 1)
+    budget.set_limits(
+        daily_token_limit=4,
+        monthly_token_limit=4,
+        daily_tavily_limit=1,
+        monthly_tavily_limit=1,
+    )
+    with pytest.raises(ProviderBudgetExceeded, match="model_token_budget_exhausted"):
+        budget.reserve_model(1, 1)
+
+
+def test_admin_limit_reader_failure_denies_provider_admission() -> None:
+    budget = ProviderCallBudget()
+    budget.set_limits_reader(lambda: (_ for _ in ()).throw(OSError("unavailable")))
+    with pytest.raises(ProviderBudgetExceeded, match="provider_budget_unavailable"):
+        budget.reserve_tavily()
 
 
 def test_over_budget_model_never_invokes_provider(

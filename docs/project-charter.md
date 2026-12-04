@@ -51,6 +51,17 @@ review linked sign-in methods and explicitly link an additional identity after
 proving control of both accounts. Matching email alone never transfers account
 ownership. The app does not store provider passwords.
 
+Administrators also have a protected bilingual Usage & Limits view. It
+separates aggregate reserved model tokens and Tavily calls by guest and
+authenticated turn context, shows global daily/monthly remaining limits and
+denials, and labels reservations as estimates rather than invoice cost. Active
+administrators can pause guest preview and adjust bounded network/session,
+turn, model-token and Tavily quotas. Changes apply server-side to later
+admissions and record administrator, time and old/new values. The view and
+audit storage retain no raw network address, prompt, credential or guest
+identity. Category counters begin with this control rollout; prior provider
+counters remain combined, and denial counts remain global.
+
 The landing page also offers a bilingual guide to trip setup, source and
 estimate labels, chat changes and explicit saving. Its five steps form a
 connected flow with local illustrations and a decorative route. Guide entrance

@@ -48,6 +48,7 @@ class GuestLimits:
         self._sessions_limit = max_sessions_per_network
         self._turns_limit = max_turns_per_network
         self._session_turns_limit = max_turns_per_session
+        self._enabled = True
         self._window = window_seconds
         self._max_networks = max_networks
         self._clock = clock
@@ -115,6 +116,8 @@ class GuestLimits:
 
     def issue_session(self, network: str) -> int | None:
         with self._lock:
+            if not self._enabled:
+                return 3600
             now = self._clock()
             self._prune(now)
             entries = self._sessions.get(network)
@@ -131,6 +134,8 @@ class GuestLimits:
         self, network: str, session_id: str
     ) -> GuestTurnAdmission | GuestLimitExceeded:
         with self._lock:
+            if not self._enabled:
+                return GuestLimitExceeded(3600)
             now = self._clock()
             self._prune(now)
             entries = self._turns.get(network)
@@ -150,6 +155,35 @@ class GuestLimits:
             session_entries.append(entry)
             self._reservations[reservation_id] = (network, session_id, now)
             return GuestTurnAdmission(reservation_id)
+
+    def set_limits(
+        self,
+        *,
+        enabled: bool,
+        max_sessions_per_network: int,
+        max_turns_per_network: int,
+        max_turns_per_session: int,
+    ) -> None:
+        """Update bounded guest admission controls atomically."""
+        if (
+            min(max_sessions_per_network, max_turns_per_network, max_turns_per_session)
+            < 1
+        ):
+            raise ValueError("guest limits must be positive")
+        with self._lock:
+            self._enabled = enabled
+            self._sessions_limit = max_sessions_per_network
+            self._turns_limit = max_turns_per_network
+            self._session_turns_limit = max_turns_per_session
+
+    def settings(self) -> dict[str, int | bool]:
+        with self._lock:
+            return {
+                "enabled": self._enabled,
+                "max_sessions_per_network": self._sessions_limit,
+                "max_turns_per_network": self._turns_limit,
+                "max_turns_per_session": self._session_turns_limit,
+            }
 
     def refund_turn(self, admission: GuestTurnAdmission) -> None:
         with self._lock:

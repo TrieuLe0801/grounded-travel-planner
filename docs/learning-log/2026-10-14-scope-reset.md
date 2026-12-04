@@ -11,6 +11,18 @@ This log summarizes durable decisions and recent delivery. The [charter](../proj
 
 ## Recent decisions and delivery
 
+- **2026-12-04 — Administrator guest usage controls:** PR #70 adds a bilingual
+  Usage & Limits view, protected admin endpoints, server-bounded guest and
+  aggregate provider quotas, durable host-shared settings/audit, and immediate
+  per-admission reload across workers on one host. New model-token and Tavily
+  reservations separate guest from authenticated turns without retaining
+  account IDs; global quota denials stay un-attributed. Reserved amounts are
+  estimates, not provider invoice cost. Older admission rows remain combined.
+  Verification: 329 offline tests passed with one optional PostgreSQL skip;
+  isort, Black, flake8, Ruff and frontend check/build passed; mocked Playwright
+  passed 95 checks with seven intentional mobile-project skips. Live account,
+  provider, proxy and deployed behavior remain unverified.
+
 - **2026-12-04 — Provider budget audit:** Replaced per-turn output-only
   reservation with per-call admission. Model requests reserve conservative
   input plus maximum output tokens; each Tavily request reserves one unit.

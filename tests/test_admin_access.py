@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
 from datetime import date, datetime, time, timedelta
 from types import SimpleNamespace
@@ -128,6 +129,7 @@ def _plan() -> SightseeingPlan:
 @pytest.fixture
 def account_app(tmp_path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("GTP_AUTH_SESSION_SECRET", "s" * 32)
+    monkeypatch.setenv("GTP_PROVIDER_BUDGET_DB_PATH", str(tmp_path / "provider.sqlite"))
     auth_path = tmp_path / "auth.sqlite"
     auth = AuthRepository(auth_path)
     auth.migrate()
@@ -169,6 +171,71 @@ def account_app(tmp_path, monkeypatch: pytest.MonkeyPatch):
         admin_csrf,
         member_csrf,
         langsmith,
+    )
+
+
+def test_admin_usage_controls_authorization_persistence_and_audit(account_app):
+    from grounded_travel_planner.web.admin_usage_controls import AdminUsageControls
+
+    _, _, admin, member, admin_id, _, admin_csrf, _, _ = account_app
+    assert member.get("/api/admin/usage").status_code == 403
+    assert admin.get("/api/admin/usage").status_code == 200
+    response = admin.put(
+        "/api/admin/usage",
+        json={
+            "enabled": False,
+            "max_sessions_per_network": 5,
+            "max_turns_per_network": 8,
+            "max_turns_per_session": 2,
+            "daily_token_limit": 1000,
+            "monthly_token_limit": 5000,
+            "daily_tavily_limit": 10,
+            "monthly_tavily_limit": 50,
+        },
+        headers={"X-CSRF-Token": admin_csrf},
+    )
+    assert response.status_code == 200
+    guest = TestClient(admin.app, base_url="https://localhost")
+    assert guest.post("/api/session").status_code == 429
+    saved, revision = AdminUsageControls().read()
+    assert revision == 1
+    assert saved["enabled"] is False
+    assert saved["daily_token_limit"] == 1000
+    import sqlite3
+
+    with sqlite3.connect(os.environ["GTP_PROVIDER_BUDGET_DB_PATH"]) as connection:
+        actor, created, old_values, new_values = connection.execute(
+            "SELECT actor_user_id, created_at, old_values_json, new_values_json "
+            "FROM admin_usage_control_events"
+        ).fetchone()
+    assert actor == admin_id
+    assert created
+    assert '"enabled":true' in old_values
+    assert '"enabled":false' in new_values
+
+
+def test_admin_usage_controls_require_csrf_and_reject_invalid_quotas(account_app):
+    _, _, admin, _, _, _, _, _, _ = account_app
+    payload = {
+        "enabled": True,
+        "max_sessions_per_network": 5,
+        "max_turns_per_network": 8,
+        "max_turns_per_session": 2,
+        "daily_token_limit": 6000,
+        "monthly_token_limit": 5000,
+        "daily_tavily_limit": 10,
+        "monthly_tavily_limit": 50,
+    }
+    assert admin.put("/api/admin/usage", json=payload).status_code == 403
+    assert (
+        admin.put(
+            "/api/admin/usage",
+            json=payload,
+            headers={
+                "X-CSRF-Token": "incorrect",
+            },
+        ).status_code
+        == 403
     )
 
 

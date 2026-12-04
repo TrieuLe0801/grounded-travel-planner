@@ -56,6 +56,7 @@ from grounded_travel_planner.conversation import (
 )
 from grounded_travel_planner.i18n import Language, localized, localized_issue_message
 from grounded_travel_planner.provider_budget import (
+    ProviderBudgetExceeded,
     ProviderCallBudget,
     default_provider_budget,
 )
@@ -80,6 +81,7 @@ from grounded_travel_planner.ui.turn_runner import (
 )
 from grounded_travel_planner.usage import UsageError, UsageRepository
 from grounded_travel_planner.visuals import VisualEnrichmentService
+from grounded_travel_planner.web.admin_usage_controls import AdminUsageControls
 from grounded_travel_planner.web.guest_limits import (
     GuestLimitExceeded,
     GuestLimits,
@@ -150,6 +152,19 @@ class RuntimeAgentSettingsInput(BaseModel):
     coordinator: AgentModelSettings
     planner: AgentModelSettings
     chat: AgentModelSettings
+
+
+class AdminUsageControlsInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool
+    max_sessions_per_network: int = Field(ge=1, le=1000)
+    max_turns_per_network: int = Field(ge=1, le=10000)
+    max_turns_per_session: int = Field(ge=1, le=100)
+    daily_token_limit: int = Field(ge=1, le=10_000_000_000)
+    monthly_token_limit: int = Field(ge=1, le=100_000_000_000)
+    daily_tavily_limit: int = Field(ge=1, le=10_000_000)
+    monthly_tavily_limit: int = Field(ge=1, le=100_000_000)
 
 
 @dataclass
@@ -542,9 +557,68 @@ def create_app(
     auth = auth_repository or _auth_repository_from_environment()
     rate_limiter = turn_rate_limiter or TurnRateLimiter.from_environment()
     guest_rate_limits = guest_limits or GuestLimits.from_environment()
-    token_budget = provider_call_budget or getattr(
-        planner_service, "provider_budget", default_provider_budget()
+    custom_guest_limits = guest_limits is not None
+    admin_controls = AdminUsageControls()
+    service_budget = getattr(planner_service, "provider_budget", None)
+    token_budget = (
+        provider_call_budget
+        or service_budget
+        or (
+            default_provider_budget()
+            if service is None
+            else ProviderCallBudget.from_environment()
+        )
     )
+    try:
+        initial_controls, controls_revision = admin_controls.read()
+        if controls_revision == 0:
+            initial_controls.update(token_budget.limits())
+            if not custom_guest_limits:
+                initial_controls.update(guest_rate_limits.settings())
+        if not custom_guest_limits or controls_revision:
+            guest_rate_limits.set_limits(
+                enabled=bool(initial_controls["enabled"]),
+                max_sessions_per_network=int(
+                    initial_controls["max_sessions_per_network"]
+                ),
+                max_turns_per_network=int(initial_controls["max_turns_per_network"]),
+                max_turns_per_session=int(initial_controls["max_turns_per_session"]),
+            )
+        token_budget.set_limits(
+            daily_token_limit=int(initial_controls["daily_token_limit"]),
+            monthly_token_limit=int(initial_controls["monthly_token_limit"]),
+            daily_tavily_limit=int(initial_controls["daily_tavily_limit"]),
+            monthly_tavily_limit=int(initial_controls["monthly_tavily_limit"]),
+        )
+    except (RuntimeError, ValueError, KeyError) as error:
+        raise RuntimeError("Administrator usage controls unavailable.") from error
+
+    def effective_admin_controls() -> tuple[dict[str, int | bool], int]:
+        values, revision = admin_controls.read()
+        if revision == 0:
+            values.update(token_budget.limits())
+            if not custom_guest_limits:
+                values.update(guest_rate_limits.settings())
+        return values, revision
+
+    token_budget.set_limits_reader(lambda: effective_admin_controls()[0])
+
+    def refresh_guest_controls() -> None:
+        try:
+            settings, revision = effective_admin_controls()
+            if custom_guest_limits and revision == 0:
+                return
+            guest_rate_limits.set_limits(
+                enabled=bool(settings["enabled"]),
+                max_sessions_per_network=int(settings["max_sessions_per_network"]),
+                max_turns_per_network=int(settings["max_turns_per_network"]),
+                max_turns_per_session=int(settings["max_turns_per_session"]),
+            )
+        except (RuntimeError, ValueError, KeyError) as error:
+            raise HTTPException(
+                status_code=503, detail="Preview controls unavailable."
+            ) from error
+
     budget_setter = getattr(planner_service, "set_provider_budget", None)
     if callable(budget_setter):
         budget_setter(token_budget)
@@ -759,6 +833,7 @@ def create_app(
             request.headers.get("x-forwarded-for"),
         )
         if user is None:
+            refresh_guest_controls()
             retry_after = guest_rate_limits.issue_session(network)
             if retry_after is not None:
                 logger.info("guest_session_rejected scope=network")
@@ -854,6 +929,7 @@ def create_app(
                 )
             guest_admission: GuestTurnAdmission | None = None
             if require_auth and session.owner_user_id is None:
+                refresh_guest_controls()
                 if payload.request is not None and payload.request.day_count > 3:
                     raise HTTPException(
                         status_code=422,
@@ -1076,6 +1152,65 @@ def create_app(
             "revision": stored[1] if stored else 0,
             "settings": config.model_dump(mode="json"),
         }
+
+    @app.get("/api/admin/usage")
+    def admin_usage(
+        gtp_auth: str | None = Cookie(default=None),
+    ) -> dict[str, object]:
+        admin_user(gtp_auth)
+        try:
+            controls, revision = effective_admin_controls()
+            reservations = token_budget.snapshot()
+        except (RuntimeError, ProviderBudgetExceeded) as error:
+            raise HTTPException(
+                status_code=503, detail="Không thể tải usage."
+            ) from error
+        return {
+            "revision": revision,
+            "controls": controls,
+            "reservations": reservations,
+            "reservation_note": "Reserved token and call estimates; not invoice cost.",
+            "usage_split": "Guest and authenticated reservations are split by anonymous or account-bound turn context.",
+        }
+
+    @app.put("/api/admin/usage")
+    def admin_update_usage(
+        payload: AdminUsageControlsInput,
+        gtp_auth: str | None = Cookie(default=None),
+        x_csrf_token: str | None = Header(default=None),
+    ) -> dict[str, object]:
+        actor = csrf_user(gtp_auth, x_csrf_token)
+        if not actor.is_admin:
+            raise HTTPException(status_code=403, detail="Cần quyền quản trị.")
+        values = payload.model_dump()
+        if values["daily_token_limit"] > values["monthly_token_limit"]:
+            raise HTTPException(
+                status_code=422, detail="Daily limit exceeds monthly limit."
+            )
+        if values["daily_tavily_limit"] > values["monthly_tavily_limit"]:
+            raise HTTPException(
+                status_code=422, detail="Daily limit exceeds monthly limit."
+            )
+        try:
+            previous_values, _ = effective_admin_controls()
+            revision = admin_controls.update(values, actor.user_id, previous_values)
+            guest_rate_limits.set_limits(
+                enabled=values["enabled"],
+                max_sessions_per_network=values["max_sessions_per_network"],
+                max_turns_per_network=values["max_turns_per_network"],
+                max_turns_per_session=values["max_turns_per_session"],
+            )
+            token_budget.set_limits(
+                daily_token_limit=values["daily_token_limit"],
+                monthly_token_limit=values["monthly_token_limit"],
+                daily_tavily_limit=values["daily_tavily_limit"],
+                monthly_tavily_limit=values["monthly_tavily_limit"],
+            )
+        except (RuntimeError, ValueError) as error:
+            raise HTTPException(
+                status_code=503, detail="Không thể lưu usage limits."
+            ) from error
+        return {"revision": revision, "controls": values}
 
     @app.put("/api/admin/model-settings")
     def admin_update_model_settings(
