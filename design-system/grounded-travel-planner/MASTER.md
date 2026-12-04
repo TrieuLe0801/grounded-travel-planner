@@ -56,3 +56,14 @@ touch-friendly link targets. Unverified opening hours use a subdued amber
 treatment as well as an explicit text label. Reserve a second column for a
 licensed photo only when one is available. When unavailable, use the existing
 compact text state rather than a decorative image.
+
+### Revision workspace illustration
+Beside the active trip form, use an abstract folded-map SVG without a backdrop.
+Use the workspace's blues for the terrain and compass, with a cream dashed path
+and an amber destination pin. Fit the complete illustration within its column,
+or below the form on smaller screens, without cropping. It is decoration, not a
+real map, route, or destination photo.
+Show revision progress over the illustration without moving the existing
+itinerary. Keep form-specific guidance next to the form action and the
+chat/save tip directly after the turn result (or above the itinerary when
+no result is shown). Do not include the UI tip in generated reply text.

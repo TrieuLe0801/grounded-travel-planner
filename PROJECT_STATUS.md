@@ -1,12 +1,14 @@
 # Project Status
 
-Last updated: 2026-12-03
+Last updated: 2026-12-04
 
 ## Current product
 
 Active scope is the city/place sightseeing planner in the [charter](docs/project-charter.md) and [implementation plan](docs/implementation-plan.md). React frontend and Python HTTP adapter are supported UI. Streamlit was removed on 2026-11-30. Live plans and conversations are session-only; explicitly saved validated tours use owner-scoped storage (ADRs 0014–0016, 0021).
 
 ## Recent delivery
+
+- 2026-12-04: The current-trip editor shows a decorative folded map with a dashed trail and destination pin. The bilingual chat/save tip now sits below the AI result (or above the itinerary when there is no result); pending progress still does not move the itinerary.
 
 - 2026-12-04: Main-branch deployment now runs as a GitHub Actions job after hosted verification, on a designated self-hosted Apple Silicon Mac. The deploy script requires the host gate, verifies the workflow checkout matches the tested commit, and refuses dirty checkouts. Activation and live deployment remain pending; see ADR 0019.
 - 2026-12-03: The current-trip editor now pairs its form with bilingual guidance on desktop and stacks on smaller screens. Revision progress uses the guidance area, keeping the itinerary in place while pending. The desktop create button is larger. Mocked browser verification passed 88 checks with six intentional viewport skips; frontend check/build and Python quality checks passed. The offline suite passed 314 tests with one optional PostgreSQL skip. Live and deployed behavior remain unverified.
