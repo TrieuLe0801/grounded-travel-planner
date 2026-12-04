@@ -197,7 +197,9 @@ test("itinerary revision shows stage percentage with prior plan until completion
   await page.route("**/api/visuals?*", (route) => route.fulfill({ contentType: "application/json", body: '{"visuals_by_entry":{}}' }));
   await page.goto("/");
   await page.evaluate(() => document.fonts.ready);
-  const mobile = page.viewportSize()!.width < 640;
+  const width = page.viewportSize()!.width;
+  const mobile = width < 640;
+  const desktop = width >= 1024;
   const coverTop = await page.locator(".journey-cover").evaluate((element) => element.getBoundingClientRect().top + window.scrollY);
   await page.getByLabel("Số ngày").selectOption("2");
   await page.getByRole("button", { name: "Tạo phiên bản mới" }).click();
@@ -210,14 +212,30 @@ test("itinerary revision shows stage percentage with prior plan until completion
     const chatLauncher = (await page.getByRole("button", { name: "Mở cửa sổ chat" }).boundingBox())!;
     expect(progressCard.x + progressCard.width).toBeLessThan(chatLauncher.x);
   }
-  const pendingCoverTop = await page.locator(".journey-cover").evaluate((element) => element.getBoundingClientRect().top + window.scrollY);
-  expect(Math.abs(pendingCoverTop - coverTop), "progress must not move the current plan").toBeLessThan(2);
+  if (desktop) {
+    const card = (await progressStatus.boundingBox())!;
+    const tip = (await page.locator(".revision-result-tip").boundingBox())!;
+    const cover = (await page.locator(".journey-cover").boundingBox())!;
+    expect(card.y, "desktop progress follows the tip").toBeGreaterThanOrEqual(tip.y + tip.height);
+    expect(card.y + card.height, "progress does not overlap the prior plan").toBeLessThanOrEqual(cover.y);
+    expect(Math.abs(card.x - tip.x)).toBeLessThan(2);
+    expect(Math.abs(card.width - tip.width)).toBeLessThan(2);
+    await expect(page.locator(".revision-artwork").getByRole("progressbar")).toHaveCount(0);
+    await expect(page.locator(".revision-artwork")).toBeVisible();
+  } else {
+    const pendingCoverTop = await page.locator(".journey-cover").evaluate((element) => element.getBoundingClientRect().top + window.scrollY);
+    expect(Math.abs(pendingCoverTop - coverTop), "progress must not move the current plan on smaller screens").toBeLessThan(2);
+  }
   await expect(progressStatus.getByText("0%", { exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Hà Nội" })).toBeVisible();
 
   phase = "search";
   await expect(progress).toHaveAttribute("aria-valuenow", "45");
   await expect(progressStatus.getByText("45%", { exact: true })).toBeVisible();
+  if (desktop) {
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.screenshot({ path: testInfo.outputPath("desktop-revision-pending.png"), fullPage: true });
+  }
 
   phase = "done";
   await expect(progress).toHaveCount(0);
