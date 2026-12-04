@@ -31,6 +31,14 @@ _TEXT: dict[str, dict[Language, str]] = {
         "vi": "Một yêu cầu đang được xử lý.",
         "en": "A request is already being processed.",
     },
+    "service_unavailable": {
+        "vi": "Dịch vụ đang tạm thời không khả dụng. Vui lòng thử lại sau.",
+        "en": "The service is temporarily unavailable. Please try again later.",
+    },
+    "guest_preview_rejected": {
+        "vi": "Lịch trình xem trước chỉ hỗ trợ tối đa ba ngày.",
+        "en": "Guest preview supports trips up to three days.",
+    },
     "turn_capacity_exhausted": {
         "vi": "Hệ thống đang xử lý quá nhiều yêu cầu. Vui lòng thử lại sau.",
         "en": "The service is handling too many requests. Please try again shortly.",
@@ -88,6 +96,7 @@ def localized_issue_message(code: str, message: str, language: Language) -> str:
             "vi": "Lịch trình đề xuất chưa áp dụng đúng thay đổi được yêu cầu.",
             "en": "The candidate itinerary did not apply the requested change.",
         },
+        "guest_preview_day_limit": _TEXT["guest_preview_rejected"],
         "trip_request_required": {
             "vi": "Cần thông tin chuyến đi hợp lệ trước khi lập lịch.",
             "en": "A valid trip request is required before planning.",

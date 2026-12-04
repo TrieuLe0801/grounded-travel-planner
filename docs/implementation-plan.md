@@ -1,11 +1,32 @@
 # Implementation Plan
 
 Status: Active
-Last updated: 2026-11-30
+Last updated: 2026-12-04
 
 This plan tracks remaining acceptance and concise changes that affect it.
 Product requirements and accepted architecture are defined in the
 [project charter](project-charter.md) and [ADRs](adr/README.md).
+
+## Implemented update: guest preview and provider admission — 2026-12-04
+
+Visitors can create and interact with a session-only preview before sign-in.
+Guest trips are limited to three days and three planning interactions; signing
+in remains required to save a tour or use account-owned features. The server
+limits session issuance and turns by coarse normalized network identity and
+opaque trial session, requires guest CSRF for state changes, caps request body
+size, retains bounded worker/queue capacity, and atomically reserves a
+conservative input-token bound plus each role's maximum output before every
+model request. One daily/monthly aggregate covers all model roles, fallback
+attempts and repairs. A separate aggregate limits Tavily calls. Durable
+host-shared counters coordinate worker processes and restarts on one host.
+Provider requests retain their existing per-call timeouts. Saved-tour routes
+remain owner-scoped. Offline verification passed 324 tests with one optional
+PostgreSQL test skipped, including atomic cross-worker reservations, persisted
+daily/monthly aggregate usage, and model/Tavily denial before provider calls.
+Isort, Black, flake8, Ruff and diff checks passed. Frontend type-check and build
+passed; mocked Playwright passed 93 checks with seven intentional mobile-project
+skips. Live provider, proxy, multi-host and deployed behavior remain unverified;
+a multi-host deployment still needs a shared transactional budget store.
 
 ## Implemented update: model request timeout — 2026-11-30
 

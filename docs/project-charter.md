@@ -1,7 +1,7 @@
 # Project Charter
 
 Status: Active
-Last updated: 2026-11-29
+Last updated: 2026-12-04
 
 ## Product
 
@@ -39,11 +39,12 @@ The itinerary page shows a completion notice for a committed itinerary change
 or a rejected change, but not for an ordinary chat response.
 
 The public React entry is a bilingual introduction page with a guide to
-trip planning, sources, estimates, chat changes and saving. Users authenticate
-before opening private planner features. Account access is verified by the
-server, and each live planner session belongs to one account. The landing page
-and public assets remain available without authentication. Live trip and chat
-state remain session-only.
+trip planning, sources, estimates, chat changes and saving. Visitors may start
+a limited, session-only itinerary preview before sign-in. Preview is limited to
+three days and three planning interactions; account sign-in is required to save
+a tour or use other account-owned features. Account access is verified by the
+server, and each signed-in live planner session belongs to one account. Public
+preview state remains isolated to its browser session and is not durable.
 
 Administrators can manage application access and view account usage. Users can
 review linked sign-in methods and explicitly link an additional identity after
@@ -73,9 +74,9 @@ revision leaves the current plan unchanged; saving remains an explicit,
 separate action.
 
 ADRs 0016 and 0021 define account-owned saved tours and require verified account
-access for private planner use. Account ownership does not persist live
-itinerary or chat state. Live account behavior and rollout require separate
-verification.
+access for saved tours and other account-owned features. Guest preview does not
+change account ownership or persist live itinerary or chat state. Live account
+behavior and rollout require separate verification.
 
 ## Runtime Scope
 
@@ -161,9 +162,10 @@ integrates its result exactly once when the chat page polls or is reopened.
 - Only an explicit save action on a validated canonical plan creates a saved
   tour. Archive reads do not run agents/search or mutate the live plan. Every
   archive operation is scoped to a verified owner.
-- The React planner requires a verified account. FastAPI checks account
-  ownership on every live planner session and session-backed operation; a
-  missing or mismatched account cannot read or change another account's state.
+- Guest previews use an isolated anonymous session and cannot access saved
+  tours or other account-owned features. Signed-in FastAPI sessions require
+  verified ownership on every session-backed operation; a missing or
+  mismatched account cannot read or change an account's state.
 - Private planner and saved-tour routes require active account access. Only an
   active administrator can manage account access or read account usage; changes
   require CSRF and leave an audit event. Missing LangSmith cost must not show

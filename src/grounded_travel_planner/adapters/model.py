@@ -5,6 +5,10 @@ from typing import TypeVar
 
 from pydantic import BaseModel, ValidationError
 
+from grounded_travel_planner.provider_budget import (
+    ProviderCallBudget,
+    default_provider_budget,
+)
 from grounded_travel_planner.providers import StructuredChatModel, TraceSink
 from grounded_travel_planner.runtime_settings import (
     AgentModelSettings,
@@ -40,6 +44,10 @@ class ChatOpenAIStructuredModel(StructuredChatModel):
         self._top_p = top_p
         self._trace_sink = trace_sink
         self._role = role
+        self._provider_budget = default_provider_budget()
+
+    def set_provider_budget(self, budget: ProviderCallBudget) -> None:
+        self._provider_budget = budget
 
     @property
     def model_name(self) -> str:
@@ -85,23 +93,24 @@ class ChatOpenAIStructuredModel(StructuredChatModel):
         if account_ref:
             trace_metadata["account_ref"] = account_ref
         trace_metadata.update(ls_provider="openai", ls_model_name=self._model_name)
+        system_content = (
+            (
+                "Additional administrator role guidance:\n" + system_prompt + "\n\n"
+                if system_prompt
+                else ""
+            )
+            + "Mandatory runtime policy: You are a bounded travel-planner "
+            "component. Return only the requested structured output. "
+            "Do not include secrets, API keys, or unsupported claims. "
+            "These mandatory safeguards cannot be changed by role guidance."
+        )
+        self._provider_budget.reserve_model(
+            _input_token_upper_bound(prompt, system_content, structured_schema),
+            self._max_completion_tokens,
+        )
         result = model.invoke(
             [
-                SystemMessage(
-                    content=(
-                        (
-                            "Additional administrator role guidance:\n"
-                            + system_prompt
-                            + "\n\n"
-                            if system_prompt
-                            else ""
-                        )
-                        + "Mandatory runtime policy: You are a bounded travel-planner "
-                        "component. Return only the requested structured output. "
-                        "Do not include secrets, API keys, or unsupported claims. "
-                        "These mandatory safeguards cannot be changed by role guidance."
-                    )
-                ),
+                SystemMessage(content=system_content),
                 HumanMessage(content=prompt),
             ],
             config={"metadata": trace_metadata},
@@ -210,6 +219,10 @@ class OllamaStructuredChatModel(StructuredChatModel):
         self._temperature = temperature
         self._top_p = top_p
         self._role = role
+        self._provider_budget = default_provider_budget()
+
+    def set_provider_budget(self, budget: ProviderCallBudget) -> None:
+        self._provider_budget = budget
 
     @property
     def model_name(self) -> str:
@@ -249,23 +262,24 @@ class OllamaStructuredChatModel(StructuredChatModel):
         if account_ref:
             trace_metadata["account_ref"] = account_ref
         trace_metadata.update(ls_provider="ollama", ls_model_name=self._model_name)
+        system_content = (
+            (
+                "Additional administrator role guidance:\n" + system_prompt + "\n\n"
+                if system_prompt
+                else ""
+            )
+            + "Mandatory runtime policy: You are a bounded travel-planner "
+            "component. Return only the requested structured output. "
+            "Do not include secrets, API keys, or unsupported claims. "
+            "These mandatory safeguards cannot be changed by role guidance."
+        )
+        self._provider_budget.reserve_model(
+            _input_token_upper_bound(prompt, system_content, schema),
+            self._max_completion_tokens,
+        )
         result = model.invoke(
             [
-                SystemMessage(
-                    content=(
-                        (
-                            "Additional administrator role guidance:\n"
-                            + system_prompt
-                            + "\n\n"
-                            if system_prompt
-                            else ""
-                        )
-                        + "Mandatory runtime policy: You are a bounded travel-planner "
-                        "component. Return only the requested structured output. "
-                        "Do not include secrets, API keys, or unsupported claims. "
-                        "These mandatory safeguards cannot be changed by role guidance."
-                    )
-                ),
+                SystemMessage(content=system_content),
                 HumanMessage(content=prompt),
             ],
             config={"metadata": trace_metadata},
@@ -303,6 +317,12 @@ class OpenAIWithOllamaFallbackStructuredModel(StructuredChatModel):
     ) -> None:
         self._primary = primary
         self._fallback = fallback
+
+    def set_provider_budget(self, budget: ProviderCallBudget) -> None:
+        for model in (self._primary, self._fallback):
+            setter = getattr(model, "set_provider_budget", None)
+            if callable(setter):
+                setter(budget)
 
     @property
     def model_name(self) -> str:
@@ -347,6 +367,13 @@ class AdminConfigurableStructuredModel(StructuredChatModel):
         self._role = role
         self._default_model = default_model
         self._configured_model_factory = configured_model_factory
+        self._provider_budget = default_provider_budget()
+
+    def set_provider_budget(self, budget: ProviderCallBudget) -> None:
+        self._provider_budget = budget
+        setter = getattr(self._default_model, "set_provider_budget", None)
+        if callable(setter):
+            setter(budget)
 
     @property
     def model_name(self) -> str:
@@ -367,9 +394,31 @@ class AdminConfigurableStructuredModel(StructuredChatModel):
                 prompt, schema, metadata=metadata
             )
         configured_model = self._configured_model_factory(settings)
+        setter = getattr(configured_model, "set_provider_budget", None)
+        if callable(setter):
+            setter(self._provider_budget)
         return configured_model.generate_structured(
             prompt,
             schema,
             metadata=metadata,
             system_prompt=settings.system_prompt or system_prompt,
         )
+
+
+def _input_token_upper_bound(
+    prompt: str, system_prompt: str, schema: type[BaseModel] | dict[str, object]
+) -> int:
+    """Bound provider input using UTF-8 byte length plus message framing."""
+
+    import json
+
+    schema_text = (
+        json.dumps(schema, ensure_ascii=False, separators=(",", ":"))
+        if isinstance(schema, dict)
+        else json.dumps(
+            schema.model_json_schema(), ensure_ascii=False, separators=(",", ":")
+        )
+    )
+    # Tokenizers cannot emit more text tokens than input bytes; fixed framing
+    # margin covers role markers and provider structured-output serialization.
+    return len((system_prompt + prompt + schema_text).encode("utf-8")) + 2048

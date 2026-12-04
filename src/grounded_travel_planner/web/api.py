@@ -5,7 +5,9 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import logging
 import os
+import secrets
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta, timezone
@@ -53,6 +55,10 @@ from grounded_travel_planner.conversation import (
     MAX_SESSION_SUMMARY,
 )
 from grounded_travel_planner.i18n import Language, localized, localized_issue_message
+from grounded_travel_planner.provider_budget import (
+    ProviderCallBudget,
+    default_provider_budget,
+)
 from grounded_travel_planner.runtime_settings import (
     AgentModelSettings,
     RuntimeAgentSettings,
@@ -74,6 +80,11 @@ from grounded_travel_planner.ui.turn_runner import (
 )
 from grounded_travel_planner.usage import UsageError, UsageRepository
 from grounded_travel_planner.visuals import VisualEnrichmentService
+from grounded_travel_planner.web.guest_limits import (
+    GuestLimitExceeded,
+    GuestLimits,
+    GuestTurnAdmission,
+)
 from grounded_travel_planner.web.turn_rate_limit import (
     TurnQuotaReservation,
     TurnRateLimiter,
@@ -91,6 +102,8 @@ DEFAULT_SAVED_TOURS_DATABASE_PATH = Path(
 )
 DEFAULT_MAX_SESSIONS = 1024
 DEFAULT_SESSION_IDLE_SECONDS = 60 * 60
+MAX_REQUEST_BODY_BYTES = 64 * 1024
+logger = logging.getLogger(__name__)
 FRONTEND_DIST = Path(
     os.getenv("GTP_FRONTEND_DIST", Path.cwd() / "frontend" / "dist")
 ).resolve()
@@ -145,6 +158,8 @@ class WebSession:
 
     thread_id: str
     owner_user_id: str | None = None
+    guest_csrf_token: str = field(default_factory=lambda: secrets.token_urlsafe(32))
+    guest_trial_id: str = field(default_factory=lambda: secrets.token_hex(16))
     language: Language = "vi"
     current_plan: SightseeingPlan | None = None
     pending: PendingTurn | None = None
@@ -157,6 +172,61 @@ class WebSession:
 
 class SessionCapacityExceeded(RuntimeError):
     """Raised when volatile session capacity is exhausted."""
+
+
+class RequestBodyLimitMiddleware:
+    """Buffer only bounded request bodies before passing them to FastAPI."""
+
+    def __init__(self, app: object, max_bytes: int = MAX_REQUEST_BODY_BYTES) -> None:
+        self.app = app
+        self.max_bytes = max_bytes
+
+    async def __call__(self, scope: dict, receive: Callable, send: Callable) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)  # type: ignore[operator]
+            return
+        raw_length = dict(scope.get("headers", [])).get(b"content-length")
+        if raw_length is not None:
+            try:
+                if int(raw_length) > self.max_bytes:
+                    await self._reject(scope, receive, send)
+                    return
+            except ValueError:
+                await self._reject(scope, receive, send)
+                return
+        chunks: list[bytes] = []
+        size = 0
+        while True:
+            message = await receive()
+            if message["type"] == "http.disconnect":
+                return
+            chunk = message.get("body", b"")
+            size += len(chunk)
+            if size > self.max_bytes:
+                await self._reject(scope, receive, send)
+                return
+            chunks.append(chunk)
+            if not message.get("more_body", False):
+                break
+        body = b"".join(chunks)
+        replayed = False
+
+        async def replay() -> dict:
+            nonlocal replayed
+            if replayed:
+                return {"type": "http.request", "body": b"", "more_body": False}
+            replayed = True
+            return {"type": "http.request", "body": body, "more_body": False}
+
+        await self.app(scope, replay, send)  # type: ignore[operator]
+
+    async def _reject(self, scope: dict, receive: Callable, send: Callable) -> None:
+        from starlette.responses import JSONResponse
+
+        response = JSONResponse(
+            {"detail": "Request body is too large."}, status_code=413
+        )
+        await response(scope, receive, send)
 
 
 class SessionStore:
@@ -211,13 +281,16 @@ class SessionStore:
             if previous is None and len(self._sessions) >= self._max_sessions:
                 raise SessionCapacityExceeded("The session capacity is exhausted.")
             language: Language = "vi"
+            guest_trial_id = secrets.token_hex(16)
             if previous is not None:
                 with previous.lock:
                     language = previous.language
+                    guest_trial_id = previous.guest_trial_id
             replacement = WebSession(
                 thread_id=service.create_session(),
                 owner_user_id=owner_user_id,
                 language=language,
+                guest_trial_id=guest_trial_id,
                 last_accessed=now,
             )
             replacement_id = uuid4().hex
@@ -345,7 +418,7 @@ def _append_conversation(session: WebSession, turn: ConversationTurn) -> None:
 def _session_payload(
     session: WebSession, response: AgentResponse | None
 ) -> dict[str, object]:
-    return {
+    payload: dict[str, object] = {
         "plan": (
             session.current_plan.model_dump(mode="json")
             if session.current_plan
@@ -361,6 +434,9 @@ def _session_payload(
         "language": session.language,
         "conversation": [turn.model_dump(mode="json") for turn in session.conversation],
     }
+    if session.owner_user_id is None:
+        payload["csrf_token"] = session.guest_csrf_token
+    return payload
 
 
 def _secure_cookie(request: Request) -> bool:
@@ -451,6 +527,8 @@ def create_app(
     usage_repository: UsageRepository | None = None,
     require_auth: bool = True,
     auth0_user_deleter: Auth0UserDeleter | None = None,
+    guest_limits: GuestLimits | None = None,
+    provider_call_budget: ProviderCallBudget | None = None,
 ) -> FastAPI:
     """Create an injectable app so endpoint tests need no live provider calls."""
 
@@ -463,10 +541,18 @@ def create_app(
     saved_tours = saved_tour_repository or _saved_tour_store_from_environment()
     auth = auth_repository or _auth_repository_from_environment()
     rate_limiter = turn_rate_limiter or TurnRateLimiter.from_environment()
+    guest_rate_limits = guest_limits or GuestLimits.from_environment()
+    token_budget = provider_call_budget or getattr(
+        planner_service, "provider_budget", default_provider_budget()
+    )
+    budget_setter = getattr(planner_service, "set_provider_budget", None)
+    if callable(budget_setter):
+        budget_setter(token_budget)
     provider = auth_provider
     password_reset_lock = Lock()
     password_reset_times: dict[str, float] = {}
     app = FastAPI(title="Grounded Travel Planner", docs_url=None, redoc_url=None)
+    app.add_middleware(RequestBodyLimitMiddleware)
     app.state.auth0_user_deleter = auth0_user_deleter
 
     settings_reader = getattr(auth, "get_runtime_model_settings", None)
@@ -504,12 +590,22 @@ def create_app(
 
     def current_session(session_id: str | None, auth_token: str | None) -> WebSession:
         """Return live state only when its owner matches the verified account."""
-
-        if not require_auth:
-            return sessions.get(session_id)
-        user = current_user(auth_token)
         session = sessions.get(session_id)
-        if session.owner_user_id != user.user_id:
+        if not require_auth:
+            return session
+        try:
+            user = auth.authenticated(auth_token)
+        except AuthError as error:
+            raise HTTPException(
+                status_code=503, detail="Không thể xác thực lúc này."
+            ) from error
+        if session.owner_user_id is None and user is None:
+            return session
+        if (
+            user is None
+            or user.access_status != "active"
+            or session.owner_user_id != user.user_id
+        ):
             raise HTTPException(
                 status_code=401, detail="Phiên không thuộc tài khoản này."
             )
@@ -522,6 +618,8 @@ def create_app(
 
         if not require_auth:
             return None
+        if not auth_token:
+            return None
         return csrf_user(auth_token, csrf_token)
 
     def mutation_session(
@@ -531,7 +629,18 @@ def create_app(
 
         user = mutation_user(auth_token, csrf_token)
         if user is None:
-            return sessions.get(session_id)
+            session = sessions.get(session_id)
+            if require_auth and not hmac.compare_digest(
+                csrf_token or "", session.guest_csrf_token
+            ):
+                raise HTTPException(
+                    status_code=403, detail="Yêu cầu bảo mật không hợp lệ."
+                )
+            if session.owner_user_id is not None:
+                raise HTTPException(
+                    status_code=401, detail="Phiên thuộc tài khoản đã đăng nhập."
+                )
+            return session
         session = sessions.get(session_id)
         if session.owner_user_id != user.user_id:
             raise HTTPException(
@@ -645,6 +754,19 @@ def create_app(
     ) -> dict[str, object]:
         user = mutation_user(gtp_auth, x_csrf_token)
         user_id = user.user_id if user is not None else None
+        network = guest_rate_limits.client_network_key(
+            request.client.host if request.client else None,
+            request.headers.get("x-forwarded-for"),
+        )
+        if user is None:
+            retry_after = guest_rate_limits.issue_session(network)
+            if retry_after is not None:
+                logger.info("guest_session_rejected scope=network")
+                raise HTTPException(
+                    status_code=429,
+                    detail="Too many preview sessions. Try again later.",
+                    headers={"Retry-After": str(retry_after)},
+                )
         try:
             session_id, session = sessions.create(planner_service, user_id)
         except SessionCapacityExceeded as error:
@@ -717,6 +839,7 @@ def create_app(
     @app.post("/api/turns", status_code=202)
     def submit_turn(
         payload: TurnInput,
+        request: Request,
         gtp_session: str | None = Cookie(default=None),
         gtp_auth: str | None = Cookie(default=None, alias=AUTH_COOKIE_NAME),
         x_csrf_token: str | None = Header(default=None),
@@ -729,8 +852,32 @@ def create_app(
                     status_code=409,
                     detail=localized("turn_pending", session.language),
                 )
+            guest_admission: GuestTurnAdmission | None = None
+            if require_auth and session.owner_user_id is None:
+                if payload.request is not None and payload.request.day_count > 3:
+                    raise HTTPException(
+                        status_code=422,
+                        detail="Guest previews support trips up to three days.",
+                    )
+                network = guest_rate_limits.client_network_key(
+                    request.client.host if request.client else None,
+                    request.headers.get("x-forwarded-for"),
+                )
+                admission = guest_rate_limits.reserve_turn(
+                    network, session.guest_trial_id
+                )
+                if isinstance(admission, GuestLimitExceeded):
+                    logger.info("guest_turn_rejected scope=network_or_session")
+                    raise HTTPException(
+                        status_code=429,
+                        detail="Preview limit reached. Sign in to continue planning.",
+                        headers={"Retry-After": str(admission.retry_after_seconds)},
+                    )
+                guest_admission = admission
             quota = rate_limiter.reserve(turn_principal(session, gtp_auth))
             if isinstance(quota, TurnRateLimitExceeded):
+                if guest_admission is not None:
+                    guest_rate_limits.refund_turn(guest_admission)
                 key = (
                     "turn_global_limit_exhausted"
                     if quota.scope in {"global", "principal_capacity"}
@@ -756,13 +903,29 @@ def create_app(
                     language=session.language,
                     account_id=session.owner_user_id,
                     track_progress=True,
+                    max_days=(
+                        3 if require_auth and session.owner_user_id is None else None
+                    ),
                 )
             except TurnCapacityExceeded as error:
                 rate_limiter.refund(quota)
+                if guest_admission is not None:
+                    guest_rate_limits.refund_turn(guest_admission)
                 raise HTTPException(
                     status_code=429,
                     detail=localized("turn_capacity_exhausted", session.language),
                 ) from error
+            except Exception as error:
+                rate_limiter.refund(quota)
+                if guest_admission is not None:
+                    guest_rate_limits.refund_turn(guest_admission)
+                logger.error("turn_schedule_failed")
+                raise HTTPException(
+                    status_code=503,
+                    detail=localized("service_unavailable", session.language),
+                ) from error
+            if guest_admission is not None:
+                guest_rate_limits.commit_turn(guest_admission)
             session.response = None
             _append_conversation(
                 session, ConversationTurn(role="user", content=payload.message)

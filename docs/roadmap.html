@@ -52,7 +52,16 @@
       restores saved-tour, profile and administrator views after account check.
       The public landing includes a bilingual illustrated five-step guide with
       curved dashed decorative connectors and no repeated planning link;
-      mocked checks passed at phone, tablet and desktop widths. The live save
+      visitors can now start a bounded guest itinerary preview before sign-in.
+      Guest trips allow up to three days and three planning interactions;
+      saved tours remain account-owned. The server applies network and session
+      quotas, bounded request bodies and queue capacity. Every model call reserves
+      conservative input tokens plus maximum output tokens against one durable
+      host-wide daily/monthly aggregate; Tavily calls have separate daily/monthly
+      bounds. Mocked Playwright passed 93 checks
+      with seven intentional mobile-project skips; frontend check/build passed.
+      Trusted proxy configuration, multi-host budget sharing and live behavior
+      remain pending. The live save
       action uses more of the itinerary cover width while keeping date before
       save. The trip selector precedes the current itinerary. Date or day-count
       changes at the same destination create a validated revision that retains
@@ -80,8 +89,9 @@
     <section class="card active">
       <span class="badge">Account-flow QA pending</span>
       <h3>Authentication and accounts</h3>
-      <p>Private planner features require a verified account. Offline checks cover
-      account ownership and administration. Verify account entry, identity
+      <p>Guest preview is session-only. Saved tours and other account-owned
+      features require a verified account. Offline checks cover account
+      ownership and administration. Verify account entry, identity
       linking, planner access and administrator actions in the target browser
       and deployment.</p>
     </section>

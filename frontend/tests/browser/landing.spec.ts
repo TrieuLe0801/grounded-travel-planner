@@ -112,7 +112,7 @@ test("guide motion stays optional and reverses without hiding content", async ({
   await card.scrollIntoViewIfNeeded();
   await expect(card).toBeVisible();
   await expect(card).toHaveCSS("animation-name", "rise");
-  await expect(card.getByRole("heading", { name: "Đăng nhập" })).toBeVisible();
+  await expect(card.getByRole("heading", { name: "Dùng thử hoặc đăng nhập" })).toBeVisible();
   await card.hover();
   await expect.poll(() => card.evaluate((element) => getComputedStyle(element).transform)).not.toBe("none");
   await page.mouse.move(0, 0);
@@ -121,7 +121,7 @@ test("guide motion stays optional and reverses without hiding content", async ({
   await page.emulateMedia({ reducedMotion: "reduce" });
   await expect(card).toHaveCSS("animation-name", "none");
   await expect(card).toHaveCSS("transition-duration", "0s");
-  await expect(card.getByText(/Tài khoản mới cần xác nhận email/)).toBeVisible();
+  await expect(card.getByText(/Tạo lịch trình xem trước không cần tài khoản/)).toBeVisible();
   await expect(page.locator("#how-to-use .guide-step")).toHaveCount(5);
 });
 
@@ -197,7 +197,7 @@ test("English guide stays readable without a repeat planning action", async ({ p
     await page.goto("/");
     await page.getByRole("button", { name: "Chuyển sang tiếng Anh" }).click();
     await expect(page.locator("#how-to-use h3")).toHaveText([
-      "Sign in", "Enter your trip", "Review the itinerary", "Adjust through chat", "Save when ready",
+      "Preview or sign in", "Enter your trip", "Review the itinerary", "Adjust through chat", "Save when ready",
     ]);
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await expect(page.getByRole("link", { name: "Start planning" })).toHaveCount(0);

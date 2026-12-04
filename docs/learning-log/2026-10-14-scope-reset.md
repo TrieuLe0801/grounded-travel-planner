@@ -11,6 +11,36 @@ This log summarizes durable decisions and recent delivery. The [charter](../proj
 
 ## Recent decisions and delivery
 
+- **2026-12-04 — Provider budget audit:** Replaced per-turn output-only
+  reservation with per-call admission. Model requests reserve conservative
+  input plus maximum output tokens; each Tavily request reserves one unit.
+  SQLite transactions make daily/monthly aggregate reservations atomic across
+  workers on one host and preserve totals across restart. Over-budget model and
+  Tavily tests confirm provider calls stay at zero. Full offline verification:
+  324 passed, one optional PostgreSQL skip; isort, Black, flake8 and Ruff
+  passed. Separate hosts still need a shared transactional store.
+
+- **2026-12-04 — Guest preview and provider admission:** Visitors can create
+  and chat about a session-only preview before sign-in. Preview is limited to
+  three days and three planning interactions; saved tours and account-owned
+  features still require verified access. The server applies session and
+  network quotas, bounded request bodies and queue capacity, per-call timeouts,
+  and atomic provider admission. Each model call reserves a conservative input
+  bound and maximum output tokens; one durable host-shared daily/monthly
+  aggregate covers all roles, fallback attempts and repairs. Tavily calls have
+  a separate aggregate cap. Network keys
+  use normalized IPv4/IPv6 prefixes and an ephemeral keyed digest. Forwarded
+  address chains are accepted only from explicitly trusted proxies. Focused
+  API/runner/archive tests passed 45 checks; a focused browser run passed six
+  checks with two expected mobile-project skips; frontend check/build passed.
+  Full offline verification passed 320 tests with one optional PostgreSQL
+  skip; isort, Black, flake8, Ruff, frontend check/build passed. Mocked
+  Playwright passed 93 checks with seven intentional mobile-project skips.
+  Live provider calls, proxy configuration, multi-host budget sharing and
+  deployment were not tested. Host-local counters persist across restarts but
+  cannot coordinate separate hosts. Shared proxies can group visitors unless
+  trusted client addresses are available.
+
 - **2026-12-04 — Event-triggered Mac deployment:** A `main` push deploys only after the same workflow's hosted verification succeeds, using a designated self-hosted Apple Silicon runner. The deploy script requires the local gate and refuses dirty or commit-mismatched GitHub workspaces; it retains the existing app-only health-check/rollback and database/schema gates. Activation remains pending runner registration, protected host configuration and disabling the legacy poller. No live deployment was run.
 - **2026-12-03 — Trip editor layout and progress:** The current-trip form now has concise bilingual guidance beside it on desktop and stacks on smaller screens. Revision progress occupies the guidance area without moving the itinerary; the desktop create button is larger. A browser probe found a 154.4 px plan shift before the change, and the reduced-motion geometry regression passed afterward on desktop and mobile. Mocked Playwright passed 88 checks with six intentional viewport skips; frontend check/build, 314 offline tests with one optional PostgreSQL skip, and Python quality checks passed. Live account, provider and deployed behavior were not tested.
 - **2026-11-30 — Model request timeout:** Each Coordinator, Planner and Chat request allows up to 120 seconds through OpenAI or Ollama. This is per provider request, not a total turn deadline; output limits, retries, fallback and graph bounds stay unchanged. Offline verification: 314 passed, one optional PostgreSQL skip; adapter/fallback checks and Python quality checks passed. Live timeout behavior remains unverified.

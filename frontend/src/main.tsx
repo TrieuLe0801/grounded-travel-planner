@@ -94,6 +94,7 @@ type ChatMessage = {
 };
 type ApiState = {
   language: Language;
+  csrf_token?: string;
   plan: Plan | null;
   pending: boolean;
   progress?: { percent: number; stage: string } | null;
@@ -1869,6 +1870,8 @@ function App() {
   const [visualsLoading, setVisualsLoading] = useState(false);
   const [view, setView] = useState<View>(initialView);
   const [auth, setAuth] = useState<AuthState | null>(null);
+  const [guestPreview, setGuestPreview] = useState(false);
+  const [startingGuest, setStartingGuest] = useState(false);
   const [rememberLogin, setRememberLogin] = useState(false);
   const [authError, setAuthError] = useState<LocalizedMessage>("");
   const [authNotice, setAuthNotice] = useState<LocalizedMessage>("");
@@ -1920,7 +1923,7 @@ function App() {
   const authRecheckInFlight = useRef(false);
   const currentSessionLanguage = useRef<Language>("vi");
   const activeLanguage = auth?.authenticated && auth.access_status === "active"
-    ? state.language : landingLanguage;
+    ? state.language : guestPreview ? state.language : landingLanguage;
   const labels = text(activeLanguage);
   const progressStages: Record<string, string> = {
     queued: labels.progressQueued,
@@ -2064,10 +2067,12 @@ function App() {
     try {
       const current = await api<AuthState>("/api/auth/me");
       if (!current.authenticated) {
+        setGuestPreview(false);
         clearPrivateWorkspace();
         setAuth(current);
         return;
       }
+      setGuestPreview(false);
       if (current.access_status === "pending") {
         clearPrivateWorkspace();
         setAuth(current);
@@ -2132,7 +2137,9 @@ function App() {
     void recheckAuth(true);
   }, []);
   useEffect(() => {
-    const recheckOnFocus = () => void recheckAuth(false);
+    const recheckOnFocus = () => {
+      if (!guestPreview) void recheckAuth(false);
+    };
     const recheckOnVisibility = () => {
       if (document.visibilityState === "visible") recheckOnFocus();
     };
@@ -2142,7 +2149,7 @@ function App() {
       window.removeEventListener("focus", recheckOnFocus);
       document.removeEventListener("visibilitychange", recheckOnVisibility);
     };
-  }, []);
+  }, [guestPreview]);
   useEffect(() => {
     if (!auth?.authenticated) return;
     const timer = window.setInterval(() => {
@@ -2230,7 +2237,7 @@ function App() {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "X-CSRF-Token": auth?.csrf_token || "",
+          "X-CSRF-Token": auth?.csrf_token || state.csrf_token || "",
         },
         body: JSON.stringify(body),
       });
@@ -2241,6 +2248,32 @@ function App() {
       return false;
     } finally {
       setSubmitting(false);
+    }
+  };
+  const startGuestPreview = async () => {
+    if (startingGuest) return;
+    setStartingGuest(true);
+    setRequestError("");
+    try {
+      await api<ApiState>("/api/session", { method: "POST" });
+      let guestState = await api<ApiState>("/api/session");
+      if (guestState.language !== landingLanguage) {
+        guestState = await api<ApiState>("/api/session/language", {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+            "X-CSRF-Token": guestState.csrf_token || "",
+          },
+          body: JSON.stringify({ language: landingLanguage }),
+        });
+      }
+      setState(guestState);
+      setGuestPreview(true);
+      setView("itinerary");
+    } catch (error) {
+      setRequestError(apiErrorMessageKey(error, "errorStart"));
+    } finally {
+      setStartingGuest(false);
     }
   };
   const loadSavedTours = async (append = false) => {
@@ -2593,7 +2626,7 @@ function App() {
       try {
         const replacement = await api<ApiState>("/api/session/reset", {
           method: "POST",
-          headers: { "X-CSRF-Token": auth?.csrf_token || "" },
+          headers: { "X-CSRF-Token": auth?.csrf_token || state.csrf_token || "" },
         });
         setState(replacement);
         setVisuals({});
@@ -2631,7 +2664,7 @@ function App() {
     try {
       const replacement = await api<ApiState>("/api/session/reset", {
         method: "POST",
-        headers: { "X-CSRF-Token": auth?.csrf_token || "" },
+        headers: { "X-CSRF-Token": auth?.csrf_token || state.csrf_token || "" },
       });
       setState(replacement);
       setLastTurnSource(null);
@@ -2652,7 +2685,7 @@ function App() {
     }
   };
   const changeLanguage = async (language: Language) => {
-    if (!auth?.authenticated || auth.access_status === "pending") {
+    if ((!auth?.authenticated && !guestPreview) || auth?.access_status === "pending") {
       setLandingLanguage(language);
       return;
     }
@@ -2662,7 +2695,7 @@ function App() {
         method: "PUT",
         headers: {
           "Content-Type": "application/json",
-          "X-CSRF-Token": auth.csrf_token || "",
+          "X-CSRF-Token": auth?.csrf_token || state.csrf_token || "",
         },
         body: JSON.stringify({ language }),
       });
@@ -2768,7 +2801,7 @@ function App() {
               disabled={state.pending || submitting}
               className="mt-2 block min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3"
             >
-              {Array.from({ length: 14 }, (_, index) => index + 1).map((number) => (
+              {Array.from({ length: guestPreview ? 3 : 14 }, (_, index) => index + 1).map((number) => (
                 <option key={number} value={number}>
                   {number} {labels.dayUnit}
                 </option>
@@ -2806,7 +2839,7 @@ function App() {
       </main>
     );
   }
-  if (!auth.authenticated) {
+  if (!auth.authenticated && !guestPreview) {
     return (
       <div className="explore-landing min-h-dvh text-slate-900">
         <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 rounded bg-white p-3">
@@ -2842,6 +2875,8 @@ function App() {
             </div>
             <p className="mt-2 leading-6 text-slate-700">{auth === null ? labels.authChecking : labels.landingAccess}</p>
             {authError && <p className="mt-4 rounded-xl bg-red-50 p-3 text-sm text-red-800" role="alert">{labels[authError]}</p>}
+            {auth !== null && <button type="button" onClick={() => void startGuestPreview()} disabled={startingGuest} className="mt-5 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary px-5 font-bold text-white shadow-lg shadow-blue-500/25 transition hover:bg-blue-500 focus-visible:outline focus-visible:outline-4 focus-visible:outline-blue-300 disabled:opacity-50">{startingGuest ? <LoaderCircle className="size-4 animate-spin" aria-hidden="true" /> : <Compass size={18} aria-hidden="true" />}{labels.tryGuestPreview}</button>}
+            {requestError && <p className="mt-3 text-sm text-red-800" role="alert">{labels[requestError]}</p>}
             {authError === "authLinkRequired" && <button type="button" onClick={() => signIn("/", "existing")} className="mt-3 inline-flex min-h-11 items-center rounded-xl border border-blue-200 bg-white px-4 font-semibold text-blue-800 focus-visible:outline focus-visible:outline-4 focus-visible:outline-blue-300">{labels.signInExisting}</button>}
             {auth !== null && <label className="mt-4 flex min-h-11 cursor-pointer items-center gap-3 text-sm font-semibold text-slate-700">
               <input type="checkbox" checked={rememberLogin} onChange={(event) => setRememberLogin(event.target.checked)} className="size-5 accent-primary focus-visible:outline focus-visible:outline-4 focus-visible:outline-blue-300" />
@@ -3263,7 +3298,7 @@ function App() {
                       <button
                         ref={saveButtonRef}
                         type="button"
-                        onClick={() => void saveTour()}
+                        onClick={() => auth?.authenticated ? void saveTour() : signIn("/")}
                         disabled={state.pending || savingTour}
                         aria-describedby="save-tour-description"
                         className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary px-6 py-3 text-lg font-bold text-white transition hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-50 sm:w-[38%] sm:shrink-0"
@@ -3273,9 +3308,9 @@ function App() {
                         ) : (
                           <Save className="size-4" aria-hidden="true" />
                         )}
-                        {labels.saveTour}
+                        {auth?.authenticated ? labels.saveTour : labels.signInToSave}
                       </button>
-                      <span id="save-tour-description" className="text-sm leading-6 text-slate-600">{labels.saveTourDescription}</span>
+                      <span id="save-tour-description" className="text-sm leading-6 text-slate-600">{auth?.authenticated ? labels.saveTourDescription : labels.guestSaveNote}</span>
                     </div>
                     {saveStatus && (
                       <p className="text-sm leading-6 text-slate-700" role="status" aria-live="polite">
@@ -3320,7 +3355,7 @@ function App() {
         </span>
         <span className="inline-flex items-center gap-1">
           <CalendarDays size={15} />
-          {labels.maxDays}
+          {guestPreview ? labels.guestMaxDays : labels.maxDays}
         </span>
         <span className="inline-flex items-center gap-1">
           <Plus size={15} />
