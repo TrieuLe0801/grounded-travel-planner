@@ -11,6 +11,17 @@ This log summarizes durable decisions and recent delivery. The [charter](../proj
 
 ## Recent decisions and delivery
 
+- **2026-12-04 — Runtime image health failure:** Main deploy run 47326659935
+  built but its new app container exited during startup, and the deploy script
+  restored the prior image. Reproducing the image with safe local settings
+  identified a `PermissionError`: provider admission defaulted to
+  `/app/.local/provider_admission.sqlite`, which the non-root app user could
+  not create. The runtime image now owns a dedicated writable data directory,
+  and Compose persists it in a named volume. The fixed image reached Docker
+  `healthy` and returned HTTP 200 with local SQLite settings. Offline suite:
+  330 passed, one optional PostgreSQL test skipped; Python quality checks
+  passed. Production was not redeployed.
+
 - **2026-12-04 — Administrator guest usage controls:** PR #70 adds a bilingual
   Usage & Limits view, protected admin endpoints, server-bounded guest and
   aggregate provider quotas, durable host-shared settings/audit, and immediate

@@ -17,6 +17,18 @@ def test_uvicorn_runtime_disables_access_logs() -> None:
     assert "--no-access-log" in command
 
 
+def test_runtime_provider_budget_database_is_writable_and_persistent() -> None:
+    dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
+    compose = (ROOT / "compose.yaml").read_text(encoding="utf-8")
+
+    database_path = "/var/lib/grounded-travel-planner/provider_admission.sqlite"
+    assert "chown app:app /var/lib/grounded-travel-planner" in dockerfile
+    assert f"GTP_PROVIDER_BUDGET_DB_PATH={database_path}" in dockerfile
+    assert f"GTP_PROVIDER_BUDGET_DB_PATH: {database_path}" in compose
+    assert "- provider-admission-data:/var/lib/grounded-travel-planner" in compose
+    assert "  provider-admission-data:" in compose
+
+
 def test_schema_gate_rejects_missing_column_before_container_swap() -> None:
     script = ROOT / "scripts" / "check_deploy_schema.py"
     spec = importlib.util.spec_from_file_location("check_deploy_schema", script)
