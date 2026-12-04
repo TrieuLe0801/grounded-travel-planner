@@ -612,6 +612,14 @@
   line-height: 1.5;
 }
 @media (max-width: 639px) {
-  .revision-artwork-progress { inset-inline-end: 4.75rem; }
+  /* Reuse the disabled action area while pending instead of reserving map space. */
+  .revision-form-actions { min-height: 6.75rem; }
+  .revision-form-progress {
+    position: absolute;
+    inset-block-end: 0;
+    inset-inline: 0 2.25rem;
+  }
+  .revision-form-progress > section { padding: .5rem .75rem; }
+  .revision-form-progress [role="progressbar"] { margin-block-start: .4rem; }
   .revision-result-tip { padding-inline-end: 4.25rem; }
 }

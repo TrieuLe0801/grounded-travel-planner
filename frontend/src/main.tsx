@@ -2778,28 +2778,33 @@ function App() {
             <span id="day-count-error"><FieldError message={errors.days ? labels[errors.days] : undefined} /></span>
           </label>
         </div>
-        {state.plan && (
-          <p className="revision-form-note flex items-start gap-2 text-sm leading-5 text-slate-600">
-            <MapPin size={16} className="mt-0.5 shrink-0 text-blue-700" aria-hidden="true" />
-            <span>{sameDestination ? labels.revisionGuideDates : labels.revisionGuideDestination}</span>
-          </p>
-        )}
-        <button
-          ref={tripSubmitButtonRef}
-          disabled={state.pending || submitting || unchangedTrip}
-          className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary px-5 font-bold text-white shadow-lg shadow-blue-500/25 hover:bg-blue-500 disabled:opacity-60 lg:min-h-14 lg:px-8 lg:text-lg"
-        >
-          {state.pending && lastTurnSource === "itinerary" ? (
-            <LoaderCircle className="animate-spin" />
-          ) : (
-            <Sparkles size={18} />
-          )}
-          {state.plan
-            ? sameDestination
-              ? labels.createVersion
-              : labels.createNewTrip
-            : labels.create}
-        </button>
+        <div className={state.plan ? "revision-form-actions relative" : undefined}>
+          <div className={`grid gap-5 ${state.plan && itineraryProgress ? "max-sm:invisible" : ""}`}>
+            {state.plan && (
+              <p className="revision-form-note flex items-start gap-2 text-sm leading-5 text-slate-600">
+                <MapPin size={16} className="mt-0.5 shrink-0 text-blue-700" aria-hidden="true" />
+                <span>{sameDestination ? labels.revisionGuideDates : labels.revisionGuideDestination}</span>
+              </p>
+            )}
+            <button
+              ref={tripSubmitButtonRef}
+              disabled={state.pending || submitting || unchangedTrip}
+              className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary px-5 font-bold text-white shadow-lg shadow-blue-500/25 hover:bg-blue-500 disabled:opacity-60 lg:min-h-14 lg:px-8 lg:text-lg"
+            >
+              {state.pending && lastTurnSource === "itinerary" ? (
+                <LoaderCircle className="animate-spin" />
+              ) : (
+                <Sparkles size={18} />
+              )}
+              {state.plan
+                ? sameDestination
+                  ? labels.createVersion
+                  : labels.createNewTrip
+                : labels.create}
+            </button>
+          </div>
+          {state.plan && itineraryProgress && <div className="revision-form-progress sm:hidden">{itineraryProgress}</div>}
+        </div>
       </div>
     </form>
   );
@@ -3227,7 +3232,7 @@ function App() {
             </section>}
             {state.plan && <section className="trip-departure mb-8 grid gap-6 lg:grid-cols-[1.05fr_.95fr] lg:items-stretch lg:gap-8">
               {departureForm}
-              <figure className="revision-artwork" aria-label={labels.revisionIllustration}>
+              <figure className="revision-artwork hidden sm:block" aria-label={labels.revisionIllustration}>
                 <RevisionLandscape />
                 {itineraryProgress && <div className="revision-artwork-progress">{itineraryProgress}</div>}
               </figure>
