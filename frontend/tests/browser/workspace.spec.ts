@@ -796,6 +796,49 @@ test("admin model settings loading state does not expose a premature save action
   await expect(page.getByRole("button", { name: "Lưu cấu hình mô hình" })).toBeEnabled();
 });
 
+test("admin usage controls show split reservations and save with CSRF", async ({ page }) => {
+  await mockWorkspace(page, { admin: true, language: "en" });
+  const controls = {
+    enabled: true, max_sessions_per_network: 20, max_turns_per_network: 60,
+    max_turns_per_session: 3, daily_token_limit: 1000, monthly_token_limit: 5000,
+    daily_tavily_limit: 10, monthly_tavily_limit: 50,
+  };
+  await page.route("**/api/admin/usage", async (route) => {
+    if (route.request().method() === "GET") {
+      await route.fulfill({ contentType: "application/json", body: JSON.stringify({
+        revision: 1, controls, reservations: { guest_model_day_used: 4,
+          authenticated_model_day_used: 7, model_day_remaining: 989,
+          model_day_denied: 2, guest_model_month_used: 4,
+          authenticated_model_month_used: 7, model_month_remaining: 4989,
+          model_month_denied: 2, guest_tavily_day_used: 1,
+          authenticated_tavily_day_used: 3, tavily_day_remaining: 6,
+          tavily_day_denied: 1, guest_tavily_month_used: 1,
+          authenticated_tavily_month_used: 3, tavily_month_remaining: 46,
+          tavily_month_denied: 1 },
+      }) });
+      return;
+    }
+    expect(route.request().headers()["x-csrf-token"]).toBe("test-csrf");
+    expect(route.request().postDataJSON().enabled).toBe(false);
+    await route.fulfill({ contentType: "application/json", body: JSON.stringify({ revision: 2, controls }) });
+  });
+  await page.goto("/admin/usage");
+  await expect(page.getByRole("heading", { name: "Usage & Limits" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Open chat" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Guests", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Authenticated accounts" })).toBeVisible();
+  await expect(page.getByText("Reserved tokens · day").first()).toBeVisible();
+  for (const width of [390, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(page.getByRole("heading", { name: "Usage & Limits" })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await page.screenshot({ path: `test-results/admin-usage-${width}.png`, fullPage: true });
+  }
+  await page.getByLabel("Allow guest preview").uncheck();
+  await page.getByRole("button", { name: "Save limits" }).click();
+  await expect(page.getByRole("status").getByText("Saved. Limits apply immediately.")).toBeVisible();
+});
+
 test("admin model settings explain missing migration and retry loading", async ({ page }) => {
   await mockWorkspace(page, { admin: true });
   let settingsGets = 0;

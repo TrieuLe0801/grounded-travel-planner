@@ -32,6 +32,7 @@ from grounded_travel_planner.web.api import (
     SessionStore,
     create_app,
 )
+from grounded_travel_planner.web.guest_limits import GuestLimits
 from grounded_travel_planner.web.turn_rate_limit import (
     TurnRateLimiter,
     TurnRateLimitExceeded,
@@ -435,6 +436,135 @@ def test_turn_quota_isolated_by_anonymous_session_and_does_not_mutate_rejection(
         second.post("/api/turns", json={"message": "separate session"}).status_code
         == 202
     )
+
+
+def test_guest_can_create_limited_preview_but_cannot_read_saved_tours() -> None:
+    service = FakeTravelPlannerService()
+    client = TestClient(
+        create_app(service, FakeVisualService()), base_url="https://localhost"
+    )
+
+    started = client.post("/api/session")
+    assert started.status_code == 201
+    state = client.get("/api/session").json()
+    accepted = client.post(
+        "/api/turns",
+        headers={"X-CSRF-Token": state["csrf_token"]},
+        json={
+            "message": "Create a preview",
+            "request": {
+                "destination": "Hue",
+                "start_date": "2026-11-01",
+                "day_count": 2,
+            },
+        },
+    )
+    assert accepted.status_code == 202
+    completed = client.get("/api/session").json()
+    assert completed["plan"]["destination"] == "Hue"
+    chat = client.post(
+        "/api/turns",
+        headers={"X-CSRF-Token": completed["csrf_token"]},
+        json={"message": "Move the first stop later"},
+    )
+    assert chat.status_code == 202
+    assert client.get("/api/session").json()["response"]["status"] == "committed"
+    assert client.get("/api/saved-tours").status_code == 401
+    assert (
+        client.post(
+            "/api/turns",
+            headers={"X-CSRF-Token": completed["csrf_token"]},
+            json={
+                "message": "Too long",
+                "request": {
+                    "destination": "Hue",
+                    "start_date": "2026-11-01",
+                    "day_count": 4,
+                },
+            },
+        ).status_code
+        == 422
+    )
+
+
+def test_guest_trial_turn_limit_survives_session_reset() -> None:
+    service = FakeTravelPlannerService()
+    client = TestClient(
+        create_app(service, FakeVisualService()), base_url="https://localhost"
+    )
+    assert client.post("/api/session").status_code == 201
+    for index in range(3):
+        state = client.get("/api/session").json()
+        accepted = client.post(
+            "/api/turns",
+            headers={"X-CSRF-Token": state["csrf_token"]},
+            json={"message": f"Preview interaction {index}"},
+        )
+        assert accepted.status_code == 202
+        client.get("/api/session")
+        if index == 0:
+            reset = client.post(
+                "/api/session/reset",
+                headers={
+                    "X-CSRF-Token": client.get("/api/session").json()["csrf_token"]
+                },
+            )
+            assert reset.status_code == 200
+    state = client.get("/api/session").json()
+    limited = client.post(
+        "/api/turns",
+        headers={"X-CSRF-Token": state["csrf_token"]},
+        json={"message": "Beyond the preview allowance"},
+    )
+    assert limited.status_code == 429
+    assert len(service.turns) == 3
+
+
+def test_guest_session_issue_limit_and_network_prefix_policy() -> None:
+    limits = GuestLimits(max_sessions_per_network=1)
+    network = limits.network_key("198.51.100.7")
+    assert network == limits.network_key("198.51.100.220")
+    assert network != limits.network_key("198.51.101.7")
+    assert limits.network_key("2001:db8:1:2::1") == limits.network_key(
+        "2001:db8:1:2:ffff::1"
+    )
+    assert limits.issue_session(network) is None
+    assert limits.issue_session(network) == 3600
+    client = TestClient(
+        create_app(
+            FakeTravelPlannerService(),
+            FakeVisualService(),
+            guest_limits=GuestLimits(max_sessions_per_network=1),
+        ),
+        base_url="https://localhost",
+    )
+    assert client.post("/api/session").status_code == 201
+    limited = client.post("/api/session")
+    assert limited.status_code == 429
+    assert int(limited.headers["retry-after"]) > 0
+
+
+def test_guest_ip_forwarding_is_used_only_for_trusted_proxy_peers() -> None:
+    direct = GuestLimits()
+    trusted = GuestLimits(trusted_proxy_cidrs=("192.0.2.0/24",))
+    assert direct.client_network_key(
+        "198.51.100.9", "203.0.113.5"
+    ) == direct.network_key("198.51.100.9")
+    via_proxy = trusted.client_network_key(
+        "192.0.2.4", "203.0.113.5, 198.51.100.9, 192.0.2.8"
+    )
+    assert via_proxy == trusted.network_key("198.51.100.9")
+
+
+def test_body_size_rejects_before_service_call() -> None:
+    service = FakeTravelPlannerService()
+    client = TestClient(
+        create_app(service, FakeVisualService()),
+        base_url="https://localhost",
+    )
+    assert client.post("/api/turns", content=b"x" * (64 * 1024 + 1)).status_code == 413
+    assert client.post("/api/session").status_code == 201
+    assert service.turns == []
 
 
 def test_turn_quota_shares_verified_account_across_sessions(

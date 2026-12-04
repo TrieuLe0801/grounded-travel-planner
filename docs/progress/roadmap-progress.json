@@ -1,5 +1,5 @@
 {
-  "version": 151,
+  "version": 153,
   "updated": "2026-12-04",
   "active_scope": "city-place-sightseeing-webapp",
   "current_milestone": "Milestone 1: executable city/place sightseeing vertical slice",
@@ -20,8 +20,8 @@
     },
     {
       "id": "web-ui",
-      "state": "Current-trip editor layout implemented; mocked browser QA passed; live QA pending",
-      "summary": "Travel-guide redesign remains. The public five-step guide has curved dashed decorative connectors and no repeated planning link; direct sign-in remains. The live save action is larger and uses the cover width more evenly. Vietnamese and English screenshots at 390, 768, 1024 and 1440 px showed no clipping or horizontal overflow. The trip selector precedes the current itinerary. Same-destination date/day changes create a validated revision with retained stops; changing destination starts a new trip after confirmation. A selected past start date now prompts a localized confirmation before a React create or structured revision request or destination reset; cancellation preserves the current plan. The mobile save button stays full-width, and the floating chat control moves clear when needed. React is the supported UI and accepts up to 14 days; Streamlit UI source and dependency were removed; shared FastAPI modules remain. Python verification passed 309 tests with one optional PostgreSQL skip; lock validation, package build and four Python quality checks passed. React start-date year selection and stage-based progress for initial and revised itineraries are implemented; progress is not a time estimate. The current-trip editor now pairs its form with bilingual guidance on desktop and stacks on smaller screens. A decorative folded map replaces the guidance panel on desktop, stacks on tablets, and is hidden below 640 px. Contextual guidance sits by the form action, and the chat/save tip follows the result. Revision progress overlays the map or uses the form action area on phones without moving the plan. Previous verification: 314 offline tests passed with one optional PostgreSQL skip; Python quality and frontend check/build passed; 88 mocked browser checks passed with six intentional viewport skips. Live account, provider and deployed behavior remain unverified."
+      "state": "Guest preview implemented; mocked browser QA passed; live QA pending",
+      "summary": "Travel-guide redesign remains. The public five-step guide has curved dashed decorative connectors and no repeated planning link; direct sign-in remains. The live save action is larger and uses the cover width more evenly. Vietnamese and English screenshots at 390, 768, 1024 and 1440 px showed no clipping or horizontal overflow. The trip selector precedes the current itinerary. Same-destination date/day changes create a validated revision with retained stops; changing destination starts a new trip after confirmation. A selected past start date now prompts a localized confirmation before a React create or structured revision request or destination reset; cancellation preserves the current plan. The mobile save button stays full-width, and the floating chat control moves clear when needed. React is the supported UI and accepts up to 14 days; Streamlit UI source and dependency were removed; shared FastAPI modules remain. Python verification passed 309 tests with one optional PostgreSQL skip; lock validation, package build and four Python quality checks passed. React start-date year selection and stage-based progress for initial and revised itineraries are implemented; progress is not a time estimate. The current-trip editor now pairs its form with bilingual guidance on desktop and stacks on smaller screens. A decorative folded map replaces the guidance panel on desktop, stacks on tablets, and is hidden below 640 px. Contextual guidance sits by the form action, and the chat/save tip follows the result. Revision progress overlays the map or uses the form action area on phones without moving the plan. Previous verification: 314 offline tests passed with one optional PostgreSQL skip; Python quality and frontend check/build passed; 88 mocked browser checks passed with six intentional viewport skips. Live account, provider and deployed behavior remain unverified. Visitors can start a bounded guest preview before sign-in. Guest trips allow up to three days and three planning interactions; saved tours remain account-owned. The server limits sessions, request bodies and queue capacity. Each model call reserves conservative input plus maximum output tokens against shared daily/monthly host counters across roles and retries; Tavily calls have separate aggregate limits. Mocked Playwright passed 93 checks with seven intentional mobile-project skips; frontend check/build passed. Protected bilingual administrator Usage & Limits view adds guest/account-context reserved usage, global denials, and audited bounded preview/provider controls. Verification passed: 329 offline tests (one optional PostgreSQL skip), Python quality checks and frontend check/build; mocked Playwright passed 95 checks with seven intentional mobile-project skips. Live behavior remains unverified."
     },
     {
       "id": "saved-tours",
@@ -30,13 +30,13 @@
     },
     {
       "id": "authentication",
-      "state": "implemented; live account-flow QA pending",
-      "summary": "Private planner access requires a verified account. Account linking and administrator access are covered by offline integration checks. Live account entry, sign-out and administrator browser behavior remain unverified."
+      "state": "Account-owned features require sign-in; guest preview implemented; live account-flow QA pending",
+      "summary": "Guests can create and interact with an isolated, limited preview. Verified sign-in remains required for saved tours and other account-owned features. Guest state changes require session CSRF; server checks owner access for account data. Live account entry, sign-out and administrator browser behavior remain unverified."
     },
     {
       "id": "account-administration",
       "state": "implemented; live account and browser QA pending",
-      "summary": "Account access, usage and deletion are covered by offline integration. No live account-removal request or administrator browser flow was checked."
+      "summary": "Account access, usage and deletion are covered by offline integration. No live account-removal request or administrator browser flow was checked. PR #70 adds admin-only aggregate guest/account-context provider reservations, guest pause and bounded quotas with durable audit records; offline, Python quality, frontend and mocked browser verification passed; live behavior remains unverified."
     },
     {
       "id": "public-ingress",
@@ -55,12 +55,10 @@
     "postgresql": "healthy; not recreated"
   },
   "latest_offline_checks": {
-    "date": "2026-12-03",
-    "result": "314 passed; 1 optional PostgreSQL archive test skipped because opt-in settings were unset.",
-    "python_and_frontend_checks": "isort, Black, flake8 and Ruff passed; frontend check and build passed for the current-trip editor update.",
-    "mocked_browser_checks": "88 passed; 6 intentional duplicate viewport checks skipped. Current-trip form and guidance aligned at desktop widths and stacked at phone/tablet widths. Revision progress did not move the plan in reduced-motion checks. Desktop create button was enlarged. Live/deployed behavior was not checked.",
-    "live_checks": "Storage migration and recovery checks passed in an isolated environment. Public health remained available after app restart. No live account entry or authenticated browser flow ran. Live model quality remains unverified.",
-    "checks_during_2026_11_17_rebuild": "No test suite ran."
+    "date": "2026-12-04",
+    "result": "329 passed; 1 optional PostgreSQL test skipped because opt-in settings were unset.",
+    "python_and_frontend_checks": "isort, Black, flake8, Ruff, frontend check and production build passed.",
+    "browser": "95 mocked Playwright checks passed; 7 intentional mobile-project viewport skips."
   },
   "open_items": [
     "Verify account entry, sign-out and identity linking in the target browser and deployment.",
@@ -68,7 +66,8 @@
     "Verify saved-tour operations and owner isolation in the deployed app; mocked responsive UI checks have passed.",
     "Measure live source relevance, place coverage and host diversity; evaluate Chat accuracy across factual questions.",
     "Exercise live reorder and replace requests with separate evidence from offline tests.",
-    "Treat production rollout as a separate decision and preserve the required release gates."
+    "Treat production rollout as a separate decision and preserve the required release gates.",
+    "Configure trusted proxy ranges and shared admission controls before adding application replicas; verify shared-network fairness and live guest flows."
   ],
   "notes": "This file is a compact roadmap summary, not an independent source of product policy or runtime verification. See PROJECT_STATUS.md, docs/project-charter.md, accepted ADRs and CI/experiment records.",
   "development_workflow": {

@@ -95,6 +95,7 @@ type ChatMessage = {
 };
 type ApiState = {
   language: Language;
+  csrf_token?: string;
   plan: Plan | null;
   pending: boolean;
   progress?: { percent: number; stage: string } | null;
@@ -187,7 +188,7 @@ type ClaimResult = {
   already_claimed_count: number;
   conflicts: unknown[];
 };
-type View = "itinerary" | "graph" | "saved" | "admin" | "admin-model-settings" | "profile";
+type View = "itinerary" | "graph" | "saved" | "admin" | "admin-model-settings" | "admin-usage" | "profile";
 type LocalizedMessage = TextMessageKey | "";
 type FormErrorField = "destination" | "startDate" | "days" | "chat";
 type FormErrors = Partial<Record<FormErrorField, TextMessageKey>>;
@@ -234,6 +235,7 @@ const refreshableViews: Exclude<View, "graph" | "itinerary">[] = [
   "saved",
   "admin",
   "admin-model-settings",
+  "admin-usage",
   "profile",
 ];
 const dateLocale = (language: Language) =>
@@ -241,6 +243,7 @@ const dateLocale = (language: Language) =>
 
 function initialView(): View {
   if (window.location.pathname === "/admin/model-settings") return "admin-model-settings";
+  if (window.location.pathname === "/admin/usage") return "admin-usage";
   if (window.location.pathname === "/admin") return "admin";
   const requested = new URLSearchParams(window.location.search).get("view");
   return requested && (refreshableViews as string[]).includes(requested)
@@ -1550,6 +1553,30 @@ function SavedToursView({
   );
 }
 
+type AdminUsageSettings = { enabled: boolean; max_sessions_per_network: number; max_turns_per_network: number; max_turns_per_session: number; daily_token_limit: number; monthly_token_limit: number; daily_tavily_limit: number; monthly_tavily_limit: number };
+type AdminUsageResponse = { controls: AdminUsageSettings; reservations: Record<string, number> };
+function AdminUsageView({ csrfToken, language, onBack }: { csrfToken: string; language: Language; onBack: () => void }) {
+  const labels = text(language);
+  const [settings, setSettings] = useState<AdminUsageSettings | null>(null);
+  const [reservations, setReservations] = useState<Record<string, number>>({});
+  const [error, setError] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
+  useEffect(() => { let active = true; void api<AdminUsageResponse>("/api/admin/usage").then((r) => { if (active) { setSettings(r.controls); setReservations(r.reservations); } }).catch(() => { if (active) setError(true); }); return () => { active = false; }; }, []);
+  const fields: Array<[keyof AdminUsageSettings, string]> = [["max_sessions_per_network", labels.adminGuestSessions], ["max_turns_per_network", labels.adminGuestNetworkTurns], ["max_turns_per_session", labels.adminGuestSessionTurns], ["daily_token_limit", labels.adminDailyTokens], ["monthly_token_limit", labels.adminMonthlyTokens], ["daily_tavily_limit", labels.adminDailyTavily], ["monthly_tavily_limit", labels.adminMonthlyTavily]];
+  const submit = async (event: FormEvent) => { event.preventDefault(); if (!settings) return; setSaving(true); setError(false); setSaved(false); try { await api("/api/admin/usage", { method: "PUT", headers: { "X-CSRF-Token": csrfToken }, body: JSON.stringify(settings) }); setSaved(true); } catch { setError(true); } finally { setSaving(false); } };
+  const number = new Intl.NumberFormat(dateLocale(language));
+  return <section className="rise mx-auto mt-8 max-w-4xl rounded-3xl border border-blue-100 bg-white p-5 shadow-lg sm:p-8" aria-labelledby="admin-usage-title">
+    <button type="button" onClick={onBack} className="inline-flex min-h-11 items-center gap-2 rounded-xl px-3 font-semibold text-slate-700 hover:bg-blue-100"><ArrowLeft size={18} aria-hidden="true" />{labels.back}</button>
+    <h1 id="admin-usage-title" className="mt-5 font-heading text-2xl font-bold">{labels.adminUsageLimits}</h1><p className="mt-2 text-sm leading-6 text-slate-600">{labels.adminUsageLimitsHelp}</p>
+    {error && <p role="alert" className="mt-4 rounded-xl bg-red-50 p-4 text-red-800">{labels.adminUsageLimitError}</p>}{saved && <p role="status" className="mt-4 rounded-xl bg-green-50 p-4 text-green-800">{labels.adminUsageLimitSaved}</p>}
+    <h2 className="mt-6 text-lg font-bold">{labels.adminReservations}</h2><p className="mt-1 text-sm text-slate-600">{labels.adminUsageShared}</p>
+    {(["guest", "authenticated"] as const).map((scope) => <div key={scope} className="mt-3"><h3 className="font-semibold text-slate-800">{scope === "guest" ? labels.adminGuestUsage : labels.adminAccountUsage}</h3><dl className="mt-2 grid gap-3 sm:grid-cols-2">{(["model_day", "model_month", "tavily_day", "tavily_month"] as const).map((p) => <div key={p} className="rounded-xl border border-blue-100 bg-blue-50/40 p-4"><dt className="text-sm font-semibold text-slate-700">{p === "model_day" ? labels.adminModelDay : p === "model_month" ? labels.adminModelMonth : p === "tavily_day" ? labels.adminTavilyDay : labels.adminTavilyMonth}</dt><dd className="mt-1 text-sm text-slate-600">{number.format(reservations[scope + "_" + p + "_used"] || 0)} {labels.adminUsageUsed} · {number.format(reservations[p + "_remaining"] || 0)} {labels.adminUsageRemaining} · {labels.adminDenied}: {number.format(reservations[p.replace("_day", "_day_denied").replace("_month", "_month_denied")] || 0)}</dd></div>)}</dl></div>)}
+    <form onSubmit={(event) => void submit(event)} className="mt-6 grid gap-4 sm:grid-cols-2"><label className="flex min-h-12 items-center gap-3 rounded-xl border border-blue-100 p-3 font-semibold"><input type="checkbox" checked={settings?.enabled ?? false} disabled={!settings} onChange={(e) => settings && setSettings({ ...settings, enabled: e.target.checked })} />{labels.adminGuestEnabled}</label>
+    {fields.map(([key, title]) => <label key={key} className="grid gap-2 text-sm font-semibold text-slate-700">{title}<input type="number" min={1} max={key.includes("token") ? 100000000000 : 10000000} value={String(settings?.[key] ?? "")} disabled={!settings} onChange={(e) => settings && setSettings({ ...settings, [key]: Number(e.target.value) })} className="min-h-11 rounded-xl border border-blue-200 px-3" /></label>)}
+    <button type="submit" disabled={!settings || saving} className="min-h-12 rounded-xl bg-primary px-5 font-bold text-white hover:bg-blue-500 disabled:opacity-50">{saving ? labels.adminModelSaving : labels.adminUsageLimitSave}</button></form></section>;
+}
+
 function AdminModelSettingsView({
   csrfToken,
   language,
@@ -1870,6 +1897,8 @@ function App() {
   const [visualsLoading, setVisualsLoading] = useState(false);
   const [view, setView] = useState<View>(initialView);
   const [auth, setAuth] = useState<AuthState | null>(null);
+  const [guestPreview, setGuestPreview] = useState(false);
+  const [startingGuest, setStartingGuest] = useState(false);
   const [rememberLogin, setRememberLogin] = useState(false);
   const [authError, setAuthError] = useState<LocalizedMessage>("");
   const [authNotice, setAuthNotice] = useState<LocalizedMessage>("");
@@ -1921,7 +1950,7 @@ function App() {
   const authRecheckInFlight = useRef(false);
   const currentSessionLanguage = useRef<Language>("vi");
   const activeLanguage = auth?.authenticated && auth.access_status === "active"
-    ? state.language : landingLanguage;
+    ? state.language : guestPreview ? state.language : landingLanguage;
   const labels = text(activeLanguage);
   const progressStages: Record<string, string> = {
     queued: labels.progressQueued,
@@ -1963,10 +1992,10 @@ function App() {
   }, [auth?.authenticated]);
   useEffect(() => {
     const parameters = new URLSearchParams(window.location.search);
-    if (view === "admin" || view === "admin-model-settings") {
+    if (view === "admin" || view === "admin-model-settings" || view === "admin-usage") {
       parameters.delete("view");
       const query = parameters.toString();
-      const nextUrl = `${view === "admin" ? "/admin" : "/admin/model-settings"}${query ? `?${query}` : ""}`;
+      const nextUrl = `${view === "admin" ? "/admin" : view === "admin-usage" ? "/admin/usage" : "/admin/model-settings"}${query ? `?${query}` : ""}`;
       if (`${window.location.pathname}${window.location.search}` !== nextUrl) window.history.replaceState(null, "", nextUrl);
       return;
     }
@@ -2065,16 +2094,18 @@ function App() {
     try {
       const current = await api<AuthState>("/api/auth/me");
       if (!current.authenticated) {
+        setGuestPreview(false);
         clearPrivateWorkspace();
         setAuth(current);
         return;
       }
+      setGuestPreview(false);
       if (current.access_status === "pending") {
         clearPrivateWorkspace();
         setAuth(current);
         return;
       }
-      if (!current.is_admin && (window.location.pathname.startsWith("/admin") || view === "admin" || view === "admin-model-settings")) setView("itinerary");
+      if (!current.is_admin && (window.location.pathname.startsWith("/admin") || view === "admin" || view === "admin-model-settings" || view === "admin-usage")) setView("itinerary");
       await load(current.csrf_token);
       const parameters = new URLSearchParams(window.location.search);
       const requestedLanguage = parameters.get("lang");
@@ -2133,7 +2164,9 @@ function App() {
     void recheckAuth(true);
   }, []);
   useEffect(() => {
-    const recheckOnFocus = () => void recheckAuth(false);
+    const recheckOnFocus = () => {
+      if (!guestPreview) void recheckAuth(false);
+    };
     const recheckOnVisibility = () => {
       if (document.visibilityState === "visible") recheckOnFocus();
     };
@@ -2143,7 +2176,7 @@ function App() {
       window.removeEventListener("focus", recheckOnFocus);
       document.removeEventListener("visibilitychange", recheckOnVisibility);
     };
-  }, []);
+  }, [guestPreview]);
   useEffect(() => {
     if (!auth?.authenticated) return;
     const timer = window.setInterval(() => {
@@ -2231,7 +2264,7 @@ function App() {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "X-CSRF-Token": auth?.csrf_token || "",
+          "X-CSRF-Token": auth?.csrf_token || state.csrf_token || "",
         },
         body: JSON.stringify(body),
       });
@@ -2242,6 +2275,32 @@ function App() {
       return false;
     } finally {
       setSubmitting(false);
+    }
+  };
+  const startGuestPreview = async () => {
+    if (startingGuest) return;
+    setStartingGuest(true);
+    setRequestError("");
+    try {
+      await api<ApiState>("/api/session", { method: "POST" });
+      let guestState = await api<ApiState>("/api/session");
+      if (guestState.language !== landingLanguage) {
+        guestState = await api<ApiState>("/api/session/language", {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+            "X-CSRF-Token": guestState.csrf_token || "",
+          },
+          body: JSON.stringify({ language: landingLanguage }),
+        });
+      }
+      setState(guestState);
+      setGuestPreview(true);
+      setView("itinerary");
+    } catch (error) {
+      setRequestError(apiErrorMessageKey(error, "errorStart"));
+    } finally {
+      setStartingGuest(false);
     }
   };
   const loadSavedTours = async (append = false) => {
@@ -2594,7 +2653,7 @@ function App() {
       try {
         const replacement = await api<ApiState>("/api/session/reset", {
           method: "POST",
-          headers: { "X-CSRF-Token": auth?.csrf_token || "" },
+          headers: { "X-CSRF-Token": auth?.csrf_token || state.csrf_token || "" },
         });
         setState(replacement);
         setVisuals({});
@@ -2632,7 +2691,7 @@ function App() {
     try {
       const replacement = await api<ApiState>("/api/session/reset", {
         method: "POST",
-        headers: { "X-CSRF-Token": auth?.csrf_token || "" },
+        headers: { "X-CSRF-Token": auth?.csrf_token || state.csrf_token || "" },
       });
       setState(replacement);
       setLastTurnSource(null);
@@ -2653,7 +2712,7 @@ function App() {
     }
   };
   const changeLanguage = async (language: Language) => {
-    if (!auth?.authenticated || auth.access_status === "pending") {
+    if ((!auth?.authenticated && !guestPreview) || auth?.access_status === "pending") {
       setLandingLanguage(language);
       return;
     }
@@ -2663,7 +2722,7 @@ function App() {
         method: "PUT",
         headers: {
           "Content-Type": "application/json",
-          "X-CSRF-Token": auth.csrf_token || "",
+          "X-CSRF-Token": auth?.csrf_token || state.csrf_token || "",
         },
         body: JSON.stringify({ language }),
       });
@@ -2769,7 +2828,7 @@ function App() {
               disabled={state.pending || submitting}
               className="mt-2 block min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3"
             >
-              {Array.from({ length: 14 }, (_, index) => index + 1).map((number) => (
+              {Array.from({ length: guestPreview ? 3 : 14 }, (_, index) => index + 1).map((number) => (
                 <option key={number} value={number}>
                   {number} {labels.dayUnit}
                 </option>
@@ -2818,7 +2877,7 @@ function App() {
       </main>
     );
   }
-  if (!auth.authenticated) {
+  if (!auth.authenticated && !guestPreview) {
     return (
       <div className="explore-landing min-h-dvh text-slate-900">
         <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 rounded bg-white p-3">
@@ -2854,6 +2913,8 @@ function App() {
             </div>
             <p className="mt-2 leading-6 text-slate-700">{auth === null ? labels.authChecking : labels.landingAccess}</p>
             {authError && <p className="mt-4 rounded-xl bg-red-50 p-3 text-sm text-red-800" role="alert">{labels[authError]}</p>}
+            {auth !== null && <button type="button" onClick={() => void startGuestPreview()} disabled={startingGuest} className="mt-5 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary px-5 font-bold text-white shadow-lg shadow-blue-500/25 transition hover:bg-blue-500 focus-visible:outline focus-visible:outline-4 focus-visible:outline-blue-300 disabled:opacity-50">{startingGuest ? <LoaderCircle className="size-4 animate-spin" aria-hidden="true" /> : <Compass size={18} aria-hidden="true" />}{labels.tryGuestPreview}</button>}
+            {requestError && <p className="mt-3 text-sm text-red-800" role="alert">{labels[requestError]}</p>}
             {authError === "authLinkRequired" && <button type="button" onClick={() => signIn("/", "existing")} className="mt-3 inline-flex min-h-11 items-center rounded-xl border border-blue-200 bg-white px-4 font-semibold text-blue-800 focus-visible:outline focus-visible:outline-4 focus-visible:outline-blue-300">{labels.signInExisting}</button>}
             {auth !== null && <label className="mt-4 flex min-h-11 cursor-pointer items-center gap-3 text-sm font-semibold text-slate-700">
               <input type="checkbox" checked={rememberLogin} onChange={(event) => setRememberLogin(event.target.checked)} className="size-5 accent-primary focus-visible:outline focus-visible:outline-4 focus-visible:outline-blue-300" />
@@ -2968,7 +3029,7 @@ function App() {
                 <span className="hidden lg:inline">{labels.languageEnglish}</span>
               </button>
             </div>
-            {view !== "admin" && view !== "admin-model-settings" && (
+            {view !== "admin" && view !== "admin-model-settings" && view !== "admin-usage" && (
               <button
                 type="button"
                 onClick={() => setChatOpen((open) => !open)}
@@ -3060,6 +3121,9 @@ function App() {
                       >
                         <Bot size={17} aria-hidden="true" />
                         {labels.adminModelSettingsNav}
+                      </button>
+                      <button type="button" onClick={() => { setAccountOpen(false); setView("admin-usage"); }} disabled={signingOut} className="flex min-h-11 w-full items-center gap-2 rounded-xl px-3 text-left text-sm font-semibold text-slate-700 hover:bg-blue-50 focus-visible:outline focus-visible:outline-4 focus-visible:outline-blue-300 disabled:opacity-50">
+                        <UsersRound size={17} aria-hidden="true" />{labels.adminUsageLimits}
                       </button>
                     </>}
                     {auth?.authenticated ? (
@@ -3171,6 +3235,8 @@ function App() {
             language={state.language}
             onBack={() => setView("admin")}
           />
+        ) : view === "admin-usage" && auth.is_admin ? (
+          <AdminUsageView csrfToken={auth.csrf_token || ""} language={state.language} onBack={() => setView("admin")} />
         ) : view === "graph" ? (
           <GraphView
             svg={graphSvg}
@@ -3271,7 +3337,7 @@ function App() {
                       <button
                         ref={saveButtonRef}
                         type="button"
-                        onClick={() => void saveTour()}
+                        onClick={() => auth?.authenticated ? void saveTour() : signIn("/")}
                         disabled={state.pending || savingTour}
                         aria-describedby="save-tour-description"
                         className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary px-6 py-3 text-lg font-bold text-white transition hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-50 sm:w-[38%] sm:shrink-0"
@@ -3281,9 +3347,9 @@ function App() {
                         ) : (
                           <Save className="size-4" aria-hidden="true" />
                         )}
-                        {labels.saveTour}
+                        {auth?.authenticated ? labels.saveTour : labels.signInToSave}
                       </button>
-                      <span id="save-tour-description" className="text-sm leading-6 text-slate-600">{labels.saveTourDescription}</span>
+                      <span id="save-tour-description" className="text-sm leading-6 text-slate-600">{auth?.authenticated ? labels.saveTourDescription : labels.guestSaveNote}</span>
                     </div>
                     {saveStatus && (
                       <p className="text-sm leading-6 text-slate-700" role="status" aria-live="polite">
@@ -3306,7 +3372,7 @@ function App() {
           </>
         )}
       </main>
-      {view !== "admin" && view !== "admin-model-settings" && <ChatWidget
+      {view !== "admin" && view !== "admin-model-settings" && view !== "admin-usage" && <ChatWidget
         open={chatOpen}
         onOpenChange={setChatOpen}
         state={state}
@@ -3328,7 +3394,7 @@ function App() {
         </span>
         <span className="inline-flex items-center gap-1">
           <CalendarDays size={15} />
-          {labels.maxDays}
+          {guestPreview ? labels.guestMaxDays : labels.maxDays}
         </span>
         <span className="inline-flex items-center gap-1">
           <Plus size={15} />

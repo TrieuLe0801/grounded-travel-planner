@@ -29,6 +29,10 @@ from grounded_travel_planner.contracts import (
 from grounded_travel_planner.conversation import bounded_history, bounded_summary
 from grounded_travel_planner.graph import build_travel_planner_graph
 from grounded_travel_planner.i18n import Language, localized
+from grounded_travel_planner.provider_budget import (
+    ProviderCallBudget,
+    default_provider_budget,
+)
 from grounded_travel_planner.providers import (
     PlaceSearchProvider,
     StructuredChatModel,
@@ -63,12 +67,22 @@ class TravelPlannerService:
         search: PlaceSearchProvider,
         trace_sink: TraceSink | None = None,
         config: RuntimeConfig | None = None,
+        provider_budget: ProviderCallBudget | None = None,
     ) -> None:
         self.config = config or RuntimeConfig()
         self.trace_sink = trace_sink or NoOpTraceSink()
         self.coordinator = coordinator
         self.planner = planner
         self.chat = chat
+        self.search = search
+        self.provider_budget = provider_budget or default_provider_budget()
+        for agent in (coordinator, planner, chat):
+            setter = getattr(agent._model, "set_provider_budget", None)
+            if callable(setter):
+                setter(self.provider_budget)
+        search_setter = getattr(self.search, "set_provider_budget", None)
+        if callable(search_setter):
+            search_setter(self.provider_budget)
         self._runtime_settings_source: (
             Callable[[], RuntimeAgentSettings | None] | None
         ) = None
@@ -80,6 +94,18 @@ class TravelPlannerService:
             self.trace_sink,
             self.config,
         )
+
+    def set_provider_budget(self, budget: ProviderCallBudget) -> None:
+        """Bind one shared admission counter to every provider boundary."""
+
+        self.provider_budget = budget
+        for agent in (self.coordinator, self.planner, self.chat):
+            setter = getattr(agent._model, "set_provider_budget", None)
+            if callable(setter):
+                setter(budget)
+        setter = getattr(self.search, "set_provider_budget", None)
+        if callable(setter):
+            setter(budget)
 
     @classmethod
     def from_environment(

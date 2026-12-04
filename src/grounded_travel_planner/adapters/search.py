@@ -8,6 +8,10 @@ from grounded_travel_planner.contracts import (
     SEARCH_SNIPPET_MAX_LENGTH,
     SearchResult,
 )
+from grounded_travel_planner.provider_budget import (
+    ProviderCallBudget,
+    default_provider_budget,
+)
 from grounded_travel_planner.providers import PlaceSearchProvider, ProviderError
 from utils.ids import new_id
 from utils.redaction import sanitize_error
@@ -27,6 +31,10 @@ class TavilyPlaceSearchProvider(PlaceSearchProvider):
 
     def __init__(self, api_key: str | None = None) -> None:
         self._api_key = api_key
+        self._provider_budget = default_provider_budget()
+
+    def set_provider_budget(self, budget: ProviderCallBudget) -> None:
+        self._provider_budget = budget
 
     def search_places(
         self,
@@ -42,6 +50,7 @@ class TavilyPlaceSearchProvider(PlaceSearchProvider):
             from tavily import TavilyClient
 
             client = TavilyClient(api_key=api_key)
+            self._provider_budget.reserve_tavily()
             response = client.search(
                 query=query[:400],
                 max_results=max_results,

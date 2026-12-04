@@ -32,6 +32,16 @@ clear introduction before entering private planner features.
   the current live session.
 - Keep the public landing page and public assets available without an account.
 
+## Amendment — 2026-12-04 — Guest preview
+
+Allow visitors to create and interact with a bounded, session-only itinerary
+preview before sign-in. A verified account remains required for saved tours and
+other account-owned features. The server enforces preview bounds, abuse limits,
+request size, bounded background capacity and aggregate provider admission
+before each model or search request. Guest sessions cannot read or mutate
+account-owned data.
+See ADR 0025 for the implementation limits and operational consequences.
+
 ## Consequences
 
 The landing page explains the product and offers account entry. Account flows,

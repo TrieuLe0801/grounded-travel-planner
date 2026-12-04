@@ -78,6 +78,18 @@ class _FailingService:
         raise RuntimeError("offline failure")
 
 
+class _OverlongPlanService:
+    def handle_turn(self, **kwargs: object) -> AgentResponse:
+        candidate = _plan()
+        candidate.day_count = 4
+        return AgentResponse(
+            status=ResponseStatus.COMMITTED,
+            message="Offline candidate.",
+            current_plan=candidate,
+            committed=True,
+        )
+
+
 def test_turn_runner_captures_copies_and_completes_after_foreground_rerun() -> None:
     service = _GatedService()
     runner = TurnRunner(max_workers=1)
@@ -159,6 +171,24 @@ def test_turn_runner_exception_returns_vietnamese_provider_error_and_prior_plan(
     assert response.current_plan == prior_plan
     assert response.current_plan is not prior_plan
     assert response.validation_issues[0].code == "background_turn_failure"
+
+
+def test_guest_turn_runner_rejects_candidate_over_guest_day_limit() -> None:
+    runner = TurnRunner(max_workers=1)
+    prior_plan = _plan()
+    pending = runner.submit(
+        _OverlongPlanService(),  # type: ignore[arg-type]
+        thread_id="guest-preview",
+        message="Extend itinerary",
+        current_plan=prior_plan,
+        max_days=3,
+    )
+
+    response = pending.future.result(timeout=2)
+
+    assert response.status is ResponseStatus.REJECTED
+    assert response.current_plan == prior_plan
+    assert response.validation_issues[0].code == "guest_preview_day_limit"
 
 
 def test_new_trip_progress_tracks_completed_stages_only() -> None:

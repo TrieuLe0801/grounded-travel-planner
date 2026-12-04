@@ -1,13 +1,13 @@
 # Public Landing Page
 
-This page introduces the planner and gates the private itinerary workspace on
-verified sign-in.
+This page introduces the planner and offers a bounded guest preview before
+sign-in. Account-owned features stay behind verified sign-in.
 
 ## Layout
 
 - Keep the first screen short and calm: brand, language control, a concise
-  description of the sightseeing app and its purpose, product benefits, and
-  separate sign-in and registration actions.
+  description of the sightseeing app and its purpose, product benefits, a
+  guest-preview action, and separate sign-in and registration actions.
 - Offer a bilingual usage guide from the landing view before sign-in. Explain
   trip setup, source and estimate labels, chat changes, and explicit saving.
   Users scroll below the introduction to see the guide; do not add a guide jump
@@ -24,8 +24,8 @@ verified sign-in.
 
 ## Access and feedback
 
-- Do not request planner session state until `/api/auth/me` confirms an
-  authenticated account.
+- Check `/api/auth/me` before loading account-owned planner state. Start an
+  anonymous session only after the visitor chooses guest preview.
 - Show a clear loading state while checking sign-in and a retryable error if
   the account endpoint fails.
 - After sign-in, display the verified email, saved tours, and sign-out in the

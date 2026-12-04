@@ -99,6 +99,7 @@ class TurnRunner:
         language: Language = "vi",
         account_id: str | None = None,
         track_progress: bool = False,
+        max_days: int | None = None,
     ) -> PendingTurn:
         """Capture a turn before scheduling it on the shared bounded executor."""
 
@@ -125,6 +126,7 @@ class TurnRunner:
                 language,
                 account_id,
                 progress,
+                max_days,
             )
         except Exception:
             self._pending_slots.release()
@@ -169,6 +171,7 @@ class TurnRunner:
         language: Language,
         account_id: str | None,
         progress: TurnProgress | None,
+        max_days: int | None,
     ) -> AgentResponse:
         """Invoke the service from a worker with captured data only."""
 
@@ -185,7 +188,26 @@ class TurnRunner:
                 }
                 if progress is not None:
                     turn_kwargs["progress_callback"] = progress.update
-                return service.handle_turn(**turn_kwargs)
+                result = service.handle_turn(**turn_kwargs)
+                if (
+                    max_days is not None
+                    and result.current_plan is not None
+                    and result.current_plan.day_count > max_days
+                ):
+                    return AgentResponse(
+                        status=ResponseStatus.REJECTED,
+                        message=localized("guest_preview_rejected", language),
+                        current_plan=(
+                            current_plan.model_copy(deep=True) if current_plan else None
+                        ),
+                        validation_issues=[
+                            ValidationIssue(
+                                code="guest_preview_day_limit",
+                                message=localized("guest_preview_rejected", language),
+                            )
+                        ],
+                    )
+                return result
         except Exception:  # noqa: BLE001 - the UI must remain responsive
             return TurnRunner._provider_error(current_plan, language)
 

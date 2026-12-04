@@ -1579,20 +1579,24 @@ def test_auth_callback_validates_state_and_expiry_before_creating_session(
     assert len(provider.callback_calls) == 0
 
 
-def test_live_planner_endpoints_require_a_verified_account(
+def test_guest_preview_is_public_but_account_owned_routes_require_sign_in(
     tmp_path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     provider = FakeOidcProvider("auth0|a", "a@example.test")
     client, _, _ = _client(tmp_path, provider, monkeypatch)
 
-    assert client.post("/api/session").status_code == 401
-    assert client.get("/api/session").status_code == 401
-    assert client.post("/api/session/reset").status_code == 401
+    assert client.post("/api/session").status_code == 201
+    state = client.get("/api/session")
+    assert state.status_code == 200
+    guest_headers = {"X-CSRF-Token": state.json()["csrf_token"]}
+    assert client.post("/api/session/reset").status_code == 403
     assert (
-        client.put("/api/session/language", json={"language": "en"}).status_code == 401
+        client.put("/api/session/language", json={"language": "en"}).status_code == 403
     )
-    assert client.post("/api/turns", json={"message": "plan"}).status_code == 401
-    assert client.get("/api/visuals?revision=1").status_code == 401
+    assert client.post("/api/turns", json={"message": "plan"}).status_code == 403
+    assert client.get("/api/saved-tours").status_code == 401
+    assert client.get("/api/admin/users").status_code == 401
+    assert client.post("/api/session/reset", headers=guest_headers).status_code == 200
 
 
 def test_authenticated_planner_mutations_require_csrf_before_state_changes(

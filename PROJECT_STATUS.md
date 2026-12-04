@@ -4,9 +4,12 @@ Last updated: 2026-12-04
 
 ## Current product
 
-Active scope is the city/place sightseeing planner in the [charter](docs/project-charter.md) and [implementation plan](docs/implementation-plan.md). React frontend and Python HTTP adapter are supported UI. Streamlit was removed on 2026-11-30. Live plans and conversations are session-only; explicitly saved validated tours use owner-scoped storage (ADRs 0014–0016, 0021).
+Active scope is the city/place sightseeing planner in the [charter](docs/project-charter.md) and [implementation plan](docs/implementation-plan.md). React frontend and Python HTTP adapter are supported UI. Streamlit was removed on 2026-11-30. Visitors can create a limited session-only preview before sign-in; saved tours and account-owned features require verified access. Live plans and conversations remain session-only; explicitly saved validated tours use owner-scoped storage (ADRs 0014–0016, 0021, 0025).
 
 ## Recent delivery
+
+- 2026-12-04: Added guest itinerary preview before sign-in. Server bounds guest sessions and turns by trial session and normalized network identity, applies body and queue bounds, and atomically reserves conservative input plus maximum output tokens before every model call. Shared daily/monthly aggregates cover all roles, fallbacks and repairs; separate aggregates cap Tavily calls. Durable host-shared SQLite counters coordinate worker processes and restarts on one host. Saved-tour routes remain account-owned. Multi-host admission, trusted proxy ranges and live provider behavior remain unverified.
+- 2026-12-04: Added protected bilingual Usage & Limits administration on PR #70. It shows reserved model tokens and Tavily calls by guest/account context, global used/remaining and denials, and offers bounded guest pause, network/session/turn and aggregate provider quotas. SQLite settings/audit record actor, time and old/new values; changes apply on later admissions across workers sharing the host store. Old counters remain combined; denial counts remain global. Verification: 329 offline tests passed with one optional PostgreSQL skip; isort, Black, flake8 and Ruff passed; frontend check/build passed; Playwright passed 95 checks with seven intentional mobile viewport skips. Live account, provider and deployed behavior remain unverified.
 
 - 2026-12-04: The current-trip editor shows a decorative folded map with a dashed trail and destination pin. The bilingual chat/save tip now sits below the AI result (or above the itinerary when there is no result); pending progress still does not move the itinerary.
 
@@ -20,7 +23,7 @@ Active scope is the city/place sightseeing planner in the [charter](docs/project
 - 2026-11-29: Same-destination date/day-count changes revise current trip; destination change starts new trip. Revisions retain stops where possible and validate before commit.
 - 2026-11-29: Structured itinerary updates show session-owned stage progress; existing plan remains visible while pending.
 
-Latest recorded verification is for the Chat place patch: 314 Python tests passed, one optional PostgreSQL test skipped; isort, Black, flake8 and Ruff passed. Live provider latency, LangSmith trace timing, and deployed behavior were not verified. Browser evidence for the past-date warning: 88 mocked checks passed, six duplicate viewport checks skipped. See [current learning log](docs/learning-log/2026-10-14-scope-reset.md).
+Latest verification: 324 Python tests passed, one optional PostgreSQL test skipped; isort, Black, flake8, Ruff, frontend check and build passed. Mocked Playwright passed 93 checks with seven intentional mobile-project skips. Live provider calls, trusted proxy handling, multi-host admission and deployed behavior remain unverified. See [current learning log](docs/learning-log/2026-10-14-scope-reset.md).
 
 ## Snapshot and risks
 
