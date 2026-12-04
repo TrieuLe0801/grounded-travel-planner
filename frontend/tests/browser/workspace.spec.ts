@@ -197,24 +197,27 @@ test("itinerary revision shows stage percentage with prior plan until completion
   await page.route("**/api/visuals?*", (route) => route.fulfill({ contentType: "application/json", body: '{"visuals_by_entry":{}}' }));
   await page.goto("/");
   await page.evaluate(() => document.fonts.ready);
+  const mobile = page.viewportSize()!.width < 640;
   const coverTop = await page.locator(".journey-cover").evaluate((element) => element.getBoundingClientRect().top + window.scrollY);
   await page.getByLabel("Số ngày").selectOption("2");
   await page.getByRole("button", { name: "Tạo phiên bản mới" }).click();
   const progress = page.getByRole("progressbar", { name: "Tiến độ xử lý lịch trình" });
   await expect(progress).toHaveAttribute("aria-valuenow", "0");
-  if (page.viewportSize()!.width < 640) {
-    const progressCard = (await page.getByRole("status").filter({ has: progress }).boundingBox())!;
+  const progressStatus = page.getByRole("status").filter({ has: progress });
+  if (mobile) {
+    await expect(page.locator("form.departure-form").getByRole("progressbar")).toBeVisible();
+    const progressCard = (await progressStatus.boundingBox())!;
     const chatLauncher = (await page.getByRole("button", { name: "Mở cửa sổ chat" }).boundingBox())!;
     expect(progressCard.x + progressCard.width).toBeLessThan(chatLauncher.x);
   }
   const pendingCoverTop = await page.locator(".journey-cover").evaluate((element) => element.getBoundingClientRect().top + window.scrollY);
   expect(Math.abs(pendingCoverTop - coverTop), "progress must not move the current plan").toBeLessThan(2);
-  await expect(page.getByText("0%", { exact: true })).toBeVisible();
+  await expect(progressStatus.getByText("0%", { exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Hà Nội" })).toBeVisible();
 
   phase = "search";
   await expect(progress).toHaveAttribute("aria-valuenow", "45");
-  await expect(page.getByText("45%", { exact: true })).toBeVisible();
+  await expect(progressStatus.getByText("45%", { exact: true })).toBeVisible();
 
   phase = "done";
   await expect(progress).toHaveCount(0);
@@ -260,11 +263,21 @@ test("trip selector precedes current plan and keeps it on cancelled new trip", a
   await page.route("**/api/turns", (route) => { calls.push("turn"); return route.fulfill({ contentType: "application/json", body: '{"accepted":true}' }); });
   await page.goto("/");
   const form = page.locator("form.departure-form");
-  const guide = page.getByRole("figure", { name: "Minh họa hành trình khám phá" });
+  const guide = page.locator(".revision-artwork");
   await expect(form.getByText("Lịch trình hiện tại")).toBeVisible();
   await expect(form.getByText(/Giữ điểm đến để đổi ngày hoặc số ngày/)).toBeVisible();
   const map = guide.locator("svg.revision-landscape");
-  await expect(map).toBeVisible();
+  const width = page.viewportSize()!.width;
+  if (width < 640) {
+    await expect(guide).toBeHidden();
+    await expect(map).toBeHidden();
+    const formBox = (await form.boundingBox())!;
+    const tipBox = (await page.locator(".revision-result-tip").boundingBox())!;
+    expect(tipBox.y - (formBox.y + formBox.height)).toBeLessThan(64);
+  } else {
+    await expect(page.getByRole("figure", { name: "Minh họa hành trình khám phá" })).toBeVisible();
+    await expect(map).toBeVisible();
+  }
   await expect(map).toHaveAttribute("aria-hidden", "true");
   await expect(map.locator("path[stroke-dasharray]")).toHaveCount(1);
   await expect(guide).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
@@ -273,10 +286,10 @@ test("trip selector precedes current plan and keeps it on cancelled new trip", a
   await expect(guide.getByText(/Dùng chat để sửa điểm dừng/)).toHaveCount(0);
   const formBox = (await form.boundingBox())!;
   const guideBox = (await guide.boundingBox())!;
-  if (page.viewportSize()!.width >= 1024) {
+  if (width >= 1024) {
     expect(guideBox.x).toBeGreaterThan(formBox.x + formBox.width);
     expect(Math.abs(guideBox.y - formBox.y)).toBeLessThan(2);
-  } else {
+  } else if (width >= 640) {
     expect(guideBox.y).toBeGreaterThan(formBox.y + formBox.height);
   }
   await expect(form.getByLabel("Điểm đến")).toHaveValue("Hà Nội");
@@ -935,6 +948,11 @@ test("workspace layout fits representative widths with reduced motion", async ({
     await expect(page.getByRole("heading", { name: "Văn Miếu" })).toBeVisible();
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await expect(page.locator(".rise").first()).toHaveCSS("animation-name", "none");
+    if (width < 640) {
+      await expect(page.locator(".revision-artwork")).toBeHidden();
+    } else {
+      await expect(page.locator(".revision-artwork")).toBeVisible();
+    }
     if (width === 390) {
       const chat = await page.getByRole("button", { name: "Open chat" }).boundingBox();
       const save = await page.getByRole("button", { name: "Save tour", exact: true }).boundingBox();
