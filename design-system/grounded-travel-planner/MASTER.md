@@ -42,3 +42,17 @@ The destination and date lead the itinerary cover. Revision is secondary;
 explicit save stays adjacent. Day chapters retain full-width layouts and
 chronological times; source and estimate labels stay with each stop. Saved
 snapshots reuse this journal layout without editing or save controls.
+
+## Day-by-day wayfinding
+
+Keep the day links visible while scrolling a multi-day itinerary. Keep the
+link row horizontally scrollable on narrow screens, and offset anchor jumps
+below the navigation and desktop masthead. Show each day's local calendar date
+and stop count in its heading area; use the stored start date without applying
+the browser's timezone.
+
+Keep sources beside the stop they support, grouped under a visible label with
+touch-friendly link targets. Unverified opening hours use a subdued amber
+treatment as well as an explicit text label. Reserve a second column for a
+licensed photo only when one is available. When unavailable, use the existing
+compact text state rather than a decorative image.

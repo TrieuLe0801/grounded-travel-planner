@@ -49,3 +49,12 @@ Keep all five local SVG illustrations and bilingual explanations. Do not place
 a second "Start planning" action after the guide; the direct sign-in actions
 remain in the introduction. Avoid fabricated itinerary previews or destination
 recommendations. Existing reduced-motion-aware guide entry behavior remains.
+
+## Travel illustrations in the guide
+
+Use the open half of each desktop guide row for an original decorative SVG
+related to travel: packing, navigation, sightseeing, local experiences, and
+keeping memories. Keep the existing numbered path, cards, and copy in place.
+The artwork is static, hidden from accessibility tools, and never depicts an
+actual destination. Below 768px, hide the opposite-side illustration and keep
+quiet contours in the existing step graphics so the guide does not grow.

@@ -366,3 +366,210 @@
     max-width: calc(100% - 3rem);
   }
 }
+
+/* CitedTrip: a quiet blue canvas, clear stops, and evidence beside each place. */
+.explore-landing,
+.travel-workspace {
+  background:
+    radial-gradient(ellipse at 8% 0%, #e2edff 0, transparent 36rem),
+    #f6f8fc;
+}
+
+.travel-masthead {
+  box-shadow: 0 1px 0 #193b6610, 0 8px 28px #11264906;
+}
+
+.explore-story {
+  border: 1px solid #2b4d7e;
+  background:
+    radial-gradient(ellipse at 94% 0%, #315d94 0, transparent 65%),
+    linear-gradient(145deg, #142d51 18%, #193c68 100%);
+}
+
+.explore-story > * {
+  position: relative;
+}
+
+.explore-story .exploration-art {
+  opacity: .95;
+}
+
+.workspace-trust-badge {
+  align-self: start;
+  border: 1px solid #86b6fa66;
+  background: #ddeeff14;
+  color: #e2efff;
+}
+
+.trip-hero-accent { color: #b5d6ff; }
+
+.departure-card,
+.departure-form {
+  border-top: 1px solid #dbe7f8;
+  box-shadow: 0 18px 52px #1a396511, 0 2px 6px #1a396506;
+}
+
+.departure-card::after { display: none; }
+
+.journey-cover {
+  border: 1px solid #d7e4f8;
+  background:
+    radial-gradient(ellipse at 100% 0%, #dceaff 0, transparent 62%),
+    linear-gradient(145deg, #fff, #eff5ff);
+}
+
+.journey-status {
+  display: inline-flex;
+  align-items: center;
+  gap: .45rem;
+  padding: .35rem .65rem;
+  border: 1px solid #c5d9f8;
+  border-radius: 999px;
+  background: #ffffffd9;
+  color: #194c9e;
+}
+
+.journey-day-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .75rem 1.5rem;
+}
+
+.journey-day-number {
+  border: 0;
+  box-sizing: border-box;
+}
+
+.journey-day-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .45rem .75rem;
+  color: #475569;
+  font-size: .875rem;
+}
+
+.journey-day-meta > span {
+  border-radius: 999px;
+  padding: .2rem .6rem;
+  background: #edf4ff;
+  color: #244f8d;
+  font-weight: 600;
+}
+
+.journey-tabs {
+  position: sticky;
+  z-index: 8;
+  top: 0;
+  padding: .25rem;
+  background: #f6f8fcf2;
+  border: 1px solid #dce7f8;
+  border-radius: 1rem;
+  backdrop-filter: blur(14px);
+}
+
+.journey-tabs-scroll {
+  display: flex;
+  gap: .5rem;
+  overflow-x: auto;
+  padding: .3rem;
+  scrollbar-width: thin;
+  scrollbar-color: #bcd1ef transparent;
+}
+
+.journey-day {
+  scroll-margin-top: 4.75rem;
+}
+
+.journey-day:target {
+  border-color: #86aeec;
+}
+
+.journey-stop::before {
+  top: .45rem;
+  outline: 4px solid white;
+}
+
+.journey-source-label {
+  display: flex;
+  align-items: center;
+  gap: .4rem;
+  margin-bottom: .4rem;
+  color: #384b63;
+  font-size: .875rem;
+  font-weight: 700;
+}
+
+.journey-source-link {
+  display: inline-flex;
+  align-items: center;
+  gap: .5rem;
+  min-height: 44px;
+  max-width: 100%;
+  padding: .45rem .7rem;
+  border: 1px solid #d8e6fa;
+  border-radius: .65rem;
+  background: #f7faff;
+  color: #1d4d96;
+  font-size: .875rem;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: .18em;
+}
+
+.journey-source-link span { overflow-wrap: anywhere; }
+.journey-source-link:hover { background: #e8f1ff; }
+.journey-source-link:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
+
+.workspace-empty {
+  background: radial-gradient(ellipse at 50% 100%, #eef5ff, transparent 70%), #fff;
+}
+
+@media (min-width: 768px) {
+  .travel-workspace .journey-tabs { top: 5.625rem; }
+  .travel-workspace .journey-day { scroll-margin-top: 10rem; }
+}
+
+@media (max-width: 639px) {
+  .journey-day-meta { padding-inline-start: 3.25rem; }
+}
+
+/* Fill the open side of the existing five-step route without adding rows. */
+.explore-guide {
+  border-radius: 1.75rem;
+  background:
+    radial-gradient(ellipse at 95% 8%, #dceafd96, transparent 28%),
+    radial-gradient(ellipse at 2% 54%, #e1eeff9c, transparent 32%),
+    radial-gradient(ellipse at 96% 91%, #deedfca8, transparent 31%);
+}
+
+.guide-landscape {
+  display: none;
+  pointer-events: none;
+}
+
+.guide-step-scene {
+  background: radial-gradient(ellipse at center, #eef5ff, transparent 72%);
+}
+
+.guide-step-terrain { opacity: .8; }
+
+@media (min-width: 768px) {
+  .guide-landscape {
+    position: absolute;
+    inset-inline-end: clamp(.5rem, 2vw, 1.75rem);
+    inset-block: 0;
+    display: block;
+    width: calc(50% - clamp(3.5rem, 6vw, 5rem));
+    height: auto;
+    max-height: 90%;
+    margin-block: auto;
+  }
+
+  .guide-flow-item:nth-child(even) .guide-landscape {
+    inset-inline-start: clamp(.5rem, 2vw, 1.75rem);
+    inset-inline-end: auto;
+  }
+}

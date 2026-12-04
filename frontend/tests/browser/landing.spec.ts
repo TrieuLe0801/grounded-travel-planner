@@ -153,6 +153,31 @@ test("public landing layout at phone, tablet and desktop widths", async ({ page 
         expect(card.x + card.width).toBeLessThan(node.x + node.width);
       }
     }
+    const illustrations = page.locator("#how-to-use .guide-landscape");
+    await expect(illustrations).toHaveCount(5);
+    await expect(page.locator("#how-to-use .guide-step-terrain")).toHaveCount(5);
+    for (const [index, illustration] of (await illustrations.all()).entries()) {
+      await expect(illustration).toHaveAttribute("aria-hidden", "true");
+      await expect(illustration).toHaveCSS("pointer-events", "none");
+      if (width < 768) {
+        await expect(illustration).toBeHidden();
+        continue;
+      }
+      const art = await illustration.boundingBox();
+      const card = cardPositions[index]!;
+      const node = nodePositions[index]!;
+      expect(art).not.toBeNull();
+      expect(art!.width).toBeGreaterThan(100);
+      expect(art!.x).toBeGreaterThanOrEqual(0);
+      expect(art!.x + art!.width).toBeLessThanOrEqual(width);
+      expect(art!.y).toBeGreaterThanOrEqual(card.y - 1);
+      expect(art!.y + art!.height).toBeLessThanOrEqual(card.y + card.height + 1);
+      if (index % 2 === 0) {
+        expect(art!.x).toBeGreaterThan(node.x + node.width);
+      } else {
+        expect(art!.x + art!.width).toBeLessThan(node.x);
+      }
+    }
     const routes = page.locator("#how-to-use .guide-flow-route");
     await expect(routes).toHaveCount(4);
     const route = routes.first().locator("path");

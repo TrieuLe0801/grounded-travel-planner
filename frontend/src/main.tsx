@@ -24,6 +24,7 @@ import {
   LogIn,
   LogOut,
   LoaderCircle,
+  Link2,
   MapPin,
   MessageCircle,
   Network,
@@ -40,6 +41,7 @@ import {
   X,
 } from "lucide-react";
 import "./index.css";
+import { GuideLandscape } from "./guide-landscape";
 import { text, type Language, type TextMessageKey } from "./i18n";
 
 type Source = { title: string; url: string };
@@ -192,8 +194,14 @@ type GuideStep = 1 | 2 | 3 | 4 | 5;
 
 function GuideScene({ step }: { step: GuideStep }) {
   return (
-    <svg viewBox="0 0 200 112" className="mt-4 w-full rounded-xl bg-white" aria-hidden="true" focusable="false">
+    <svg viewBox="0 0 200 112" className="guide-step-scene mt-4 w-full rounded-xl" aria-hidden="true" focusable="false">
       <rect x="12" y="12" width="176" height="88" rx="14" fill="#eff6ff" stroke="#bfdbfe" />
+      <g className="guide-step-terrain" fill="none" stroke="#abc7eb" strokeWidth="1" strokeLinecap="round">
+        <path d="M14 82c39-3 30-20 52-23 27-4 37 33 66 18 20-10 29-20 54-16M14 90c40-4 32-20 53-23 27-4 38 33 66 18 20-10 30-20 53-17M14 96c40-4 34-19 54-22 26-4 38 33 66 18 21-11 34-20 52-17" />
+        <path d="M35 31v10m-5-5h10m127-8v13m-6.5-6.5h13" />
+        <circle cx="38" cy="51" r="2" fill="#abc7eb" />
+        <circle cx="165" cy="50" r="2" fill="#abc7eb" />
+      </g>
       {step === 1 && <g fill="none" stroke="#2563eb" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
         <circle cx="77" cy="45" r="12" fill="#dbeafe" />
         <path d="M52 79c2-16 11-23 25-23s23 7 25 23" />
@@ -772,7 +780,8 @@ function PlanView({
     <section aria-labelledby={titleId} className="journey-journal rise mt-8">
       <div className="journey-cover mb-5 grid items-start gap-5">
         <div className="journey-identity min-w-0">
-          <p className="text-sm font-semibold uppercase tracking-wider text-primary">
+          <p className="journey-status text-sm font-semibold">
+            <ShieldCheck size={17} aria-hidden="true" />
             {statusLabel ?? labels.verified}
           </p>
           <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -801,16 +810,18 @@ function PlanView({
         </p>
       )}
       {days.length > 1 && (
-        <nav className="journey-tabs mb-6 flex gap-2 overflow-x-auto pb-1" aria-label={labels.dayNavigation}>
-          {days.map((day) => (
-            <a
-              key={day}
-              href={`#itinerary-day-${day}`}
-              className="inline-flex min-h-11 shrink-0 items-center rounded-xl border border-blue-200 bg-white px-4 text-sm font-semibold text-blue-800 transition hover:bg-blue-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
-            >
-              {labels.day} {day}
-            </a>
-          ))}
+        <nav className="journey-tabs mb-6" aria-label={labels.dayNavigation}>
+          <div className="journey-tabs-scroll">
+            {days.map((day) => (
+              <a
+                key={day}
+                href={`#itinerary-day-${day}`}
+                className="inline-flex min-h-11 shrink-0 items-center rounded-xl border border-blue-100 bg-white px-4 text-sm font-semibold text-blue-800 transition hover:bg-blue-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+              >
+                {labels.day} {day}
+              </a>
+            ))}
+          </div>
         </nav>
       )}
       <div className="grid gap-5">
@@ -822,26 +833,35 @@ function PlanView({
               a.end_time.localeCompare(b.end_time) ||
               a.id.localeCompare(b.id),
             );
+          const date = isoDateToUtc(plan.start_date);
+          date.setUTCDate(date.getUTCDate() + day - 1);
+          const isoDay = Number.isNaN(date.getTime()) ? "" : utcDateToIso(date);
           return (
             <article
               id={`itinerary-day-${day}`}
               className="journey-day scroll-mt-24 rounded-3xl border border-blue-100 bg-white p-5 sm:scroll-mt-28 sm:p-8"
               key={day}
             >
-              <h3 className="flex items-center gap-3 font-heading text-lg font-bold text-slate-900">
-                <span className="journey-day-number grid size-12 shrink-0 place-items-center rounded-full bg-primary text-white" aria-hidden="true">{String(day).padStart(2, "0")}</span>
-                {labels.day} {day}
-              </h3>
+              <header className="journey-day-header">
+                <h3 className="flex items-center gap-3 font-heading text-lg font-bold text-slate-900">
+                  <span className="journey-day-number grid size-10 shrink-0 place-items-center rounded-2xl bg-primary text-white" aria-hidden="true">{String(day).padStart(2, "0")}</span>
+                  {labels.day} {day}
+                </h3>
+                <div className="journey-day-meta">
+                  {isoDay && <time dateTime={isoDay}>{formatDateOnly(isoDay, language)}</time>}
+                  <span>{entries.length} {entries.length === 1 ? labels.stopCountSingular : labels.stopCountPlural}</span>
+                </div>
+              </header>
               <div className="mt-5 space-y-6 border-t border-blue-100 pt-5">
                 {entries.length ? (
                   entries.map((entry, index) => (
                     <article
-                      className="journey-stop grid gap-5 border-l-2 border-blue-200 pl-5 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,0.8fr)] lg:gap-8"
+                      className={`journey-stop grid gap-4 border-l-2 border-blue-200 pl-5 ${visuals[entry.id] ? "lg:grid-cols-[minmax(0,1fr)_minmax(18rem,0.7fr)] lg:gap-8" : ""}`}
                       key={entry.id}
                     >
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2 text-sm font-semibold text-blue-700">
-                          <Clock3 size={16} />
+                          <Clock3 size={16} aria-hidden="true" />
                           {entry.start_time.slice(0, 5)}–
                           {entry.end_time.slice(0, 5)}{" "}
                           <span className="text-slate-500">·</span> {labels.stop}{" "}
@@ -853,7 +873,7 @@ function PlanView({
                         <p className="mt-1 text-slate-600">
                           {entry.place.description}
                         </p>
-                        <div className="mt-3 flex flex-wrap gap-2 text-xs font-semibold">
+                        <div className="mt-3 flex flex-wrap gap-2 text-sm font-semibold">
                           <span className="rounded-full bg-blue-100 px-3 py-1 text-blue-800">
                             {labels.visit} ~
                             {entry.place.visit_minutes_estimate} {labels.minutes}
@@ -862,7 +882,7 @@ function PlanView({
                             {labels.travel} ~
                             {entry.place.travel_minutes_estimate} {labels.minutes}
                           </span>
-                          <span className="rounded-full bg-blue-50 px-3 py-1 text-slate-700">
+                          <span className={`rounded-full px-3 py-1 ${entry.place.opening_hours_verified ? "bg-blue-50 text-slate-700" : "bg-amber-50 text-amber-900"}`}>
                             {labels.hours}:{" "}
                             {entry.place.opening_hours_verified
                               ? entry.place.opening_hours
@@ -874,20 +894,26 @@ function PlanView({
                             {entry.notes}
                           </p>
                         )}
-                        <div className="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-sm">
-                          {entry.place.source_references.map((source) => (
-                            <a
-                              className="inline-flex items-center gap-1 break-words font-semibold text-blue-700 underline decoration-blue-200 underline-offset-4 hover:decoration-blue-700"
-                              key={source.url}
-                              href={source.url}
-                              target="_blank"
-                              rel="noreferrer"
-                            >
-                              {source.title}
-                              <ExternalLink size={14} />
-                            </a>
-                          ))}
-                        </div>
+                        {entry.place.source_references.length > 0 && (
+                          <div className="journey-sources mt-4">
+                            <p className="journey-source-label"><Link2 size={16} aria-hidden="true" />{labels.stopSources}</p>
+                            <ul className="flex flex-wrap gap-2">
+                              {entry.place.source_references.map((source) => (
+                                <li className="min-w-0 max-w-full" key={source.url}>
+                                  <a
+                                    className="journey-source-link"
+                                    href={source.url}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                  >
+                                    <span>{source.title}</span>
+                                    <ExternalLink size={14} className="shrink-0" aria-hidden="true" />
+                                  </a>
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        )}
                       </div>
                       <div className="min-w-0">
                         <Photo
@@ -2679,7 +2705,7 @@ function App() {
     <form
       noValidate
       onSubmit={makePlan}
-      className="departure-form rounded-3xl border border-blue-100 bg-white p-6 sm:p-8"
+      className="departure-form rounded-3xl border border-blue-100 bg-white p-5 sm:p-8"
     >
       <p className="journal-eyebrow mb-3"><MapPin size={16} aria-hidden="true" />{sameDestination ? labels.reviseJourney : labels.yourNextJourney}</p>
       <h2 className="font-heading text-xl font-bold tracking-tight">
@@ -2839,6 +2865,7 @@ function App() {
                 <li key={step} className="guide-flow-item">
                   {step < 5 && <svg className="guide-flow-route" viewBox="0 0 40 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path d="M20 0 C4 20 4 35 20 50 S36 80 20 100" /></svg>}
                   <span className="guide-flow-node font-heading" aria-hidden="true">{String(step).padStart(2, "0")}</span>
+                  <GuideLandscape step={step} />
                   <div className="guide-step rounded-2xl border border-blue-100 bg-white p-5" style={{ animationDelay: `${(step - 1) * 80}ms` }}>
                     <GuideScene step={step} />
                     <h3 className="mt-4 font-heading text-lg font-semibold">{labels[`guideStep${step}Title`]}</h3>
@@ -3174,17 +3201,17 @@ function App() {
         ) : (
           <>
             {!state.plan && <section className="trip-departure grid gap-8 lg:grid-cols-[1.05fr_.95fr] lg:items-center lg:gap-12">
-              <div className="trip-introduction max-w-2xl">
-                <p className="mb-3 inline-flex items-center gap-2 rounded-full bg-blue-50 px-3 py-1 text-sm font-semibold text-blue-700">
+              <div className="trip-introduction explore-story min-w-0">
+                <p className="workspace-trust-badge mb-3 inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-sm font-semibold">
                   <ShieldCheck size={16} />
                   {labels.badge}
                 </p>
                 <h1 className="font-heading text-4xl font-bold leading-tight tracking-tight sm:text-5xl">
                   {labels.heroTitle}
                   <br />
-                  <span className="text-primary">{labels.heroAccent}</span>
+                  <span className="trip-hero-accent">{labels.heroAccent}</span>
                 </h1>
-                <p className="mt-6 max-w-xl border-l-4 border-primary pl-5 text-lg leading-8 text-slate-700">
+                <p className="explore-description mt-4 max-w-xl text-base leading-7 sm:text-lg">
                   {labels.heroDescription}
                 </p>
                 <ExplorationArt />
@@ -3258,7 +3285,7 @@ function App() {
                   </div>}
               />
             ) : (
-              <section className="mt-10 grid min-h-52 place-content-center rounded-3xl border border-dashed border-blue-200 bg-white p-8 text-center text-slate-600 shadow-sm">
+              <section className="workspace-empty mt-8 grid min-h-44 place-content-center rounded-3xl border border-dashed border-blue-200 bg-white p-7 text-center text-slate-600 shadow-sm">
                 <Compass className="mx-auto mb-3 text-primary" />
                 <h2 className="font-heading text-xl font-bold text-slate-900">
                   {labels.emptyTitle}
