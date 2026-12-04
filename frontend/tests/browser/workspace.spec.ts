@@ -171,7 +171,7 @@ test("itinerary creation shows server stage percentage until completion", async 
   await expect(page.getByRole("heading", { name: "Hà Nội" })).toBeVisible();
 });
 
-test("itinerary revision shows stage percentage with prior plan until completion", async ({ page }) => {
+test("itinerary revision shows stage percentage with prior plan until completion", async ({ page }, testInfo) => {
   await page.clock.setFixedTime(new Date("2026-11-30T12:00:00Z"));
   await page.emulateMedia({ reducedMotion: "reduce" });
   await mockWorkspace(page, { withPlan: true });
@@ -185,7 +185,7 @@ test("itinerary revision shows stage percentage with prior plan until completion
       : phase === "search"
         ? { percent: 45, stage: "tavily_tool" }
         : null,
-    response: phase === "done" ? { status: "committed", message: "Done", validation_issues: [] } : null,
+    response: phase === "done" ? { status: "committed", message: "Đã cập nhật lịch trình Hà Nội thành 2 ngày.", validation_issues: [] } : null,
     conversation: [],
   });
   await page.unroute("**/api/session");
@@ -219,6 +219,16 @@ test("itinerary revision shows stage percentage with prior plan until completion
   phase = "done";
   await expect(progress).toHaveCount(0);
   await expect(page.getByText("v2", { exact: true })).toBeVisible();
+  const result = page.getByRole("status").filter({ hasText: "Đã cập nhật lịch trình Hà Nội thành 2 ngày." });
+  const tip = page.getByText(/Dùng chat để sửa điểm dừng/);
+  await expect(result).toBeVisible();
+  await expect(tip).toHaveCount(1);
+  await expect(result.getByText(/Dùng chat để sửa điểm dừng/)).toHaveCount(0);
+  const resultBox = (await result.boundingBox())!;
+  const tipBox = (await tip.boundingBox())!;
+  expect(tipBox.y).toBeGreaterThanOrEqual(resultBox.y + resultBox.height);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.screenshot({ path: testInfo.outputPath("revision-artwork.png"), fullPage: testInfo.project.name === "mobile-chromium" });
 });
 
 test("chat pending state does not show itinerary percentage", async ({ page }) => {
@@ -250,9 +260,17 @@ test("trip selector precedes current plan and keeps it on cancelled new trip", a
   await page.route("**/api/turns", (route) => { calls.push("turn"); return route.fulfill({ contentType: "application/json", body: '{"accepted":true}' }); });
   await page.goto("/");
   const form = page.locator("form.departure-form");
-  const guide = page.getByRole("complementary", { name: "Điều chỉnh chuyến đi" });
+  const guide = page.getByRole("figure", { name: "Minh họa hành trình khám phá" });
   await expect(form.getByText("Lịch trình hiện tại")).toBeVisible();
-  await expect(guide.getByText(/Đổi điểm đến sẽ bắt đầu chuyến đi mới/)).toBeVisible();
+  await expect(form.getByText(/Giữ điểm đến để đổi ngày hoặc số ngày/)).toBeVisible();
+  const map = guide.locator("svg.revision-landscape");
+  await expect(map).toBeVisible();
+  await expect(map).toHaveAttribute("aria-hidden", "true");
+  await expect(map.locator("path[stroke-dasharray]")).toHaveCount(1);
+  await expect(guide).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await expect(guide).toHaveCSS("background-image", "none");
+  await expect(guide.locator("img")).toHaveCount(0);
+  await expect(guide.getByText(/Dùng chat để sửa điểm dừng/)).toHaveCount(0);
   const formBox = (await form.boundingBox())!;
   const guideBox = (await guide.boundingBox())!;
   if (page.viewportSize()!.width >= 1024) {
@@ -288,6 +306,7 @@ test("trip selector precedes current plan and keeps it on cancelled new trip", a
     await page.evaluate(() => window.scrollTo(0, 0));
   }
   await form.getByLabel("Điểm đến").fill("Huế");
+  await expect(form.getByText(/Đổi điểm đến sẽ bắt đầu chuyến đi mới/)).toBeVisible();
   page.once("dialog", (dialog) => dialog.dismiss());
   await form.getByRole("button", { name: "Tạo chuyến đi mới" }).click();
   await expect(page.getByRole("heading", { name: "Hà Nội" })).toBeVisible();
@@ -320,7 +339,8 @@ test("English version form hydrates from current plan", async ({ page }) => {
   await mockWorkspace(page, { withPlan: true, language: "en" });
   await page.goto("/");
   const form = page.locator("form.departure-form");
-  await expect(page.getByRole("complementary", { name: "Adjust your trip" })).toBeVisible();
+  await expect(page.getByRole("figure", { name: "Exploration illustration" })).toBeVisible();
+  await expect(page.getByText(/Use chat to edit stops/)).toBeVisible();
   await expect(form.getByLabel("Destination")).toHaveValue("Hà Nội");
   await expect(form.getByRole("button", { name: "Start date" }).locator("#start-date-value")).toHaveText("December 1, 2026");
   await expect(form.getByRole("button", { name: "Create new version" })).toBeDisabled();
@@ -923,12 +943,10 @@ test("workspace layout fits representative widths with reduced motion", async ({
       const overlapX = Math.min(save!.x + save!.width, chat!.x + chat!.width) - Math.max(save!.x, chat!.x);
       const overlapY = Math.min(save!.y + save!.height, chat!.y + chat!.height) - Math.max(save!.y, chat!.y);
       expect(overlapX <= 0 || overlapY <= 0, "chat launcher must not cover the save action").toBe(true);
-      for (const step of await page.getByRole("complementary", { name: "Adjust your trip" }).locator("li p").all()) {
-        const text = (await step.boundingBox())!;
-        const textOverlapX = Math.min(text.x + text.width, chat!.x + chat!.width) - Math.max(text.x, chat!.x);
-        const textOverlapY = Math.min(text.y + text.height, chat!.y + chat!.height) - Math.max(text.y, chat!.y);
-        expect(textOverlapX <= 0 || textOverlapY <= 0, "chat launcher must not cover guide text").toBe(true);
-      }
+      const tip = (await page.locator(".revision-result-tip span").boundingBox())!;
+      const textOverlapX = Math.min(tip.x + tip.width, chat!.x + chat!.width) - Math.max(tip.x, chat!.x);
+      const textOverlapY = Math.min(tip.y + tip.height, chat!.y + chat!.height) - Math.max(tip.y, chat!.y);
+      expect(textOverlapX <= 0 || textOverlapY <= 0, "chat launcher must not cover the relocated tip").toBe(true);
       await expect(page.locator("button.fixed[aria-controls='chat-panel']")).toBeVisible();
     }
     if (width === 768) {

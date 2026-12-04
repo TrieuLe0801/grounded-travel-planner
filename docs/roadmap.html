@@ -155,6 +155,9 @@
 
   <p>Ollama thinking is explicitly disabled through ChatOllama reasoning=False; output budgets are unchanged. A direct synthetic live probe with think=False returned valid JSON, no thinking, done_reason=stop and 5 generated tokens at a 128-token cap. This is not deployed-app acceptance.</p>
 
+  <p>2026-12-04: The current-trip editor shows a folded-map illustration with a
+    dashed trail and destination pin. Form guidance sits by the action; the chat/save
+    tip follows the result. Pending progress does not move the itinerary.</p>
   <p>2026-12-03: The current-trip editor now pairs its form with bilingual guidance on desktop. Revision progress stays in the guidance area so the itinerary does not shift while pending; the desktop create button is larger. Mocked browser checks passed 88 with six intentional viewport skips. Frontend check/build and Python quality checks passed; 314 offline tests passed with one optional PostgreSQL skip. Live and deployed behavior remain unverified.</p>
 
   <p>2026-11-30: Coordinator, Planner and Chat provider requests now allow up to 120 seconds through OpenAI and Ollama. This per-request timeout is not a total-turn deadline. Offline checks passed 314 tests with one optional PostgreSQL skip; Python quality checks passed. Live timeout behavior remains unverified.</p>
