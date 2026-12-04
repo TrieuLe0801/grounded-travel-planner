@@ -1009,3 +1009,23 @@ test("Vietnamese create action stays clear of chat launcher at phone width", asy
   }
   await page.screenshot({ path: testInfo.outputPath("workspace-390-vi.png"), fullPage: true });
 });
+
+test("day headings show localized dates and stops and evidence remains touch-friendly", async ({ page }, testInfo) => {
+  await mockWorkspace(page, { withPlan: true, dayCount: 2, language: "en", withPhoto: false });
+  await page.goto("/");
+  const first = page.locator("#itinerary-day-1");
+  const second = page.locator("#itinerary-day-2");
+  await expect(first.locator("time[datetime='2026-12-01']")).toHaveText("December 1, 2026");
+  await expect(second.locator("time[datetime='2026-12-02']")).toHaveText("December 2, 2026");
+  await expect(first.getByText("1 stop", { exact: true })).toBeVisible();
+  await expect(second.getByText("0 stops", { exact: true })).toBeVisible();
+  await expect(first.getByText("Sources", { exact: true })).toBeVisible();
+  const source = first.getByRole("link", { name: /Nguồn kiểm thử/ });
+  await expect(source).toHaveAttribute("href", plan.entries[0]!.place.source_references[0]!.url);
+  expect((await source.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+  await expect(page.getByRole("navigation", { name: "Navigate itinerary by day" })).toHaveCSS("position", "sticky");
+  await page.locator(".journey-journal").screenshot({
+    path: testInfo.outputPath("itinerary-evidence.png"),
+    animations: "disabled",
+  });
+});
