@@ -28,18 +28,21 @@ This log summarizes durable decisions and recent delivery. The [charter](../proj
   and atomic provider admission. Each model call reserves a conservative input
   bound and maximum output tokens; one durable host-shared daily/monthly
   aggregate covers all roles, fallback attempts and repairs. Tavily calls have
-  a separate aggregate cap. Network keys
-  use normalized IPv4/IPv6 prefixes and an ephemeral keyed digest. Forwarded
-  address chains are accepted only from explicitly trusted proxies. Focused
-  API/runner/archive tests passed 45 checks; a focused browser run passed six
-  checks with two expected mobile-project skips; frontend check/build passed.
-  Full offline verification passed 320 tests with one optional PostgreSQL
-  skip; isort, Black, flake8, Ruff, frontend check/build passed. Mocked
-  Playwright passed 93 checks with seven intentional mobile-project skips.
-  Live provider calls, proxy configuration, multi-host budget sharing and
-  deployment were not tested. Host-local counters persist across restarts but
-  cannot coordinate separate hosts. Shared proxies can group visitors unless
-  trusted client addresses are available.
+  a separate aggregate cap. Network keys use normalized IPv4/IPv6 prefixes and
+  an ephemeral keyed digest. Forwarded address chains are accepted only from
+  explicitly trusted proxies. Full offline verification passed 324 tests with
+  one optional PostgreSQL skip; Python quality checks passed. Frontend check
+  and build passed; mocked Playwright passed 93 checks with seven intentional
+  mobile-project skips. Live provider calls, proxy configuration, multi-host
+  budget sharing and deployment were not tested. Host-local counters cannot
+  coordinate separate hosts. Shared proxies can group visitors unless trusted
+  client addresses are available.
+
+- **2026-12-04 — Trip revision illustration:** Use an abstract folded map with
+  a dashed trail and pin, not a geographic route. Put the bilingual chat/save
+  tip under the turn result and keep contextual guidance by the form action.
+  The pending overlay still leaves the existing itinerary in place. Verified
+  with mocked Chromium on desktop and mobile; deployed behavior was not checked.
 
 - **2026-12-04 — Event-triggered Mac deployment:** A `main` push deploys only after the same workflow's hosted verification succeeds, using a designated self-hosted Apple Silicon runner. The deploy script requires the local gate and refuses dirty or commit-mismatched GitHub workspaces; it retains the existing app-only health-check/rollback and database/schema gates. Activation remains pending runner registration, protected host configuration and disabling the legacy poller. No live deployment was run.
 - **2026-12-03 — Trip editor layout and progress:** The current-trip form now has concise bilingual guidance beside it on desktop and stacks on smaller screens. Revision progress occupies the guidance area without moving the itinerary; the desktop create button is larger. A browser probe found a 154.4 px plan shift before the change, and the reduced-motion geometry regression passed afterward on desktop and mobile. Mocked Playwright passed 88 checks with six intentional viewport skips; frontend check/build, 314 offline tests with one optional PostgreSQL skip, and Python quality checks passed. Live account, provider and deployed behavior were not tested.
