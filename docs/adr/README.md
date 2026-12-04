@@ -22,7 +22,7 @@ Tavily graph tool node; ADR 0013 defines the session-scoped bilingual UI locale.
 ADR 0014 permits only explicitly saved, validated tour snapshots. ADR 0015
 moves that archive from embedded SQLite to a PostgreSQL Compose container;
 live plan and conversation state remain session-only.
-ADR 0019 defines CI and gated application deployment. Data migrations remain
+ADR 0019 defines CI and event-triggered, gated application deployment. Data migrations remain
 explicit. ADR 0020 bounds model output and request work and records redacted
 usage telemetry. ADR 0021 requires verified account access for private planner
 features. ADR 0022 records the managed public-ingress decision. ADR 0023 adds

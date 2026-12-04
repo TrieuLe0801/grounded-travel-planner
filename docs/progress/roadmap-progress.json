@@ -72,9 +72,9 @@
   ],
   "notes": "This file is a compact roadmap summary, not an independent source of product policy or runtime verification. See PROJECT_STATUS.md, docs/project-charter.md, accepted ADRs and CI/experiment records.",
   "development_workflow": {
-    "updated": "2026-11-21",
-    "summary": "Five project skills and five development roles. CI configuration targets main pushes and uses repository-wide flake8; the main ruleset requires the GitHub Actions verify check. The Mac poller tracks main with its local deployment gate enabled, and waits for a successful push CI run before app-only deployment.",
-    "verification": "CI/CD local checks passed: 267 offline tests, Python quality, frontend check/build, 46 mocked browser checks, Compose configuration, Mac deployment preflight and diff check. One optional PostgreSQL test and two duplicate viewport sweeps skipped. The installed poller reported current main push CI pending and left checkout, app image and healthy PostgreSQL unchanged. Edited workflow has not reached main; no live deploy."
+    "updated": "2026-12-04",
+    "summary": "Five project skills and five development roles. CI targets main pushes and requires hosted verification before a self-hosted Apple Silicon Mac deploy job can update the app service. The host gate, database/schema checks, exact commit check and clean-workspace check remain required. Disable the legacy poller before runner activation.",
+    "verification": "Source and documentation updated. No live deployment or host activation was performed. Runner registration, protected host configuration, database readiness and disabling the legacy polling LaunchAgent remain manual prerequisites."
   },
   "latest_trace_and_model_checks": {
     "date": "2026-11-26",
