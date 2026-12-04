@@ -64,7 +64,10 @@ and an amber destination pin. Fit the complete illustration within its column,
 or below the form on tablets, without cropping. Hide it below 640 px so
 the itinerary follows the form without an empty illustration slot. It is
 decoration, not a real map, route, or destination photo.
-Show revision progress over the illustration where visible; on phones, use
-the disabled form action area. Keep the existing itinerary in place. Keep form-specific guidance next to the form action and the
-chat/save tip directly after the turn result (or above the itinerary when
-no result is shown). Do not include the UI tip in generated reply text.
+On desktop, show the full-width revision progress card after the chat/save
+tip and before the existing itinerary. Use the same card as initial creation
+and keep the map unobstructed. On tablets, show progress over the illustration;
+on phones, use the disabled form action area. Keep form-specific guidance next
+to the form action and the chat/save tip directly after the turn result (or
+above the itinerary when no result is shown). Do not include the UI tip in
+generated reply text.

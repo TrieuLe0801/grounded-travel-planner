@@ -3234,7 +3234,7 @@ function App() {
               {departureForm}
               <figure className="revision-artwork hidden sm:block" aria-label={labels.revisionIllustration}>
                 <RevisionLandscape />
-                {itineraryProgress && <div className="revision-artwork-progress">{itineraryProgress}</div>}
+                {itineraryProgress && <div className="revision-artwork-progress lg:hidden">{itineraryProgress}</div>}
               </figure>
             </section>}
             {requestError && lastTurnSource !== "chat" && (
@@ -3259,6 +3259,7 @@ function App() {
                 <span>{labels.revisionGuideChat}</span>
               </p>
             )}
+            {state.plan && itineraryProgress && <div className="mt-3 hidden lg:block">{itineraryProgress}</div>}
             {state.plan ? (
               <PlanView
                   plan={state.plan}
