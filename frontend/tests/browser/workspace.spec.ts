@@ -352,7 +352,12 @@ test("English version form hydrates from current plan", async ({ page }) => {
   await mockWorkspace(page, { withPlan: true, language: "en" });
   await page.goto("/");
   const form = page.locator("form.departure-form");
-  await expect(page.getByRole("figure", { name: "Exploration illustration" })).toBeVisible();
+  const map = page.getByRole("figure", { name: "Exploration illustration" });
+  if (page.viewportSize()!.width < 640) {
+    await expect(map).toHaveCount(0);
+  } else {
+    await expect(map).toBeVisible();
+  }
   await expect(page.getByText(/Use chat to edit stops/)).toBeVisible();
   await expect(form.getByLabel("Destination")).toHaveValue("Hà Nội");
   await expect(form.getByRole("button", { name: "Start date" }).locator("#start-date-value")).toHaveText("December 1, 2026");
