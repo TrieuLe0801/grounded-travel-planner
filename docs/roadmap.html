@@ -123,6 +123,13 @@
   the host deployment gate. Activation is pending runner setup, protected host
   configuration and disabling the legacy polling LaunchAgent; no deployment
   was performed.</p>
+  <p>The first main-push deployment after PR #70 built successfully but the new
+  container exited because its non-root app user could not create the default
+  provider-admission database under <code>/app</code>. The deploy script
+  restored the prior image. The runtime image now provides an app-owned data
+  directory backed by a persistent Compose volume. Safe local container
+  verification reached healthy and returned HTTP 200; production remains on
+  the prior image pending review and a later authorized deploy.</p>
   <p>Five project skills and five roles now exist. The new requirement
   clarification skill supports focused questions for blocking decisions and
   deep interviews when requested. Runtime and product acceptance are unchanged.</p>

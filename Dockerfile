@@ -66,10 +66,13 @@ COPY scripts/migrate_saved_tours_to_postgres.py /app/scripts/migrate_saved_tours
 COPY scripts/migrate_saved_tours_account_ownership.py /app/scripts/migrate_saved_tours_account_ownership.py
 
 RUN groupadd --gid 10001 app \
-    && useradd --create-home --uid 10001 --gid app app
+    && useradd --create-home --uid 10001 --gid app app \
+    && mkdir -p /var/lib/grounded-travel-planner \
+    && chown app:app /var/lib/grounded-travel-planner
 
 ENV HOME=/home/app \
-    GTP_FRONTEND_DIST=/app/frontend/dist
+    GTP_FRONTEND_DIST=/app/frontend/dist \
+    GTP_PROVIDER_BUDGET_DB_PATH=/var/lib/grounded-travel-planner/provider_admission.sqlite
 
 USER app
 

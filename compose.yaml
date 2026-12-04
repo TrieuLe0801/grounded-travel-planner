@@ -31,6 +31,7 @@ services:
       GTP_SAVED_TOURS_POSTGRES_DATABASE: travel_planner
       GTP_SAVED_TOURS_POSTGRES_USER: travel_planner
       GTP_SAVED_TOURS_POSTGRES_PASSWORD: ${GTP_SAVED_TOURS_POSTGRES_PASSWORD:?Set GTP_SAVED_TOURS_POSTGRES_PASSWORD in .env}
+      GTP_PROVIDER_BUDGET_DB_PATH: /var/lib/grounded-travel-planner/provider_admission.sqlite
       GTP_AUTH0_M2M_CLIENT_ID: ${GTP_AUTH0_M2M_CLIENT_ID:-}
       GTP_AUTH0_M2M_CLIENT_SECRET: ${GTP_AUTH0_M2M_CLIENT_SECRET:-}
       GTP_AUTH0_MGMT_API_AUDIENCE: ${GTP_AUTH0_MGMT_API_AUDIENCE:-}
@@ -45,6 +46,8 @@ services:
     networks:
       - default
       - public-ingress
+    volumes:
+      - provider-admission-data:/var/lib/grounded-travel-planner
     stop_grace_period: 10s
 
   migrate-saved-tours:
@@ -95,6 +98,7 @@ services:
 volumes:
   ollama-models:
   saved-tours-data:
+  provider-admission-data:
 
 networks:
   public-ingress:

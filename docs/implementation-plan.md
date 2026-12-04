@@ -3,6 +3,19 @@
 Status: Active
 Last updated: 2026-12-04
 
+## Implemented update: runtime image health failure — 2026-12-04
+
+Main deploy run 47326659935 built successfully but its new app container exited
+during startup. Reproduction with the runtime image and safe local settings
+showed `ProviderCallBudget.from_environment()` trying to create
+`/app/.local/provider_admission.sqlite` as the non-root app user, which raised
+`PermissionError`. The image now provisions an app-owned runtime data directory;
+Compose stores provider admission data there in a persistent named volume. A
+safe local runtime image reached Docker `healthy` and returned HTTP 200. The
+offline suite passed 330 tests with one optional PostgreSQL test skipped;
+isort, Black, flake8 and Ruff passed. The failed production rollout restored
+the prior image; this fix has not been deployed.
+
 This plan tracks remaining acceptance and concise changes that affect it.
 Product requirements and accepted architecture are defined in the
 [project charter](project-charter.md) and [ADRs](adr/README.md).
