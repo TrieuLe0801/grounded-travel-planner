@@ -57,7 +57,7 @@ def test_svg_copies_compiled_topology_including_repair_loop() -> None:
         "__start__",
         "coordinator_route",
         "planner_prepare",
-        "tavily_tool",
+        "search_tools",
         "planner_delegate",
         "validate_candidate",
         "chat_respond",
@@ -65,15 +65,15 @@ def test_svg_copies_compiled_topology_including_repair_loop() -> None:
     } <= identifiers
     assert ("coordinator_route", "planner_prepare", True) in edge_pairs
     assert ("coordinator_route", "chat_respond", True) in edge_pairs
-    assert ("planner_prepare", "tavily_tool", True) in edge_pairs
-    assert ("tavily_tool", "planner_delegate", True) in edge_pairs
-    assert ("tavily_tool", "chat_respond", True) in edge_pairs
+    assert ("planner_prepare", "search_tools", True) in edge_pairs
+    assert ("search_tools", "planner_delegate", True) in edge_pairs
+    assert ("search_tools", "chat_respond", True) in edge_pairs
     assert ("planner_delegate", "validate_candidate", True) in edge_pairs
     assert ("validate_candidate", "chat_respond", False) in edge_pairs
     assert ("chat_respond", "__end__", True) in edge_pairs
     assert "Coordinator" in svg
     assert "Chat" in svg
-    assert "Tavily tool" in svg
+    assert "Search tools" in svg
     assert "stroke-dasharray" in svg
 
 

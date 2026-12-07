@@ -1,4 +1,4 @@
-"""Offline regression checks for the shared bounded Tavily tool node."""
+"""Offline regression checks for the shared bounded Search tools node."""
 
 from __future__ import annotations
 
@@ -201,11 +201,11 @@ def test_tool_events_are_redacted_and_count_failures_before_attempt() -> None:
     assert response.search_calls == 1
     assert response.current_plan is None
     tool_events = [
-        event for event in trace.events if event[0].startswith("tool.tavily")
+        event for event in trace.events if event[0].startswith("tool.search")
     ]
     assert [event[0] for event in tool_events] == [
-        "tool.tavily.start",
-        "tool.tavily.failure",
+        "tool.search.start",
+        "tool.search.failure",
     ]
     assert all(event[2] == "thread-redacted" for event in tool_events)
     assert tool_events[0][1] == {

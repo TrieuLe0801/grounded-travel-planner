@@ -1,4 +1,4 @@
-# ADR 0012 - Shared Tavily Tool Node
+# ADR 0012 - Shared Search Tool Group
 
 Status: Accepted
 Date: 2026-10-19
@@ -13,20 +13,29 @@ use when a search is needed.
 
 ## Decision
 
-- Add one typed LangGraph node named `tavily_tool`. It is the only runtime node
-  that invokes `PlaceSearchProvider.search_places`.
+- Add one typed LangGraph node named `search_tools`. It is the only runtime
+  node that invokes `PlaceSearchProvider.search_places`.
+- Query Tavily and Brave Search concurrently in `SearchProviderGroup`. Merge
+  normalized results by URL in deterministic Tavily-then-Brave order and stop
+  at the request's result limit. Keep successful provider results if the other
+  provider fails; fail the search only when both fail.
+- Reserve each provider request against its own daily/monthly budget and expose
+  separate usage counts. Keep Tavily's existing limit and add matching Brave
+  limits.
+- Read Brave credentials from `BRAVE_SEARCH_API_KEY`; read optional endpoint
+  override from `BRAVE_SEARCH_ENDPOINT` (defaults to Brave's HTTPS web endpoint).
 - Planner creates a typed `TavilyToolRequest` for grounded plan-change intents.
   Chat creates the same request type from its structured function-call search
   decision. Each request identifies its owner, a query capped at 400 characters
   and a result count capped at eight.
-- Route the request to `tavily_tool`, normalize provider results to trusted
+- Route the request to `search_tools`, normalize provider results to trusted
   `SourceReference` objects, and return them only to the requesting role. The
   tool node never proposes or modifies the canonical plan.
 - Count a search attempt before provider execution, including failed requests.
-  Keep the existing maximum of two combined Planner/Chat Tavily attempts per
+  Keep the existing maximum of two combined Planner/Chat search attempts per
   turn; Chat may request at most one.
-- Emit redacted `tool.tavily.start`, `tool.tavily.success` and
-  `tool.tavily.failure` LangSmith events with the requester, result count where
+- Emit redacted `tool.search.start`, `tool.search.success` and
+  `tool.search.failure` LangSmith events with the requester, result count where
   available and the same session `thread_id`. Do not include search queries,
   conversation history or secrets in these event payloads.
 - Keep each graph turn to at most eight graph nodes and one Planner repair.
@@ -49,14 +58,14 @@ use when a search is needed.
 
 ## Consequences
 
-- The compiled architecture image now shows the actual shared Tavily execution
+- The compiled architecture image now shows the actual shared search execution
   node and its return paths.
 - LangSmith tool traces identify the request owner and session without copying
   the query into custom event payloads.
 - Planner receives search sources before proposing; Chat receives its sources
   before writing the final response. Chat sources remain response-only and
   cannot enter candidate validation.
-- A factual Chat request may skip Tavily when the graph has no remaining room;
+- A factual Chat request may skip search when the graph has no remaining room;
   in that case Chat must say the current fact could not be verified.
 - The maximum remains eight graph nodes, two shared search attempts and one
   repair per turn.

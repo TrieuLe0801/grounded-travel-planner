@@ -18,6 +18,8 @@ DEFAULT_CONTROLS: dict[str, int | bool] = {
     "monthly_token_limit": 100_000_000,
     "daily_tavily_limit": 10_000,
     "monthly_tavily_limit": 100_000,
+    "daily_brave_limit": 10_000,
+    "monthly_brave_limit": 100_000,
 }
 
 
@@ -69,7 +71,7 @@ class AdminUsageControls:
                 ).fetchone()
                 if row is None:
                     return dict(DEFAULT_CONTROLS), 0
-                return json.loads(row[0]), int(row[1])
+                return {**DEFAULT_CONTROLS, **json.loads(row[0])}, int(row[1])
         except (sqlite3.Error, ValueError, TypeError) as error:
             raise RuntimeError("admin_usage_controls_unavailable") from error
 

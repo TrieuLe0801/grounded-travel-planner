@@ -74,6 +74,24 @@ def test_budget_tracks_only_guest_or_authenticated_aggregate(tmp_path) -> None:
     assert "internal-account-id" not in str(totals)
 
 
+def test_budget_attributes_brave_requests_separately(tmp_path) -> None:
+    budget = ProviderCallBudget(
+        daily_brave_limit=1,
+        monthly_brave_limit=1,
+        database_path=tmp_path / "brave.sqlite",
+    )
+
+    budget.reserve_brave()
+    with pytest.raises(ProviderBudgetExceeded, match="brave_request_budget_exhausted"):
+        budget.reserve_brave()
+
+    totals = budget.snapshot()
+    assert totals["guest_brave_day_used"] == 1
+    assert totals["brave_day_used"] == 1
+    assert totals["brave_day_denied"] == 1
+    assert totals["guest_tavily_day_used"] == 0
+
+
 def test_reduced_admin_limit_blocks_next_reservation(tmp_path) -> None:
     budget = ProviderCallBudget(
         daily_token_limit=20,

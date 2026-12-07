@@ -8,6 +8,12 @@ Active scope is the city/place sightseeing planner in the [charter](docs/project
 
 ## Recent delivery
 
+- 2026-12-07: Added Brave Search beside Tavily behind one shared search tool
+  group. Providers run in parallel; results merge with Tavily priority and URL
+  deduplication. Daily/monthly limits and usage attribution are separate per
+  provider, with admin controls for both. Verification: 335 offline tests
+  passed, one optional PostgreSQL test skipped; isort, Black, flake8, Ruff,
+  frontend check and build passed. Live provider behavior remains unverified.
 - 2026-12-04: Added guest itinerary preview before sign-in. Server bounds guest sessions and turns by trial session and normalized network identity, applies body and queue bounds, and atomically reserves conservative input plus maximum output tokens before every model call. Shared daily/monthly aggregates cover all roles, fallbacks and repairs; separate aggregates cap Tavily calls. Durable host-shared SQLite counters coordinate worker processes and restarts on one host. Saved-tour routes remain account-owned. Multi-host admission, trusted proxy ranges and live provider behavior remain unverified.
 - 2026-12-04: Added protected bilingual Usage & Limits administration on PR #70. It shows reserved model tokens and Tavily calls by guest/account context, global used/remaining and denials, and offers bounded guest pause, network/session/turn and aggregate provider quotas. SQLite settings/audit record actor, time and old/new values; changes apply on later admissions across workers sharing the host store. Old counters remain combined; denial counts remain global. Verification: 329 offline tests passed with one optional PostgreSQL skip; isort, Black, flake8 and Ruff passed; frontend check/build passed; Playwright passed 95 checks with seven intentional mobile viewport skips. Live account, provider and deployed behavior remain unverified.
 

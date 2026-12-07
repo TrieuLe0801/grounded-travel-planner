@@ -191,6 +191,8 @@ def test_admin_usage_controls_authorization_persistence_and_audit(account_app):
             "monthly_token_limit": 5000,
             "daily_tavily_limit": 10,
             "monthly_tavily_limit": 50,
+            "daily_brave_limit": 8,
+            "monthly_brave_limit": 40,
         },
         headers={"X-CSRF-Token": admin_csrf},
     )
@@ -201,6 +203,8 @@ def test_admin_usage_controls_authorization_persistence_and_audit(account_app):
     assert revision == 1
     assert saved["enabled"] is False
     assert saved["daily_token_limit"] == 1000
+    assert saved["daily_brave_limit"] == 8
+    assert admin.get("/api/admin/usage").json()["controls"]["monthly_brave_limit"] == 40
     import sqlite3
 
     with sqlite3.connect(os.environ["GTP_PROVIDER_BUDGET_DB_PATH"]) as connection:
@@ -215,7 +219,7 @@ def test_admin_usage_controls_authorization_persistence_and_audit(account_app):
 
 
 def test_admin_usage_controls_require_csrf_and_reject_invalid_quotas(account_app):
-    _, _, admin, _, _, _, _, _, _ = account_app
+    _, _, admin, _, _, _, admin_csrf, _, _ = account_app
     payload = {
         "enabled": True,
         "max_sessions_per_network": 5,
@@ -225,6 +229,8 @@ def test_admin_usage_controls_require_csrf_and_reject_invalid_quotas(account_app
         "monthly_token_limit": 5000,
         "daily_tavily_limit": 10,
         "monthly_tavily_limit": 50,
+        "daily_brave_limit": 8,
+        "monthly_brave_limit": 40,
     }
     assert admin.put("/api/admin/usage", json=payload).status_code == 403
     assert (
@@ -236,6 +242,16 @@ def test_admin_usage_controls_require_csrf_and_reject_invalid_quotas(account_app
             },
         ).status_code
         == 403
+    )
+    payload.update(daily_token_limit=1000, monthly_token_limit=5000)
+    payload.update(daily_brave_limit=41, monthly_brave_limit=40)
+    assert (
+        admin.put(
+            "/api/admin/usage",
+            json=payload,
+            headers={"X-CSRF-Token": admin_csrf},
+        ).status_code
+        == 422
     )
 
 

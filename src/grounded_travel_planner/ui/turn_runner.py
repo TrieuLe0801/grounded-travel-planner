@@ -23,7 +23,7 @@ from grounded_travel_planner.usage import account_usage_context
 _PLAN_PROGRESS = {
     "coordinator_route": 15,
     "planner_prepare": 25,
-    "tavily_tool": 45,
+    "search_tools": 45,
     "planner_delegate": 75,
     "validate_candidate": 90,
     "chat_respond": 95,

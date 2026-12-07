@@ -52,11 +52,11 @@ proving control of both accounts. Matching email alone never transfers account
 ownership. The app does not store provider passwords.
 
 Administrators also have a protected bilingual Usage & Limits view. It
-separates aggregate reserved model tokens and Tavily calls by guest and
+separates aggregate reserved model tokens and Tavily/Brave calls by guest and
 authenticated turn context, shows global daily/monthly remaining limits and
 denials, and labels reservations as estimates rather than invoice cost. Active
 administrators can pause guest preview and adjust bounded network/session,
-turn, model-token and Tavily quotas. Changes apply server-side to later
+turn, model-token, Tavily and Brave quotas. Changes apply server-side to later
 admissions and record administrator, time and old/new values. The view and
 audit storage retain no raw network address, prompt, credential or guest
 identity. Category counters begin with this control rollout; prior provider
@@ -97,13 +97,14 @@ The runtime has three roles:
   bounded recent session history and produces a short handoff summary in the
   selected language for downstream roles.
 - Planner: proposes every plan change and emits a typed search request when
-  grounded plan recommendations need Tavily research.
+  grounded plan recommendations need grounded search through Tavily and Brave.
 - Chat: writes the final response in the selected language after deterministic
   policy nodes decide whether a candidate can be committed. When current facts
-  are needed and search budget remains, Chat may request one Tavily search and
+  are needed and search budget remains, Chat may request one shared search and
   cite only provider-returned sources; it never proposes or mutates the plan.
-- `tavily_tool`: one shared LangGraph node executes typed search requests from
-  Planner or Chat. It is the only runtime node that calls the search provider,
+- `search_tools`: one shared LangGraph node executes typed search requests from
+  Planner or Chat through cooperating Tavily and Brave providers. It is the
+  only runtime node that calls search providers,
   and returns sources only to the requesting role.
 
 The Coordinator, Planner and Chat roles use supported model providers. Their
@@ -161,7 +162,7 @@ integrates its result exactly once when the chat page polls or is reopened.
 - Format app-rendered dates in the selected UI locale while keeping date values
   language-independent in session and API data.
 - Ordinary chat should not mutate the plan or perform unnecessary search.
-- Bound every turn to 8 graph steps, 2 shared Planner/Chat Tavily calls and 1
+- Bound every turn to 8 graph steps, 2 shared Planner/Chat search calls and 1
   repair attempt. Chat skips search when the remaining graph steps cannot fit
   the tool node and its final response.
 - Keep provider secrets out of model prompts, traces, logs and tracked files.

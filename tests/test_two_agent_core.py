@@ -1349,7 +1349,7 @@ def test_streamed_create_reports_completed_graph_steps_and_matches_invoke() -> N
     assert stages == [
         "coordinator_route",
         "planner_prepare",
-        "tavily_tool",
+        "search_tools",
         "planner_delegate",
         "validate_candidate",
         "chat_respond",
