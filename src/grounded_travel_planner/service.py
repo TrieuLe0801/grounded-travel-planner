@@ -9,14 +9,12 @@ from dotenv import load_dotenv
 
 from grounded_travel_planner.adapters import (
     AdminConfigurableStructuredModel,
-    BravePlaceSearchProvider,
     ChatOpenAIStructuredModel,
     LangSmithTraceSink,
     NoOpTraceSink,
     OllamaStructuredChatModel,
     OpenAIWithOllamaFallbackStructuredModel,
     SearchProviderGroup,
-    TavilyPlaceSearchProvider,
 )
 from grounded_travel_planner.agents import ChatAgent, CoordinatorAgent, PlannerAgent
 from grounded_travel_planner.config import ModelProvider, RuntimeConfig
@@ -198,9 +196,7 @@ class TravelPlannerService:
         chat_model = configurable_model(
             "chat", chat_model, runtime_config.chat_ollama_fallback_model
         )
-        search = SearchProviderGroup(
-            TavilyPlaceSearchProvider(), BravePlaceSearchProvider()
-        )
+        search = SearchProviderGroup.from_environment()
         return cls(
             CoordinatorAgent(coordinator_model),
             PlannerAgent(planner_model),

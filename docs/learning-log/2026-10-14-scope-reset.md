@@ -12,14 +12,10 @@ This log summarizes durable decisions and recent delivery. The [charter](../proj
 ## Recent decisions and delivery
 
 - **2026-12-07 — Brave Search provider:** Added Brave alongside Tavily under
-  one shared `search_tools` graph node. Providers run in parallel; merged
-  results use Tavily priority, URL deduplication and the shared result limit.
-  Separate daily/monthly budgets and admin usage controls track each provider.
-  Offline checks cover endpoint configuration, source normalization, parallel
-  dispatch, partial failure, deduplication and provider budget attribution.
-  Full offline verification passed 335 tests with one optional PostgreSQL
-  skip; isort, Black, flake8, Ruff, frontend check and build passed. Live
-  provider behavior remains unverified.
+  one shared `search_tools` graph node. The rollout uses Brave only when
+  explicitly enabled after confirming storage rights, and only if Tavily
+  cannot fill the requested result slots. Per-provider limits and usage
+  counts are independent. Live provider behavior remains unverified.
 
 - **2026-12-04 — Runtime image health failure:** Main deploy run 47326659935
   built but its new app container exited during startup, and the deploy script

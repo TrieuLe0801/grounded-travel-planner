@@ -67,6 +67,7 @@ def _as_sources(
             title=item.title,
             url=item.url,
             snippet=item.snippet,
+            provider=item.provider,
             retrieval_query=request.query,
             supports_opening_hours=item.supports_opening_hours,
         )

@@ -84,8 +84,10 @@ class ProviderCallBudget:
 
     @classmethod
     def from_environment(cls) -> ProviderCallBudget:
-        def read(name: str, default: int) -> int:
+        def read(name: str, default: int, *, blank_is_unset: bool = False) -> int:
             raw = os.getenv(name, str(default))
+            if blank_is_unset and not raw.strip():
+                return default
             try:
                 value = int(raw)
             except ValueError as error:
@@ -105,8 +107,12 @@ class ProviderCallBudget:
             ),
             daily_tavily_limit=read("GTP_TAVILY_REQUEST_LIMIT_DAILY", 10_000),
             monthly_tavily_limit=read("GTP_TAVILY_REQUEST_LIMIT_MONTHLY", 100_000),
-            daily_brave_limit=read("GTP_BRAVE_REQUEST_LIMIT_DAILY", 10_000),
-            monthly_brave_limit=read("GTP_BRAVE_REQUEST_LIMIT_MONTHLY", 100_000),
+            daily_brave_limit=read(
+                "GTP_BRAVE_REQUEST_LIMIT_DAILY", 10_000, blank_is_unset=True
+            ),
+            monthly_brave_limit=read(
+                "GTP_BRAVE_REQUEST_LIMIT_MONTHLY", 100_000, blank_is_unset=True
+            ),
             database_path=os.getenv(
                 "GTP_PROVIDER_BUDGET_DB_PATH",
                 str(Path.cwd() / ".local" / "provider_admission.sqlite"),

@@ -211,3 +211,21 @@ def test_over_budget_ollama_never_invokes_provider(
     with pytest.raises(ProviderBudgetExceeded):
         model.generate_structured("input", _Reply)
     assert calls == 0
+
+
+def test_blank_brave_limits_use_defaults_without_a_key(monkeypatch, tmp_path):
+    monkeypatch.delenv("BRAVE_SEARCH_API_KEY", raising=False)
+    monkeypatch.setenv("GTP_BRAVE_REQUEST_LIMIT_DAILY", "")
+    monkeypatch.setenv("GTP_BRAVE_REQUEST_LIMIT_MONTHLY", " ")
+    monkeypatch.setenv("GTP_PROVIDER_BUDGET_DB_PATH", str(tmp_path / "budget.sqlite"))
+
+    totals = ProviderCallBudget.from_environment().snapshot()
+    assert totals["brave_day_remaining"] == 10_000
+    assert totals["brave_month_remaining"] == 100_000
+
+
+@pytest.mark.parametrize("invalid", ["invalid", "0", "-1"])
+def test_invalid_explicit_brave_limits_are_still_rejected(monkeypatch, invalid):
+    monkeypatch.setenv("GTP_BRAVE_REQUEST_LIMIT_DAILY", invalid)
+    with pytest.raises(ValueError, match="GTP_BRAVE_REQUEST_LIMIT_DAILY"):
+        ProviderCallBudget.from_environment()

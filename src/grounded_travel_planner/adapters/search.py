@@ -3,7 +3,6 @@
 import json
 import os
 import re
-from concurrent.futures import ThreadPoolExecutor, as_completed
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urlparse
 from urllib.request import Request, urlopen
@@ -120,8 +119,10 @@ class BravePlaceSearchProvider(PlaceSearchProvider):
     ) -> list[SearchResult]:
         del thread_id  # Brave API has no request metadata requirement.
         api_key = self._api_key or os.getenv("BRAVE_SEARCH_API_KEY")
-        endpoint = self._endpoint or os.getenv(
-            "BRAVE_SEARCH_ENDPOINT", "https://api.search.brave.com/res/v1/web/search"
+        endpoint = (
+            self._endpoint
+            or os.getenv("BRAVE_SEARCH_ENDPOINT", "").strip()
+            or "https://api.search.brave.com/res/v1/web/search"
         )
         if not api_key:
             raise ProviderError("Brave Search is not configured")
@@ -147,10 +148,27 @@ class BravePlaceSearchProvider(PlaceSearchProvider):
 
 
 class SearchProviderGroup(PlaceSearchProvider):
-    """Query configured search providers and merge their normalized results."""
+    """Use Tavily first; consult Brave only for missing unique results."""
 
-    def __init__(self, tavily: PlaceSearchProvider, brave: PlaceSearchProvider) -> None:
-        self.providers = (tavily, brave)
+    def __init__(
+        self, tavily: PlaceSearchProvider, brave: PlaceSearchProvider | None = None
+    ) -> None:
+        self.providers = (tavily,) if brave is None else (tavily, brave)
+
+    @classmethod
+    def from_environment(cls) -> "SearchProviderGroup":
+        # The planner may save citations. A key alone does not permit that.
+        allow_persistence = (
+            os.getenv("GTP_BRAVE_SEARCH_ALLOW_PERSISTENCE", "").strip().lower()
+            == "true"
+        )
+        api_key = os.getenv("BRAVE_SEARCH_API_KEY", "").strip()
+        brave = (
+            BravePlaceSearchProvider(api_key=api_key)
+            if allow_persistence and api_key
+            else None
+        )
+        return cls(TavilyPlaceSearchProvider(), brave)
 
     def set_provider_budget(self, budget: ProviderCallBudget) -> None:
         for provider in self.providers:
@@ -165,36 +183,22 @@ class SearchProviderGroup(PlaceSearchProvider):
         max_results: int,
         thread_id: str,
     ) -> list[SearchResult]:
+        if max_results <= 0:
+            return []
         results: list[SearchResult] = []
         errors: list[str] = []
-        successful_providers = 0
+        succeeded = False
         seen: set[str] = set()
-        with ThreadPoolExecutor(max_workers=len(self.providers)) as executor:
-            futures = {
-                executor.submit(
-                    provider.search_places,
-                    query,
-                    max_results=max_results,
-                    thread_id=thread_id,
-                ): provider
-                for provider in self.providers
-            }
-            found_by_provider = []
-            for future in as_completed(futures):
-                provider = futures[future]
-                provider_name = type(provider).__name__
-                try:
-                    found_by_provider.append((provider_name, future.result()))
-                    successful_providers += 1
-                except Exception as error:  # noqa: BLE001 - isolate provider failures
-                    errors.append(f"{provider_name}: {sanitize_error(error)}")
-        priority = {
-            type(provider).__name__: index
-            for index, provider in enumerate(self.providers)
-        }
-        for _provider_name, found in sorted(
-            found_by_provider, key=lambda item: priority[item[0]]
-        ):
+        # Keep reservations on the caller thread so account usage stays attached.
+        for provider in self.providers:
+            try:
+                found = provider.search_places(
+                    query, max_results=max_results, thread_id=thread_id
+                )
+                succeeded = True
+            except Exception as error:  # noqa: BLE001 - isolate provider failures
+                errors.append(f"{type(provider).__name__}: {sanitize_error(error)}")
+                continue
             for item in found:
                 canonical_url = str(item.url).rstrip("/")
                 if canonical_url in seen:
@@ -203,7 +207,7 @@ class SearchProviderGroup(PlaceSearchProvider):
                 results.append(item)
                 if len(results) >= max_results:
                     return results
-        if successful_providers == 0 and errors:
+        if not succeeded and errors:
             raise ProviderError("Search providers failed: " + "; ".join(errors))
         return results
 
@@ -239,6 +243,7 @@ def _normalize_results(raw_results: object) -> list[SearchResult]:
                     snippet=content[:SEARCH_SNIPPET_MAX_LENGTH] or None,
                     score=item.get("score"),
                     supports_opening_hours=supports_hours,
+                    provider="brave",
                 )
             )
         except (TypeError, ValueError):

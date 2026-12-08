@@ -15,15 +15,21 @@ use when a search is needed.
 
 - Add one typed LangGraph node named `search_tools`. It is the only runtime
   node that invokes `PlaceSearchProvider.search_places`.
-- Query Tavily and Brave Search concurrently in `SearchProviderGroup`. Merge
-  normalized results by URL in deterministic Tavily-then-Brave order and stop
-  at the request's result limit. Keep successful provider results if the other
-  provider fails; fail the search only when both fail.
+- Query Tavily first. Only call Brave Search as a fallback when Tavily fails or
+  returns too few unique URLs. Deduplicate by URL and keep the shared result
+  limit. Keep successful provider results if the other provider fails; fail
+  the search only when all configured providers fail.
+- Keep search on the caller thread so reservations retain the account or
+  guest context. Carry the actual search provider into each source reference.
 - Reserve each provider request against its own daily/monthly budget and expose
   separate usage counts. Keep Tavily's existing limit and add matching Brave
   limits.
 - Read Brave credentials from `BRAVE_SEARCH_API_KEY`; read optional endpoint
   override from `BRAVE_SEARCH_ENDPOINT` (defaults to Brave's HTTPS web endpoint).
+  A key alone does not enable Brave. Set `GTP_BRAVE_SEARCH_ALLOW_PERSISTENCE=true`
+  only after confirming the account's Brave plan permits saving these results
+  in itineraries. Blank optional caps use the application defaults; explicitly
+  configure appropriate caps before enabling Brave.
 - Planner creates a typed `TavilyToolRequest` for grounded plan-change intents.
   Chat creates the same request type from its structured function-call search
   decision. Each request identifies its owner, a query capped at 400 characters
