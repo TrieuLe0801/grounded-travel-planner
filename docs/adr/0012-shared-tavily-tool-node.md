@@ -15,12 +15,14 @@ use when a search is needed.
 
 - Add one typed LangGraph node named `search_tools`. It is the only runtime
   node that invokes `PlaceSearchProvider.search_places`.
-- Query Tavily first. Only call Brave Search as a fallback when Tavily fails or
-  returns too few unique URLs. Deduplicate by URL and keep the shared result
-  limit. Keep successful provider results if the other provider fails; fail
-  the search only when all configured providers fail.
-- Keep search on the caller thread so reservations retain the account or
-  guest context. Carry the actual search provider into each source reference.
+- When Brave is enabled, request results from Tavily and Brave concurrently
+  (at most one call per provider per search). Keep Tavily primary, reserve up
+  to two of eight slots for Brave results from hostnames Tavily did not return,
+  and deduplicate by URL. Unused slots go back to Tavily, or to Brave if Tavily
+  returns too few results. For a one-result search, use Brave only as fallback.
+  Keep the successful provider's results if the other fails.
+- Copy account/guest context separately into each worker so reservations are
+  attributed correctly. Carry the actual provider into each source reference.
 - Reserve each provider request against its own daily/monthly budget and expose
   separate usage counts. Keep Tavily's existing limit and add matching Brave
   limits.

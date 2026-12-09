@@ -9,8 +9,9 @@ Active scope is the city/place sightseeing planner in the [charter](docs/project
 ## Recent delivery
 
 - 2026-12-07: Added Brave Search beside Tavily behind one shared search tool
-  group. Tavily runs first; Brave is an opt-in fallback and requires confirming
-  that saved-tour storage is permitted. Results preserve search provenance.
+  group. Tavily stays primary; once opted in, Brave contributes distinct
+  sources even if Tavily has enough URLs. Confirm saved-tour storage rights
+  before enabling Brave. Results preserve search provenance.
   Daily/monthly limits and guest/account usage are tracked per provider.
   Live provider behavior remains unverified.
 - 2026-12-04: Added guest itinerary preview before sign-in. Server bounds guest sessions and turns by trial session and normalized network identity, applies body and queue bounds, and atomically reserves conservative input plus maximum output tokens before every model call. Shared daily/monthly aggregates cover all roles, fallbacks and repairs; separate aggregates cap Tavily calls. Durable host-shared SQLite counters coordinate worker processes and restarts on one host. Saved-tour routes remain account-owned. Multi-host admission, trusted proxy ranges and live provider behavior remain unverified.

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from threading import Barrier
 from urllib.parse import parse_qs, urlparse
 
 import pytest
@@ -159,7 +160,7 @@ def test_brave_is_opt_in_after_storage_rights_are_confirmed(
     assert len(SearchProviderGroup.from_environment().providers) == expected
 
 
-def test_fallback_skips_brave_when_tavily_fills_slots() -> None:
+def test_search_group_skips_brave_when_tavily_fills_the_single_slot() -> None:
     class Tavily:
         def search_places(self, *_args, **_kwargs):
             return [_result("https://example.test/hue", "Hue")]
@@ -174,24 +175,75 @@ def test_fallback_skips_brave_when_tavily_fills_slots() -> None:
     ] == ["Hue"]
 
 
-def test_fallback_charges_both_requests_to_the_signed_in_account() -> None:
+def test_parallel_search_attributes_each_request_to_the_correct_scope() -> None:
     budget = ProviderCallBudget()
+    started = Barrier(2, timeout=5)
 
     class Tavily:
         def search_places(self, *_args, **_kwargs):
+            started.wait()
             budget.reserve_tavily()
             return []
 
     class Brave:
         def search_places(self, *_args, **_kwargs):
+            started.wait()
             budget.reserve_brave()
             return [_result("https://example.test/hue", "Hue")]
 
     group = SearchProviderGroup(Tavily(), Brave())
     with account_usage_context("account-1"):
-        group.search_places("Hue", max_results=1, thread_id="thread")
-    group.search_places("Hue", max_results=1, thread_id="guest-thread")
+        assert group.search_places("Hue", max_results=2, thread_id="thread")
+    assert group.search_places("Hue", max_results=2, thread_id="guest-thread")
     totals = budget.snapshot()
     for provider in ("tavily", "brave"):
         assert totals[f"authenticated_{provider}_day_used"] == 1
         assert totals[f"guest_{provider}_day_used"] == 1
+
+
+def test_brave_adds_new_hosts_even_when_tavily_fills_all_slots() -> None:
+    class Tavily:
+        def search_places(self, *_args, **_kwargs):
+            return [
+                _result(f"https://tavily-source.test/{n}", f"Tavily {n}")
+                for n in range(8)
+            ]
+
+    class Brave:
+        def search_places(self, *_args, **_kwargs):
+            return [
+                _result("https://tavily-source.test/0/", "Repeated URL"),
+                _result("https://www.tavily-source.test/other", "Already seen host"),
+                _result("https://new-a.test/one", "New A"),
+                _result("https://www.new-a.test/two", "Same host as A"),
+                _result("https://new-b.test/one", "New B"),
+                _result("https://new-c.test/one", "New C"),
+            ]
+
+    group = SearchProviderGroup(Tavily(), Brave())
+    results = group.search_places("Hue", max_results=8, thread_id="thread")
+    assert [item.title for item in results] == [
+        *(f"Tavily {n}" for n in range(6)),
+        "New A",
+        "New B",
+    ]
+
+
+@pytest.mark.parametrize("brave_fails", [False, True])
+def test_tavily_keeps_slots_when_brave_adds_no_new_hosts(brave_fails: bool) -> None:
+    class Tavily:
+        def search_places(self, *_args, **_kwargs):
+            return [
+                _result("https://a.test/one", "First"),
+                _result("https://a.test/two", "Second"),
+            ]
+
+    class Brave:
+        def search_places(self, *_args, **_kwargs):
+            if brave_fails:
+                raise ProviderError("Brave offline")
+            return [_result("https://www.a.test/three", "Same site")]
+
+    group = SearchProviderGroup(Tavily(), Brave())
+    results = group.search_places("Hue", max_results=2, thread_id="thread")
+    assert [item.title for item in results] == ["First", "Second"]

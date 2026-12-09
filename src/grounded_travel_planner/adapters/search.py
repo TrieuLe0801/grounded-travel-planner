@@ -3,6 +3,8 @@
 import json
 import os
 import re
+from concurrent.futures import ThreadPoolExecutor
+from contextvars import copy_context
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urlparse
 from urllib.request import Request, urlopen
@@ -148,7 +150,7 @@ class BravePlaceSearchProvider(PlaceSearchProvider):
 
 
 class SearchProviderGroup(PlaceSearchProvider):
-    """Use Tavily first; consult Brave only for missing unique results."""
+    """Keep Tavily primary while adding distinct Brave sources when enabled."""
 
     def __init__(
         self, tavily: PlaceSearchProvider, brave: PlaceSearchProvider | None = None
@@ -185,31 +187,78 @@ class SearchProviderGroup(PlaceSearchProvider):
     ) -> list[SearchResult]:
         if max_results <= 0:
             return []
-        results: list[SearchResult] = []
-        errors: list[str] = []
-        succeeded = False
-        seen: set[str] = set()
-        # Keep reservations on the caller thread so account usage stays attached.
-        for provider in self.providers:
+        primary = self.providers[0]
+        secondary = self.providers[1] if len(self.providers) > 1 else None
+
+        def fetch(
+            provider: PlaceSearchProvider,
+        ) -> tuple[list[SearchResult] | None, str | None]:
             try:
-                found = provider.search_places(
-                    query, max_results=max_results, thread_id=thread_id
+                return (
+                    provider.search_places(
+                        query, max_results=max_results, thread_id=thread_id
+                    ),
+                    None,
                 )
-                succeeded = True
             except Exception as error:  # noqa: BLE001 - isolate provider failures
-                errors.append(f"{type(provider).__name__}: {sanitize_error(error)}")
-                continue
-            for item in found:
-                canonical_url = str(item.url).rstrip("/")
-                if canonical_url in seen:
-                    continue
-                seen.add(canonical_url)
-                results.append(item)
-                if len(results) >= max_results:
-                    return results
-        if not succeeded and errors:
+                return None, f"{type(provider).__name__}: {sanitize_error(error)}"
+
+        if secondary is not None and max_results >= 2:
+            with ThreadPoolExecutor(max_workers=2) as executor:
+                # A separate context per worker preserves account/guest attribution.
+                tavily_job = executor.submit(copy_context().run, fetch, primary)
+                brave_job = executor.submit(copy_context().run, fetch, secondary)
+                tavily, tavily_error = tavily_job.result()
+                brave, brave_error = brave_job.result()
+        else:
+            tavily, tavily_error = fetch(primary)
+            brave, brave_error = (None, None)
+            if secondary is not None and not tavily:
+                brave, brave_error = fetch(secondary)
+
+        if tavily is None and brave is None:
+            errors = [error for error in (tavily_error, brave_error) if error]
             raise ProviderError("Search providers failed: " + "; ".join(errors))
-        return results
+        return _mix_results(tavily or [], brave or [], max_results=max_results)
+
+
+def _mix_results(
+    tavily: list[SearchResult], brave: list[SearchResult], *, max_results: int
+) -> list[SearchResult]:
+    seen_urls: set[str] = set()
+
+    def unique(results: list[SearchResult]) -> list[SearchResult]:
+        output = []
+        for result in results:
+            url = str(result.url).rstrip("/")
+            if url not in seen_urls:
+                seen_urls.add(url)
+                output.append(result)
+        return output
+
+    def host(result: SearchResult) -> str:
+        return (result.url.host or "").casefold().removeprefix("www.")
+
+    primary = unique(tavily)
+    secondary = unique(brave)
+    seen_hosts = {host(result) for result in primary}
+    different_hosts = []
+    other_results = []
+    for result in secondary:
+        domain = host(result)
+        if domain in seen_hosts:
+            other_results.append(result)
+        else:
+            different_hosts.append(result)
+            seen_hosts.add(domain)
+
+    # Reserve a small share for new sites, not merely a different provider.
+    reserve = (
+        min(max(1, max_results // 4), len(different_hosts)) if max_results > 1 else 0
+    )
+    primary = primary[: max_results - reserve]
+    secondary = different_hosts + other_results
+    return primary + secondary[: max_results - len(primary)]
 
 
 def _normalize_results(raw_results: object) -> list[SearchResult]:
