@@ -20,7 +20,7 @@ class ProviderBudgetExceeded(RuntimeError):
 
 
 class ProviderCallBudget:
-    """Reserve worst-case model tokens and Tavily calls across all app sessions."""
+    """Reserve model tokens and source-attributed search calls across sessions."""
 
     def __init__(
         self,
@@ -29,6 +29,8 @@ class ProviderCallBudget:
         monthly_token_limit: int = 100_000_000,
         daily_tavily_limit: int = 10_000,
         monthly_tavily_limit: int = 100_000,
+        daily_brave_limit: int = 10_000,
+        monthly_brave_limit: int = 100_000,
         database_path: str | Path = ":memory:",
     ) -> None:
         if (
@@ -37,6 +39,8 @@ class ProviderCallBudget:
                 monthly_token_limit,
                 daily_tavily_limit,
                 monthly_tavily_limit,
+                daily_brave_limit,
+                monthly_brave_limit,
             )
             < 1
         ):
@@ -45,6 +49,8 @@ class ProviderCallBudget:
         self._monthly_token_limit = monthly_token_limit
         self._daily_tavily_limit = daily_tavily_limit
         self._monthly_tavily_limit = monthly_tavily_limit
+        self._daily_brave_limit = daily_brave_limit
+        self._monthly_brave_limit = monthly_brave_limit
         self._lock = Lock()
         self._database_path = str(database_path)
         self._limits_reader: Callable[[], dict[str, int | bool]] | None = None
@@ -78,8 +84,10 @@ class ProviderCallBudget:
 
     @classmethod
     def from_environment(cls) -> ProviderCallBudget:
-        def read(name: str, default: int) -> int:
+        def read(name: str, default: int, *, blank_is_unset: bool = False) -> int:
             raw = os.getenv(name, str(default))
+            if blank_is_unset and not raw.strip():
+                return default
             try:
                 value = int(raw)
             except ValueError as error:
@@ -99,6 +107,12 @@ class ProviderCallBudget:
             ),
             daily_tavily_limit=read("GTP_TAVILY_REQUEST_LIMIT_DAILY", 10_000),
             monthly_tavily_limit=read("GTP_TAVILY_REQUEST_LIMIT_MONTHLY", 100_000),
+            daily_brave_limit=read(
+                "GTP_BRAVE_REQUEST_LIMIT_DAILY", 10_000, blank_is_unset=True
+            ),
+            monthly_brave_limit=read(
+                "GTP_BRAVE_REQUEST_LIMIT_MONTHLY", 100_000, blank_is_unset=True
+            ),
             database_path=os.getenv(
                 "GTP_PROVIDER_BUDGET_DB_PATH",
                 str(Path.cwd() / ".local" / "provider_admission.sqlite"),
@@ -115,6 +129,9 @@ class ProviderCallBudget:
     def reserve_tavily(self) -> None:
         self._reserve("tavily", 1)
 
+    def reserve_brave(self) -> None:
+        self._reserve("brave", 1)
+
     def set_limits(
         self,
         *,
@@ -122,14 +139,20 @@ class ProviderCallBudget:
         monthly_token_limit: int,
         daily_tavily_limit: int,
         monthly_tavily_limit: int,
+        daily_brave_limit: int | None = None,
+        monthly_brave_limit: int | None = None,
     ) -> None:
         """Apply validated limits to future reservations immediately."""
+        daily_brave_limit = daily_brave_limit or self._daily_brave_limit
+        monthly_brave_limit = monthly_brave_limit or self._monthly_brave_limit
         if (
             min(
                 daily_token_limit,
                 monthly_token_limit,
                 daily_tavily_limit,
                 monthly_tavily_limit,
+                daily_brave_limit,
+                monthly_brave_limit,
             )
             < 1
         ):
@@ -139,6 +162,8 @@ class ProviderCallBudget:
             self._monthly_token_limit = monthly_token_limit
             self._daily_tavily_limit = daily_tavily_limit
             self._monthly_tavily_limit = monthly_tavily_limit
+            self._daily_brave_limit = daily_brave_limit
+            self._monthly_brave_limit = monthly_brave_limit
 
     def set_limits_reader(self, reader: Callable[[], dict[str, int | bool]]) -> None:
         """Read admin limits before each reservation across worker processes."""
@@ -151,6 +176,8 @@ class ProviderCallBudget:
                 "monthly_token_limit": self._monthly_token_limit,
                 "daily_tavily_limit": self._daily_tavily_limit,
                 "monthly_tavily_limit": self._monthly_tavily_limit,
+                "daily_brave_limit": self._daily_brave_limit,
+                "monthly_brave_limit": self._monthly_brave_limit,
             }
 
     def snapshot(self) -> dict[str, int]:
@@ -163,6 +190,12 @@ class ProviderCallBudget:
                     monthly_token_limit=int(limits["monthly_token_limit"]),
                     daily_tavily_limit=int(limits["daily_tavily_limit"]),
                     monthly_tavily_limit=int(limits["monthly_tavily_limit"]),
+                    daily_brave_limit=int(
+                        limits.get("daily_brave_limit", self._daily_brave_limit)
+                    ),
+                    monthly_brave_limit=int(
+                        limits.get("monthly_brave_limit", self._monthly_brave_limit)
+                    ),
                 )
             except Exception as error:
                 raise ProviderBudgetExceeded("provider_budget_unavailable") from error
@@ -180,6 +213,7 @@ class ProviderCallBudget:
                 for kind, daily_limit, monthly_limit in (
                     ("model", self._daily_token_limit, self._monthly_token_limit),
                     ("tavily", self._daily_tavily_limit, self._monthly_tavily_limit),
+                    ("brave", self._daily_brave_limit, self._monthly_brave_limit),
                 ):
                     daily = self._read(connection, "day", day, kind)
                     monthly = self._read(connection, "month", month, kind)
@@ -220,6 +254,12 @@ class ProviderCallBudget:
                     monthly_token_limit=int(limits["monthly_token_limit"]),
                     daily_tavily_limit=int(limits["daily_tavily_limit"]),
                     monthly_tavily_limit=int(limits["monthly_tavily_limit"]),
+                    daily_brave_limit=int(
+                        limits.get("daily_brave_limit", self._daily_brave_limit)
+                    ),
+                    monthly_brave_limit=int(
+                        limits.get("monthly_brave_limit", self._monthly_brave_limit)
+                    ),
                 )
             except Exception as error:
                 logger.error("provider_admission_controls_unavailable")
@@ -229,7 +269,11 @@ class ProviderCallBudget:
         daily_limit, monthly_limit = (
             (self._daily_token_limit, self._monthly_token_limit)
             if kind == "model"
-            else (self._daily_tavily_limit, self._monthly_tavily_limit)
+            else (
+                (self._daily_brave_limit, self._monthly_brave_limit)
+                if kind == "brave"
+                else (self._daily_tavily_limit, self._monthly_tavily_limit)
+            )
         )
         with self._lock:
             connection = self._connection
@@ -248,7 +292,11 @@ class ProviderCallBudget:
                 ):
                     connection.rollback()
                     self._record_denial(connection, kind, day, month)
-                    suffix = "model_token" if kind == "model" else "tavily_request"
+                    suffix = {
+                        "model": "model_token",
+                        "tavily": "tavily_request",
+                        "brave": "brave_request",
+                    }[kind]
                     logger.warning("provider_admission_rejected kind=%s", kind)
                     raise ProviderBudgetExceeded(f"{suffix}_budget_exhausted")
                 self._write(connection, "day", day, kind, daily_used + amount)

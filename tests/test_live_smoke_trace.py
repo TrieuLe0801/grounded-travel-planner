@@ -98,8 +98,8 @@ def test_chat_search_smoke_retries_in_one_event_loop(monkeypatch) -> None:
                 return FakePager([])
             return FakePager(
                 [
-                    SimpleNamespace(name="tool.tavily.start", thread_id="thread-123"),
-                    SimpleNamespace(name="tool.tavily.success", thread_id="thread-123"),
+                    SimpleNamespace(name="tool.search.start", thread_id="thread-123"),
+                    SimpleNamespace(name="tool.search.success", thread_id="thread-123"),
                 ]
             )
 
@@ -121,7 +121,7 @@ def test_chat_search_smoke_retries_in_one_event_loop(monkeypatch) -> None:
 
     events = CHAT_SEARCH_SMOKE["_langsmith_search_events"]("thread-123")
 
-    assert events == ({"tool.tavily.start", "tool.tavily.success"}, True)
+    assert events == ({"tool.search.start", "tool.search.success"}, True)
     assert len(loops) == 2
     assert loops[0] is loops[1]
     assert sleeps == [2]

@@ -1,4 +1,4 @@
-"""Explicit live gate for the shared Tavily graph tool and LangSmith event."""
+"""Explicit live gate for the shared search graph tool and LangSmith event."""
 
 from __future__ import annotations
 
@@ -32,10 +32,10 @@ async def _poll_search_events(
     for attempt in range(5):
         runs = await _query_thread_runs(client, project_name, thread_id)
         if any(
-            run.name in {"tool.tavily.start", "tool.tavily.success"} for run in runs
+            run.name in {"tool.search.start", "tool.search.success"} for run in runs
         ):
             return (
-                {run.name for run in runs if run.name.startswith("tool.tavily.")},
+                {run.name for run in runs if run.name.startswith("tool.search.")},
                 all(run.thread_id == thread_id for run in runs),
             )
         if attempt < 4:
@@ -70,8 +70,8 @@ def main() -> int:
     verified = bool(
         response.search_calls == 1
         and response.source_references
-        and "tool.tavily.start" in event_names
-        and "tool.tavily.success" in event_names
+        and "tool.search.start" in event_names
+        and "tool.search.success" in event_names
         and thread_ids_match
     )
     print(
@@ -80,7 +80,7 @@ def main() -> int:
                 "status": response.status.value,
                 "chat_search_calls": response.search_calls,
                 "chat_source_count": len(response.source_references),
-                "tavily_tool_events": sorted(event_names),
+                "search_tools_events": sorted(event_names),
                 "thread_id_matches": thread_ids_match,
                 "verified": verified,
             },

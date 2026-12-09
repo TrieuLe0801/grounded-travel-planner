@@ -11,6 +11,12 @@ This log summarizes durable decisions and recent delivery. The [charter](../proj
 
 ## Recent decisions and delivery
 
+- **2026-12-07 — Brave Search provider:** Added Brave alongside Tavily under
+  one shared `search_tools` graph node. When enabled after confirming storage
+  rights, Brave complements Tavily with results from different sites even
+  when Tavily fills the result slots. Provider limits and usage counts are
+  independent. Live provider behavior remains unverified.
+
 - **2026-12-04 — Runtime image health failure:** Main deploy run 47326659935
   built but its new app container exited during startup, and the deploy script
   restored the prior image. Reproducing the image with safe local settings

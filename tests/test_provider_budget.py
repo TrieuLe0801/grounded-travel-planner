@@ -74,6 +74,24 @@ def test_budget_tracks_only_guest_or_authenticated_aggregate(tmp_path) -> None:
     assert "internal-account-id" not in str(totals)
 
 
+def test_budget_attributes_brave_requests_separately(tmp_path) -> None:
+    budget = ProviderCallBudget(
+        daily_brave_limit=1,
+        monthly_brave_limit=1,
+        database_path=tmp_path / "brave.sqlite",
+    )
+
+    budget.reserve_brave()
+    with pytest.raises(ProviderBudgetExceeded, match="brave_request_budget_exhausted"):
+        budget.reserve_brave()
+
+    totals = budget.snapshot()
+    assert totals["guest_brave_day_used"] == 1
+    assert totals["brave_day_used"] == 1
+    assert totals["brave_day_denied"] == 1
+    assert totals["guest_tavily_day_used"] == 0
+
+
 def test_reduced_admin_limit_blocks_next_reservation(tmp_path) -> None:
     budget = ProviderCallBudget(
         daily_token_limit=20,
@@ -193,3 +211,21 @@ def test_over_budget_ollama_never_invokes_provider(
     with pytest.raises(ProviderBudgetExceeded):
         model.generate_structured("input", _Reply)
     assert calls == 0
+
+
+def test_blank_brave_limits_use_defaults_without_a_key(monkeypatch, tmp_path):
+    monkeypatch.delenv("BRAVE_SEARCH_API_KEY", raising=False)
+    monkeypatch.setenv("GTP_BRAVE_REQUEST_LIMIT_DAILY", "")
+    monkeypatch.setenv("GTP_BRAVE_REQUEST_LIMIT_MONTHLY", " ")
+    monkeypatch.setenv("GTP_PROVIDER_BUDGET_DB_PATH", str(tmp_path / "budget.sqlite"))
+
+    totals = ProviderCallBudget.from_environment().snapshot()
+    assert totals["brave_day_remaining"] == 10_000
+    assert totals["brave_month_remaining"] == 100_000
+
+
+@pytest.mark.parametrize("invalid", ["invalid", "0", "-1"])
+def test_invalid_explicit_brave_limits_are_still_rejected(monkeypatch, invalid):
+    monkeypatch.setenv("GTP_BRAVE_REQUEST_LIMIT_DAILY", invalid)
+    with pytest.raises(ValueError, match="GTP_BRAVE_REQUEST_LIMIT_DAILY"):
+        ProviderCallBudget.from_environment()

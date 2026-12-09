@@ -165,6 +165,8 @@ class AdminUsageControlsInput(BaseModel):
     monthly_token_limit: int = Field(ge=1, le=100_000_000_000)
     daily_tavily_limit: int = Field(ge=1, le=10_000_000)
     monthly_tavily_limit: int = Field(ge=1, le=100_000_000)
+    daily_brave_limit: int = Field(ge=1, le=10_000_000)
+    monthly_brave_limit: int = Field(ge=1, le=100_000_000)
 
 
 @dataclass
@@ -558,7 +560,6 @@ def create_app(
     rate_limiter = turn_rate_limiter or TurnRateLimiter.from_environment()
     guest_rate_limits = guest_limits or GuestLimits.from_environment()
     custom_guest_limits = guest_limits is not None
-    admin_controls = AdminUsageControls()
     service_budget = getattr(planner_service, "provider_budget", None)
     token_budget = (
         provider_call_budget
@@ -568,6 +569,15 @@ def create_app(
             if service is None
             else ProviderCallBudget.from_environment()
         )
+    )
+    # Existing SQLite rows can predate Brave. Use configured startup limits
+    # for missing Brave fields, not the high generic defaults or mutable caps.
+    startup_limits = token_budget.limits()
+    admin_controls = AdminUsageControls(
+        defaults={
+            "daily_brave_limit": startup_limits["daily_brave_limit"],
+            "monthly_brave_limit": startup_limits["monthly_brave_limit"],
+        }
     )
     try:
         initial_controls, controls_revision = admin_controls.read()
@@ -589,6 +599,8 @@ def create_app(
             monthly_token_limit=int(initial_controls["monthly_token_limit"]),
             daily_tavily_limit=int(initial_controls["daily_tavily_limit"]),
             monthly_tavily_limit=int(initial_controls["monthly_tavily_limit"]),
+            daily_brave_limit=int(initial_controls["daily_brave_limit"]),
+            monthly_brave_limit=int(initial_controls["monthly_brave_limit"]),
         )
     except (RuntimeError, ValueError, KeyError) as error:
         raise RuntimeError("Administrator usage controls unavailable.") from error
@@ -1191,6 +1203,10 @@ def create_app(
             raise HTTPException(
                 status_code=422, detail="Daily limit exceeds monthly limit."
             )
+        if values["daily_brave_limit"] > values["monthly_brave_limit"]:
+            raise HTTPException(
+                status_code=422, detail="Daily limit exceeds monthly limit."
+            )
         try:
             previous_values, _ = effective_admin_controls()
             revision = admin_controls.update(values, actor.user_id, previous_values)
@@ -1205,6 +1221,8 @@ def create_app(
                 monthly_token_limit=values["monthly_token_limit"],
                 daily_tavily_limit=values["daily_tavily_limit"],
                 monthly_tavily_limit=values["monthly_tavily_limit"],
+                daily_brave_limit=values["daily_brave_limit"],
+                monthly_brave_limit=values["monthly_brave_limit"],
             )
         except (RuntimeError, ValueError) as error:
             raise HTTPException(

@@ -71,6 +71,7 @@ class SearchResult(BaseModel):
     snippet: str | None = Field(default=None, max_length=SEARCH_SNIPPET_MAX_LENGTH)
     score: float | None = None
     supports_opening_hours: bool = False
+    provider: Literal["tavily", "brave"] = "tavily"
 
 
 class ConversationTurn(BaseModel):

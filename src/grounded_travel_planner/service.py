@@ -14,7 +14,7 @@ from grounded_travel_planner.adapters import (
     NoOpTraceSink,
     OllamaStructuredChatModel,
     OpenAIWithOllamaFallbackStructuredModel,
-    TavilyPlaceSearchProvider,
+    SearchProviderGroup,
 )
 from grounded_travel_planner.agents import ChatAgent, CoordinatorAgent, PlannerAgent
 from grounded_travel_planner.config import ModelProvider, RuntimeConfig
@@ -196,7 +196,7 @@ class TravelPlannerService:
         chat_model = configurable_model(
             "chat", chat_model, runtime_config.chat_ollama_fallback_model
         )
-        search = TavilyPlaceSearchProvider()
+        search = SearchProviderGroup.from_environment()
         return cls(
             CoordinatorAgent(coordinator_model),
             PlannerAgent(planner_model),

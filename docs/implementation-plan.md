@@ -30,12 +30,14 @@ opaque trial session, requires guest CSRF for state changes, caps request body
 size, retains bounded worker/queue capacity, and atomically reserves a
 conservative input-token bound plus each role's maximum output before every
 model request. One daily/monthly aggregate covers all model roles, fallback
-attempts and repairs. A separate aggregate limits Tavily calls. Durable
+attempts and repairs. Separate daily/monthly aggregates limit Tavily and Brave
+calls and retain provider-specific usage attribution. Durable
 host-shared counters coordinate worker processes and restarts on one host.
 Provider requests retain their existing per-call timeouts. Saved-tour routes
 remain owner-scoped. Offline verification passed 324 tests with one optional
 PostgreSQL test skipped, including atomic cross-worker reservations, persisted
-daily/monthly aggregate usage, and model/Tavily denial before provider calls.
+daily/monthly aggregate usage, and model/search-provider denial before provider
+calls.
 Isort, Black, flake8, Ruff and diff checks passed. Frontend type-check and build
 passed; mocked Playwright passed 93 checks with seven intentional mobile-project
 skips. Live provider, proxy, multi-host and deployed behavior remain unverified;

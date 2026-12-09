@@ -25,6 +25,10 @@ from grounded_travel_planner.contracts import (
     SightseeingPlan,
     SourceReference,
 )
+from grounded_travel_planner.provider_budget import (
+    ProviderBudgetExceeded,
+    ProviderCallBudget,
+)
 from grounded_travel_planner.saved_tours import SavedTourError, SavedTourRepository
 from grounded_travel_planner.usage import UsageRepository, account_trace_ref
 from grounded_travel_planner.web.api import create_app
@@ -191,6 +195,8 @@ def test_admin_usage_controls_authorization_persistence_and_audit(account_app):
             "monthly_token_limit": 5000,
             "daily_tavily_limit": 10,
             "monthly_tavily_limit": 50,
+            "daily_brave_limit": 8,
+            "monthly_brave_limit": 40,
         },
         headers={"X-CSRF-Token": admin_csrf},
     )
@@ -201,6 +207,8 @@ def test_admin_usage_controls_authorization_persistence_and_audit(account_app):
     assert revision == 1
     assert saved["enabled"] is False
     assert saved["daily_token_limit"] == 1000
+    assert saved["daily_brave_limit"] == 8
+    assert admin.get("/api/admin/usage").json()["controls"]["monthly_brave_limit"] == 40
     import sqlite3
 
     with sqlite3.connect(os.environ["GTP_PROVIDER_BUDGET_DB_PATH"]) as connection:
@@ -214,8 +222,62 @@ def test_admin_usage_controls_authorization_persistence_and_audit(account_app):
     assert '"enabled":false' in new_values
 
 
+@pytest.mark.parametrize(
+    ("saved_brave", "expected"),
+    [
+        ({}, (2, 5)),
+        ({"daily_brave_limit": 1}, (1, 5)),
+        ({"daily_brave_limit": 3, "monthly_brave_limit": 7}, (3, 7)),
+    ],
+)
+def test_brave_quota_uses_environment_for_missing_admin_fields(
+    account_app, monkeypatch, saved_brave, expected
+):
+    from grounded_travel_planner.web.admin_usage_controls import AdminUsageControls
+
+    auth, tours, admin, _, admin_id, _, _, _, langsmith = account_app
+    monkeypatch.setenv("GTP_BRAVE_REQUEST_LIMIT_DAILY", "2")
+    monkeypatch.setenv("GTP_BRAVE_REQUEST_LIMIT_MONTHLY", "5")
+    store = AdminUsageControls()
+    values, _ = store.read()
+    del values["daily_brave_limit"]
+    del values["monthly_brave_limit"]
+    values["daily_tavily_limit"] = 11
+    revision = store.update({**values, **saved_brave}, admin_id)
+
+    # Model a fresh API process opening the same SQLite files after an upgrade.
+    budget = ProviderCallBudget.from_environment()
+    app = create_app(
+        _Service(),
+        _Visuals(),
+        saved_tour_repository=tours,
+        auth_repository=auth,
+        usage_repository=UsageRepository(client=langsmith, project_name="admin-test"),
+        provider_call_budget=budget,
+    )
+    day, month = expected
+    assert budget.limits()["daily_brave_limit"] == day
+    assert budget.limits()["monthly_brave_limit"] == month
+    upgraded_admin = TestClient(
+        app, base_url="https://localhost", cookies=admin.cookies
+    )
+    response = upgraded_admin.get("/api/admin/usage")
+    assert response.status_code == 200
+    result = response.json()
+    assert result["revision"] == revision
+    assert result["controls"]["daily_brave_limit"] == day
+    assert result["controls"]["monthly_brave_limit"] == month
+    assert result["controls"]["daily_tavily_limit"] == 11
+    assert result["reservations"]["brave_month_remaining"] == month
+
+    for _ in range(day):
+        budget.reserve_brave()
+    with pytest.raises(ProviderBudgetExceeded, match="brave_request_budget_exhausted"):
+        budget.reserve_brave()
+
+
 def test_admin_usage_controls_require_csrf_and_reject_invalid_quotas(account_app):
-    _, _, admin, _, _, _, _, _, _ = account_app
+    _, _, admin, _, _, _, admin_csrf, _, _ = account_app
     payload = {
         "enabled": True,
         "max_sessions_per_network": 5,
@@ -225,6 +287,8 @@ def test_admin_usage_controls_require_csrf_and_reject_invalid_quotas(account_app
         "monthly_token_limit": 5000,
         "daily_tavily_limit": 10,
         "monthly_tavily_limit": 50,
+        "daily_brave_limit": 8,
+        "monthly_brave_limit": 40,
     }
     assert admin.put("/api/admin/usage", json=payload).status_code == 403
     assert (
@@ -236,6 +300,16 @@ def test_admin_usage_controls_require_csrf_and_reject_invalid_quotas(account_app
             },
         ).status_code
         == 403
+    )
+    payload.update(daily_token_limit=1000, monthly_token_limit=5000)
+    payload.update(daily_brave_limit=41, monthly_brave_limit=40)
+    assert (
+        admin.put(
+            "/api/admin/usage",
+            json=payload,
+            headers={"X-CSRF-Token": admin_csrf},
+        ).status_code
+        == 422
     )
 
 

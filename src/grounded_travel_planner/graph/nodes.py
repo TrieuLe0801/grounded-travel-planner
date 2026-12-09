@@ -1,4 +1,4 @@
-"""Bounded LangGraph nodes; only ``tavily_tool`` invokes the search provider."""
+"""Bounded LangGraph nodes; only ``search_tools`` invokes search providers."""
 
 from __future__ import annotations
 
@@ -67,6 +67,7 @@ def _as_sources(
             title=item.title,
             url=item.url,
             snippet=item.snippet,
+            provider=item.provider,
             retrieval_query=request.query,
             supports_opening_hours=item.supports_opening_hours,
         )
@@ -260,8 +261,8 @@ class GraphNodes:
             "search_request": self.planner.tool_request(decision.intent, request),
         }
 
-    def tavily_tool(self, state: PlannerState) -> dict:
-        """The sole provider boundary for bounded Planner and Chat Tavily calls."""
+    def search_tools(self, state: PlannerState) -> dict:
+        """The sole provider boundary for bounded Planner and Chat searches."""
 
         step = _step(state)
         request = state.get("search_request")
@@ -296,7 +297,7 @@ class GraphNodes:
             }
         calls += 1
         self.trace_sink.record_event(
-            "tool.tavily.start",
+            "tool.search.start",
             {
                 "owner": request.owner,
                 "max_results": request.max_results,
@@ -314,7 +315,7 @@ class GraphNodes:
                 ),
             )
             self.trace_sink.record_event(
-                "tool.tavily.success",
+                "tool.search.success",
                 {
                     "owner": request.owner,
                     "result_count": len(sources),
@@ -332,7 +333,7 @@ class GraphNodes:
             return update
         except Exception as error:  # noqa: BLE001
             self.trace_sink.record_event(
-                "tool.tavily.failure",
+                "tool.search.failure",
                 {"owner": request.owner, "search_call": calls},
                 thread_id=state["thread_id"],
             )

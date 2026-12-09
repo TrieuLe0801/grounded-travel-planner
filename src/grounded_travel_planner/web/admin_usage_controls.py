@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import sqlite3
+from collections.abc import Mapping
 from datetime import datetime, timezone
 from pathlib import Path
 from threading import Lock
@@ -18,13 +19,21 @@ DEFAULT_CONTROLS: dict[str, int | bool] = {
     "monthly_token_limit": 100_000_000,
     "daily_tavily_limit": 10_000,
     "monthly_tavily_limit": 100_000,
+    "daily_brave_limit": 10_000,
+    "monthly_brave_limit": 100_000,
 }
 
 
 class AdminUsageControls:
     """Persist only aggregate thresholds and admin change history."""
 
-    def __init__(self, database_path: str | Path | None = None) -> None:
+    def __init__(
+        self,
+        database_path: str | Path | None = None,
+        *,
+        defaults: Mapping[str, int | bool] | None = None,
+    ) -> None:
+        self._defaults = {**DEFAULT_CONTROLS, **(defaults or {})}
         self._path = str(
             database_path
             or os.getenv(
@@ -68,8 +77,8 @@ class AdminUsageControls:
                     "SELECT values_json, revision FROM admin_usage_controls WHERE controls_key='global'"
                 ).fetchone()
                 if row is None:
-                    return dict(DEFAULT_CONTROLS), 0
-                return json.loads(row[0]), int(row[1])
+                    return dict(self._defaults), 0
+                return {**self._defaults, **json.loads(row[0])}, int(row[1])
         except (sqlite3.Error, ValueError, TypeError) as error:
             raise RuntimeError("admin_usage_controls_unavailable") from error
 
@@ -88,7 +97,7 @@ class AdminUsageControls:
                 old = (
                     json.loads(row[0])
                     if row
-                    else dict(previous_values or DEFAULT_CONTROLS)
+                    else dict(previous_values or self._defaults)
                 )
                 revision = int(row[1]) + 1 if row else 1
                 now = datetime.now(timezone.utc).isoformat()

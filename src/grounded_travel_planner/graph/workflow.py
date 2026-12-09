@@ -25,7 +25,7 @@ def build_travel_planner_graph(
     builder = StateGraph(PlannerState)
     builder.add_node("coordinator_route", nodes.coordinator_route)
     builder.add_node("planner_prepare", nodes.planner_prepare)
-    builder.add_node("tavily_tool", nodes.tavily_tool)
+    builder.add_node("search_tools", nodes.search_tools)
     builder.add_node("planner_delegate", nodes.planner_delegate)
     builder.add_node("validate_candidate", nodes.validate_candidate)
     builder.add_node("chat_respond", nodes.chat_respond)
@@ -40,7 +40,7 @@ def build_travel_planner_graph(
         return "planner_prepare"
 
     def after_prepare(state: PlannerState) -> str:
-        return "tavily_tool" if state.get("search_request") else "planner_delegate"
+        return "search_tools" if state.get("search_request") else "planner_delegate"
 
     def after_tool(state: PlannerState) -> str:
         if state.get("last_search_owner") == "chat":
@@ -53,7 +53,7 @@ def build_travel_planner_graph(
         )
 
     def after_chat(state: PlannerState) -> str:
-        return "tavily_tool" if state.get("search_request") else END
+        return "search_tools" if state.get("search_request") else END
 
     builder.add_conditional_edges(
         "coordinator_route",
@@ -63,10 +63,10 @@ def build_travel_planner_graph(
     builder.add_conditional_edges(
         "planner_prepare",
         after_prepare,
-        {"tavily_tool": "tavily_tool", "planner_delegate": "planner_delegate"},
+        {"search_tools": "search_tools", "planner_delegate": "planner_delegate"},
     )
     builder.add_conditional_edges(
-        "tavily_tool",
+        "search_tools",
         after_tool,
         {"planner_delegate": "planner_delegate", "chat_respond": "chat_respond"},
     )
@@ -77,6 +77,6 @@ def build_travel_planner_graph(
     )
     builder.add_edge("validate_candidate", "chat_respond")
     builder.add_conditional_edges(
-        "chat_respond", after_chat, {"tavily_tool": "tavily_tool", END: END}
+        "chat_respond", after_chat, {"search_tools": "search_tools", END: END}
     )
     return builder.compile()
