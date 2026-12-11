@@ -11,6 +11,19 @@ This log summarizes durable decisions and recent delivery. The [charter](../proj
 
 ## Recent decisions and delivery
 
+- **2026-12-11 — Planner UI improvements:** The mobile chat launcher checks
+  visible headings and controls as well as form/save actions, and chat close
+  restores focus. The itinerary cover distinguishes schedule validation from
+  source-link presence using the current plan's actual references; it does not
+  claim source coverage or accuracy. Chat examples cover supported trip edits,
+  and replies show returned committed/rejected/unchanged/provider-error status.
+  The mocked create/edit/review/explicit-save path verifies a read-only saved
+  snapshot retains its sources. Frontend check/build passed; mocked Playwright
+  passed 107 checks with nine intentional mobile-project skips. Layout checks
+  covered 390, 768, 1024 and 1440 px; screenshots were reviewed at 390 and
+  1440 px in light and dark themes. Live source quality, account ownership and
+  deployed behavior remain unverified.
+
 - **2026-12-11 — Softer interface motion:** Slowed chat and guide entrances,
   reduced the guide-card hover lift, and disabled transitions and animations
   when reduced motion is requested. Frontend check/build passed; 99 Playwright

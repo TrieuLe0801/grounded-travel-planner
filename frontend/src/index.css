@@ -453,6 +453,9 @@
   background: radial-gradient(ellipse at 100% 0%, #243954 0, transparent 62%), linear-gradient(145deg, #19283d, #142236);
 }
 :root[data-theme="dark"] .journey-status { border-color: #496486; background: #1d3048; color: #c4dcff; }
+:root[data-theme="dark"] .journey-evidence-status.has-sources { border-color: #496486; background: #1d3048; color: #c4dcff; }
+:root[data-theme="dark"] .journey-evidence-status.no-sources,
+:root[data-theme="dark"] .journey-no-sources { border-color: #7b5d31; background: #392d1e; color: #f4d49d; }
 :root[data-theme="dark"] .journey-day-meta { color: #c0ccda; }
 :root[data-theme="dark"] .journey-day-meta > span { background: #243a56; color: #c4dcff; }
 :root[data-theme="dark"] .journey-tabs { background: #111e30f2; border-color: #344b67; }
@@ -543,6 +546,35 @@
   border-radius: 999px;
   background: #ffffffd9;
   color: #194c9e;
+}
+
+.journey-evidence-status {
+  display: inline-flex;
+  align-items: center;
+  gap: .45rem;
+  padding: .35rem .65rem;
+  border: 1px solid #c5d9f8;
+  border-radius: 999px;
+}
+
+.journey-evidence-status.has-sources {
+  background: #eff6ff;
+  color: #194c9e;
+}
+
+.journey-evidence-status.no-sources,
+.journey-no-sources {
+  border: 1px solid #ead7b5;
+  border-radius: 999px;
+  background: #fff8e9;
+  color: #744e12;
+}
+
+.journey-no-sources {
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+  padding: .35rem .65rem;
 }
 
 .journey-day-header {

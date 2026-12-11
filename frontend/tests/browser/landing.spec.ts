@@ -166,6 +166,7 @@ test("public landing layout at phone, tablet and desktop widths", async ({ page 
   for (const width of [390, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/");
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
     const flowItems = page.locator("#how-to-use .guide-flow-item");
     await expect(flowItems).toHaveCount(5);
     await expect(page.locator("#how-to-use .guide-flow-node")).toHaveText(["01", "02", "03", "04", "05"]);

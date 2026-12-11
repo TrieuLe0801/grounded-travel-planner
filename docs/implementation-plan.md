@@ -120,6 +120,30 @@ features. Do not copy Oil UI assets, example pages, code, or Pro-only material.
 Keep the project's accepted design system and product contracts as the source
 of truth.
 
+## Implemented UI/UX update — 2026-12-11
+
+The mobile chat launcher now checks visible headings and controls as well as
+the trip form and save action before moving its fixed position; closing chat
+returns focus to a visible launcher. The itinerary cover separately labels
+schedule validation and the presence or absence of source links. The source
+indicator reflects only the current plan's actual references and makes no
+claim about source coverage or accuracy; stops without references say so
+beside their other evidence labels.
+
+Chat examples now cover adding, removing, replacing, reordering, rescheduling,
+and extending or shortening trips in Vietnamese and English. The latest
+assistant reply carries the returned committed, rejected, unchanged, or
+provider-error status and validation explanation. Multi-day links remain
+touch-friendly anchors to named day sections; one-day plans have no link row.
+The mocked create, edit, review and explicit-save path verifies that saved
+snapshots retain their source references and stay read-only.
+
+Frontend type-check and production build passed. Mocked Playwright passed 107
+checks with nine intentional mobile-project viewport skips. Layout behavior was
+checked at 390, 768, 1024 and 1440 px; screenshots were reviewed at 390 px in
+Vietnamese light/dark themes and 1440 px in English light/dark themes. Live
+source relevance, account ownership and deployed behavior remain unverified.
+
 ## Implemented update: responsive light and dark themes — 2026-12-11
 
 The public landing and planner offer accessible bilingual theme controls. The
