@@ -104,6 +104,36 @@ test("public guide fits the viewport and respects reduced motion", async ({ page
   await expect(page.locator(".guide-art-mark").first()).toHaveCSS("animation-name", "none");
 });
 
+test("theme toggle follows system preference, persists, and stays responsive", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "chromium", "One browser project checks all target widths");
+  await page.addInitScript(() => localStorage.removeItem("gtp-theme"));
+  await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  const toggle = page.getByRole("button", { name: "Bật giao diện sáng" });
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await expect(toggle).toBeVisible();
+  const darkSurface = await page.locator(".departure-card").evaluate((element) => getComputedStyle(element).backgroundColor);
+  expect(darkSurface).toBe("rgb(23, 35, 55)");
+  expect(await toggle.evaluate((element) => element.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+
+  await toggle.click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await expect(page.getByRole("button", { name: "Bật giao diện tối" })).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("gtp-theme"))).toBe("light");
+
+  for (const width of [390, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await page.getByRole("button", { name: "Bật giao diện tối" }).click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await page.screenshot({ path: testInfo.outputPath(`landing-dark-${width}.png`), fullPage: true });
+    await page.getByRole("button", { name: "Bật giao diện sáng" }).click();
+  }
+});
+
 test("guide motion stays optional and reverses without hiding content", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "chromium", "Desktop hover is checked once");
   await page.emulateMedia({ reducedMotion: "no-preference" });
@@ -112,6 +142,10 @@ test("guide motion stays optional and reverses without hiding content", async ({
   await card.scrollIntoViewIfNeeded();
   await expect(card).toBeVisible();
   await expect(card).toHaveCSS("animation-name", "rise");
+  await expect(card).toHaveCSS("animation-duration", "0.7s");
+  await expect(card).toHaveCSS("transition-duration", "0.32s, 0.32s, 0.32s");
+  await expect(card.locator(".guide-art-mark").first()).toHaveCSS("transition-duration", "0.32s");
+  await expect(page.getByRole("button", { name: "Bật giao diện tối" })).toHaveCSS("transition-duration", "0.22s");
   await expect(card.getByRole("heading", { name: "Dùng thử hoặc đăng nhập" })).toBeVisible();
   await card.hover();
   await expect.poll(() => card.evaluate((element) => getComputedStyle(element).transform)).not.toBe("none");
@@ -121,6 +155,7 @@ test("guide motion stays optional and reverses without hiding content", async ({
   await page.emulateMedia({ reducedMotion: "reduce" });
   await expect(card).toHaveCSS("animation-name", "none");
   await expect(card).toHaveCSS("transition-duration", "0s");
+  await expect(page.getByRole("button", { name: "Bật giao diện tối" })).toHaveCSS("transition-duration", "0s");
   await expect(card.getByText(/Tạo lịch trình xem trước không cần tài khoản/)).toBeVisible();
   await expect(page.locator("#how-to-use .guide-step")).toHaveCount(5);
 });
