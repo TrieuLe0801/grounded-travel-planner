@@ -35,11 +35,18 @@ const modelSettings = {
   chat: { provider: "ollama", model: "chat-model", system_prompt: "", temperature: 0.7, top_p: 0.9, max_output_tokens: 2048 },
 };
 
-async function mockWorkspace(page: Page, options: { withPlan?: boolean; admin?: boolean; language?: "vi" | "en"; dayCount?: number; withPhoto?: boolean; pending?: boolean; destination?: string } = {}) {
+async function mockWorkspace(page: Page, options: { withPlan?: boolean; admin?: boolean; language?: "vi" | "en"; dayCount?: number; withPhoto?: boolean; withoutSources?: boolean; pending?: boolean; destination?: string } = {}) {
   const language = options.language ?? "vi";
   const session = {
     language,
-    plan: options.withPlan ? { ...plan, destination: options.destination ?? plan.destination, day_count: options.dayCount ?? plan.day_count } : null,
+    plan: options.withPlan ? {
+      ...plan,
+      destination: options.destination ?? plan.destination,
+      day_count: options.dayCount ?? plan.day_count,
+      entries: options.withoutSources
+        ? plan.entries.map((entry) => ({ ...entry, place: { ...entry.place, source_references: [] } }))
+        : plan.entries,
+    } : null,
     pending: options.pending ?? false,
     response: null,
     conversation: [],
@@ -91,6 +98,7 @@ test("chat entrance uses gentle motion and removes it for reduced motion", async
   await expect(page.getByRole("textbox", { name: "Yêu cầu thay đổi lịch trình" })).toBeFocused();
   await panel.getByRole("button", { name: "Đóng cửa sổ chat" }).click();
   await expect(panel).toBeHidden();
+  await expect(page.getByRole("button", { name: "Mở cửa sổ chat" })).toBeFocused();
 
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.getByRole("button", { name: "Mở cửa sổ chat" }).click();
@@ -135,6 +143,161 @@ test("authenticated planner accepts ordinary chat before a plan", async ({ page 
   await page.getByRole("textbox", { name: "Yêu cầu thay đổi lịch trình" }).fill("Gợi ý cách đi lại trong thành phố?");
   await page.getByRole("button", { name: "Gửi" }).click();
   expect((await request).postDataJSON()).toEqual({ message: "Gợi ý cách đi lại trong thành phố?" });
+});
+
+test("chat shows the returned status and explanation while preserving rejected plans", async ({ page }) => {
+  await mockWorkspace(page, { withPlan: true });
+  let session = {
+    language: "vi",
+    plan,
+    pending: false,
+    response: null as null | { status: string; message: string; validation_issues: { code: string; message: string }[] },
+    conversation: [] as { role: "user" | "assistant"; content: string }[],
+  };
+  await page.unroute("**/api/session");
+  await page.route("**/api/session", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify(session) }));
+  await page.route("**/api/turns", async (route) => {
+    const request = route.request().postDataJSON();
+    const explanation = "Không thể áp dụng thay đổi vì thiếu nguồn cho điểm dừng mới.";
+    session = {
+      ...session,
+      response: { status: "rejected", message: explanation, validation_issues: [{ code: "missing_source", message: explanation }] },
+      conversation: [...session.conversation, { role: "user", content: request.message }, { role: "assistant", content: explanation }],
+    };
+    await route.fulfill({ contentType: "application/json", body: '{"accepted":true}' });
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Mở cửa sổ chat" }).click();
+  await page.getByRole("textbox", { name: "Yêu cầu thay đổi lịch trình" }).fill("Thêm một điểm mới.");
+  await page.getByRole("button", { name: "Gửi" }).click();
+  const rejectedReply = page.locator("#chat-panel").getByText("Không thể áp dụng thay đổi vì thiếu nguồn cho điểm dừng mới.").last();
+  await expect(rejectedReply).toBeVisible();
+  await expect(page.locator("#chat-panel").getByText("Chưa áp dụng thay đổi", { exact: true })).toBeVisible();
+  await expect(page.locator("#chat-panel").getByRole("status").getByText("Chưa áp dụng thay đổi", { exact: true })).toHaveClass(/chat-turn-status attention/);
+  await expect(page.getByRole("heading", { name: "Văn Miếu" })).toBeVisible();
+  await expect(page.getByText("v1", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Lưu tour" })).toBeVisible();
+  await page.locator("#chat-panel").getByRole("button", { name: "Đóng cửa sổ chat" }).click();
+  await expect(page.getByRole("status").getByText("Chưa áp dụng thay đổi", { exact: true })).toBeVisible();
+  await expect(page.getByRole("status").getByText("Không thể áp dụng thay đổi vì thiếu nguồn cho điểm dừng mới.", { exact: true })).toBeVisible();
+});
+
+test("chat distinguishes unchanged and provider-error responses", async ({ page }) => {
+  await mockWorkspace(page, { withPlan: true });
+  let responseStatus = "unchanged";
+  let session: {
+    language: string;
+    plan: typeof plan;
+    pending: boolean;
+    response: null | { status: string; message: string; validation_issues: { code: string; message: string }[] };
+    conversation: { role: "user" | "assistant"; content: string }[];
+  } = { language: "vi", plan, pending: false, response: null, conversation: [] };
+  await page.unroute("**/api/session");
+  await page.route("**/api/session", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify(session) }));
+  await page.route("**/api/turns", async (route) => {
+    const message = responseStatus === "unchanged" ? "Lịch trình hiện tại đã đáp ứng yêu cầu." : "Nhà cung cấp chưa trả lời; lịch trình được giữ nguyên.";
+    session = {
+      ...session,
+      response: { status: responseStatus, message, validation_issues: [] },
+      conversation: [...session.conversation, { role: "user", content: "Hãy xem lại lịch trình." }, { role: "assistant", content: message }],
+    };
+    await route.fulfill({ contentType: "application/json", body: '{"accepted":true}' });
+  });
+  await page.goto("/");
+  for (const [status, label, explanation] of [
+    ["unchanged", "Lịch trình không thay đổi", "Lịch trình hiện tại đã đáp ứng yêu cầu."],
+    ["provider_error", "Cần thử lại sau", "Nhà cung cấp chưa trả lời; lịch trình được giữ nguyên."],
+  ] as const) {
+    responseStatus = status;
+    session = { language: "vi", plan, pending: false, response: null, conversation: [] };
+    if (page.url() !== "http://127.0.0.1:4173/") await page.goto("/");
+    await page.getByRole("button", { name: "Mở cửa sổ chat" }).click();
+    await page.getByRole("textbox", { name: "Yêu cầu thay đổi lịch trình" }).fill("Hãy xem lại lịch trình.");
+    await page.getByRole("button", { name: "Gửi" }).click();
+    await expect(page.locator("#chat-panel").getByText(label, { exact: true })).toBeVisible();
+    await expect(page.locator("#chat-panel").getByText(explanation, { exact: true })).toBeVisible();
+    await page.locator("#chat-panel").getByRole("button", { name: "Đóng cửa sổ chat" }).click();
+  }
+});
+
+test("create, review a committed chat edit, and explicitly save its source-preserving snapshot", async ({ page }) => {
+  await mockWorkspace(page);
+  const revisedPlan = { ...plan, revision: 2, summary: "Lịch trình đã được điều chỉnh." };
+  let session = {
+    language: "vi",
+    plan: null as typeof plan | null,
+    pending: false,
+    response: null as null | { status: string; message: string; validation_issues: { code: string; message: string }[] },
+    conversation: [] as { role: "user" | "assistant"; content: string }[],
+  };
+  const saved = {
+    id: "saved-review-loop",
+    title: "Hà Nội một ngày",
+    destination: revisedPlan.destination,
+    start_date: revisedPlan.start_date,
+    day_count: revisedPlan.day_count,
+    revision: revisedPlan.revision,
+    saved_at: "2026-12-11T08:00:00Z",
+    plan: revisedPlan,
+    visuals_by_entry: {},
+  };
+  await page.unroute("**/api/session");
+  await page.route("**/api/session", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify(session) }));
+  await page.route("**/api/turns", async (route) => {
+    const request = route.request().postDataJSON();
+    const editing = typeof request.message === "string";
+    const committedPlan = editing ? revisedPlan : plan;
+    const message = editing ? "Đã đổi thứ tự điểm dừng theo yêu cầu." : "Đã tạo lịch trình có nguồn tham khảo.";
+    session = {
+      language: "vi",
+      plan: committedPlan,
+      pending: false,
+      response: { status: "committed", message, validation_issues: [] },
+      conversation: editing
+        ? [...session.conversation, { role: "user", content: request.message }, { role: "assistant", content: message }]
+        : [{ role: "assistant", content: message }],
+    };
+    await route.fulfill({ contentType: "application/json", body: '{"accepted":true}' });
+  });
+  await page.route("**/api/saved-tours", async (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    expect(session.plan).toEqual(revisedPlan);
+    await route.fulfill({ contentType: "application/json", body: JSON.stringify(saved) });
+  });
+  await page.route("**/api/saved-tours?*", (route) => route.fulfill({
+    contentType: "application/json",
+    body: JSON.stringify({ items: [{ id: saved.id, title: saved.title, destination: saved.destination, start_date: saved.start_date, day_count: saved.day_count, revision: saved.revision, saved_at: saved.saved_at }], has_more: false, next_cursor: null }),
+  }));
+  await page.route(`**/api/saved-tours/${saved.id}`, (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify(saved) }));
+
+  await page.goto("/");
+  await page.getByLabel("Điểm đến").fill("Hà Nội");
+  await page.getByRole("button", { name: "Tạo lịch trình" }).click();
+  await expect(page.getByRole("heading", { name: "Hà Nội" })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Nguồn kiểm thử/ })).toBeVisible();
+  await expect(page.getByText("Lịch trình đã kiểm tra", { exact: true })).toBeVisible();
+
+  await page.getByRole("button", { name: "Mở cửa sổ chat" }).click();
+  await page.getByRole("textbox", { name: "Yêu cầu thay đổi lịch trình" }).fill("Đổi thứ tự hai điểm dừng.");
+  await page.getByRole("button", { name: "Gửi" }).click();
+  await expect(page.getByText("v2", { exact: true })).toBeVisible();
+  await expect(page.locator("#chat-panel").getByText("Đã cập nhật lịch trình", { exact: true })).toBeVisible();
+  await expect(page.locator("#chat-panel").getByRole("status").getByText("Đã cập nhật lịch trình", { exact: true })).toHaveClass(/chat-turn-status committed/);
+  await expect(page.getByRole("link", { name: /Nguồn kiểm thử/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Lưu tour" })).toHaveCount(1);
+
+  await page.locator("#chat-panel").getByRole("button", { name: "Đóng cửa sổ chat" }).click();
+  const saveRequest = page.waitForRequest((request) => request.url().endsWith("/api/saved-tours") && request.method() === "POST");
+  await page.getByRole("button", { name: "Lưu tour" }).click();
+  expect((await saveRequest).postDataJSON()).toEqual({});
+  await expect(page.getByRole("status").getByText("Đã lưu tour.", { exact: false })).toBeVisible();
+
+  await page.getByRole("button", { name: /^Tài khoản/ }).click();
+  await page.getByRole("button", { name: "Tour đã lưu" }).click();
+  await page.getByRole("button", { name: /^Hà Nội một ngày/ }).click();
+  await expect(page.getByRole("link", { name: /Nguồn kiểm thử/ })).toBeVisible();
+  await expect(page.getByText("Bản lưu đã xác nhận", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Lưu tour", exact: true })).toHaveCount(0);
 });
 
 test("planner submits a fourteen-day request", async ({ page }) => {
@@ -313,8 +476,28 @@ test("plan keeps source and estimates visible and chat offers edit examples", as
   await expect(page.getByText(/chưa xác minh/)).toBeVisible();
   await expect(page.getByText(/Test creator · CC BY 4.0/)).toBeVisible();
   await expect(page.getByRole("link", { name: "nguồn ảnh" })).toHaveAttribute("href", "https://example.com/photo");
+  await expect(page.getByText("Lịch trình đã kiểm tra", { exact: true })).toBeVisible();
+  await expect(page.getByText("Có nguồn tham khảo", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Mở cửa sổ chat" }).click();
-  await expect(page.getByRole("button", { name: "Đổi thứ tự hai điểm tham quan" })).toBeVisible();
+  for (const example of [
+    "Thêm một điểm tham quan vào ngày 2",
+    "Bỏ một điểm dừng khỏi lịch trình",
+    "Thay một điểm dừng bằng địa điểm khác",
+    "Đổi thứ tự hai điểm tham quan",
+    "Chuyển một điểm sang ngày 2 lúc 14:00",
+    "Kéo dài hoặc rút ngắn chuyến đi một ngày",
+  ]) await expect(page.getByRole("button", { name: example })).toBeVisible();
+});
+
+test("schedule status and source availability stay separate when a stop has no source", async ({ page }) => {
+  await mockWorkspace(page, { withPlan: true, withPhoto: false, withoutSources: true, language: "en" });
+  await page.goto("/");
+  await expect(page.getByText("Schedule checked", { exact: true })).toBeVisible();
+  await expect(page.getByText("No source links in this itinerary", { exact: true })).toBeVisible();
+  await expect(page.getByText("No source available for this stop.", { exact: true })).toBeVisible();
+  await expect(page.getByText(/Estimated visit ~90 minutes/)).toBeVisible();
+  await expect(page.getByText(/Opening hours: unverified/)).toBeVisible();
+  await expect(page.getByRole("link", { name: /Nguồn kiểm thử/ })).toHaveCount(0);
 });
 
 test("trip selector precedes current plan and keeps it on cancelled new trip", async ({ page }, testInfo) => {
@@ -610,6 +793,7 @@ test("fourteen-day itinerary links navigate to the last day by keyboard", async 
   await lastDayLink.press("Enter");
   await expect(page).toHaveURL(/#itinerary-day-14$/);
   await expect(page.locator("#itinerary-day-14")).toBeInViewport();
+  await expect(page.locator("#itinerary-day-14")).toHaveCSS("border-color", "rgb(134, 174, 236)");
 });
 
 test("language switch keeps the current plan and pending turn", async ({ page }) => {
@@ -1153,6 +1337,31 @@ test("Vietnamese create action stays clear of chat launcher at phone width", asy
     }, { message: `chat launcher must not cover ${name} while scrolling` }).toMatchObject({ clear: true });
   }
   await page.screenshot({ path: testInfo.outputPath("workspace-390-vi.png"), fullPage: true });
+});
+
+test("chat launcher clears visible day navigation at phone width", async ({ page }) => {
+  await mockWorkspace(page, { withPlan: true, dayCount: 14 });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  const navigation = page.locator(".journey-tabs");
+  const navBox = await navigation.boundingBox();
+  expect(navBox).not.toBeNull();
+  await page.evaluate((top) => window.scrollTo(0, top - 785), navBox!.y);
+
+  const launcher = page.locator("button.fixed[aria-controls='chat-panel']");
+  await expect(launcher).toBeVisible();
+  await expect.poll(async () => {
+    const chat = await launcher.boundingBox();
+    const links = await navigation.locator("a").evaluateAll((items) => items
+      .map((item) => item.getBoundingClientRect())
+      .filter((rect) => rect.width > 0 && rect.height > 0));
+    if (!chat) return false;
+    return links.every((link) => {
+      const overlapX = Math.min(link.right, chat.x + chat.width) - Math.max(link.left, chat.x);
+      const overlapY = Math.min(link.bottom, chat.y + chat.height) - Math.max(link.top, chat.y);
+      return overlapX <= 0 || overlapY <= 0;
+    });
+  }, { message: "chat launcher must not cover visible day links" }).toBe(true);
 });
 
 test("day headings show localized dates and stops and evidence remains touch-friendly", async ({ page }, testInfo) => {

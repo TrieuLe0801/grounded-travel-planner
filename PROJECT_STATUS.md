@@ -8,6 +8,16 @@ Active scope is the city/place sightseeing planner in the [charter](docs/project
 
 ## Recent delivery
 
+- 2026-12-11: Implemented the P0/P1 planner UI improvements and mocked
+  review-to-save flow from the UI/UX plan. Schedule validation and source-link
+  presence now have separate labels based on the canonical plan and its actual
+  references; mobile chat collision checks include visible headings and
+  controls; chat replies show returned turn status; and trip-edit examples
+  cover supported operations. Frontend check/build passed, and mocked
+  Playwright passed 107 checks with nine intentional mobile-project skips.
+  Screenshots were reviewed at 390 and 1440 px in both themes. Live source
+  quality, account ownership and deployed behavior remain unverified.
+
 - 2026-12-11: Softened interface motion after review. Chat and guide entrance
   animations now take longer; hover lift is smaller and slower. Reduced-motion
   preference now disables transitions and animations across controls. Frontend
@@ -43,7 +53,7 @@ Active scope is the city/place sightseeing planner in the [charter](docs/project
 - 2026-11-29: Same-destination date/day-count changes revise current trip; destination change starts new trip. Revisions retain stops where possible and validate before commit.
 - 2026-11-29: Structured itinerary updates show session-owned stage progress; existing plan remains visible while pending.
 
-Latest verification: 324 Python tests passed, one optional PostgreSQL test skipped; isort, Black, flake8, Ruff, frontend check and build passed. Mocked Playwright passed 93 checks with seven intentional mobile-project skips. Live provider calls, trusted proxy handling, multi-host admission and deployed behavior remain unverified. See [current learning log](docs/learning-log/2026-10-14-scope-reset.md).
+Latest verification: the most recent recorded Python suite passed 324 tests with one optional PostgreSQL test skipped; isort, Black, flake8 and Ruff passed. The 2026-12-11 frontend check/build passed, and mocked Playwright passed 107 checks with nine intentional mobile-project skips. Live provider calls, source quality, account ownership, trusted proxy handling, multi-host admission and deployed behavior remain unverified. See [current learning log](docs/learning-log/2026-10-14-scope-reset.md).
 
 ## Snapshot and risks
 

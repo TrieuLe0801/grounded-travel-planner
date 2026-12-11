@@ -731,26 +731,47 @@ function TurnStatus({
   if (!response) return null;
   const labels = text(language);
   const committed = response.status === "committed";
+  const statusLabel = response.status === "committed"
+    ? labels.statusCommitted
+    : response.status === "rejected"
+      ? labels.statusRejected
+      : response.status === "unchanged"
+        ? labels.statusUnchanged
+        : response.status === "provider_error"
+          ? labels.statusProviderError
+          : response.status === "needs_input"
+            ? labels.statusNeedsInput
+            : response.status;
+  const tone = committed
+    ? "border-emerald-200 bg-emerald-50"
+    : response.status === "unchanged"
+      ? "border-blue-200 bg-blue-50"
+      : response.status === "provider_error"
+        ? "border-red-200 bg-red-50"
+        : "border-amber-200 bg-amber-50";
   const message = simple
-    ? committed
-      ? labels.statusCommitted
-      : labels.statusRejected
+    ? statusLabel
     : response.message;
   return (
     <section
-      className={`rise rounded-2xl border p-4 ${className} ${committed ? "border-emerald-200 bg-emerald-50" : "border-amber-200 bg-amber-50"}`}
+      className={`rise rounded-2xl border p-4 ${className} ${tone}`}
       role="status"
       aria-live="polite"
     >
       <div className="flex gap-3">
         <CheckCircle2
           className={
-            committed ? "shrink-0 text-emerald-600" : "shrink-0 text-amber-600"
+            committed
+              ? "shrink-0 text-emerald-600"
+              : response.status === "provider_error"
+                ? "shrink-0 text-red-600"
+                : "shrink-0 text-amber-600"
           }
         />
         <div>
           <p className="font-semibold">{message}</p>
-          {!simple && response.validation_issues.map((issue) => (
+          {!simple && <p className="mt-1 text-xs font-semibold">{statusLabel}</p>}
+          {!simple && response.validation_issues.filter((issue) => issue.message !== response.message).map((issue) => (
             <p className="mt-1 text-sm text-slate-700" key={issue.code}>
               {issue.message}
             </p>
@@ -794,14 +815,25 @@ function PlanView({
 }) {
   const labels = text(language);
   const days = Array.from({ length: plan.day_count }, (_, index) => index + 1);
+  const sourceCount = plan.entries.reduce(
+    (total, entry) => total + entry.place.source_references.length,
+    0,
+  );
+
   return (
     <section aria-labelledby={titleId} className="journey-journal rise mt-8">
       <div className="journey-cover mb-5 grid items-start gap-5">
         <div className="journey-identity min-w-0">
-          <p className="journey-status text-sm font-semibold">
-            <ShieldCheck size={17} aria-hidden="true" />
-            {statusLabel ?? labels.verified}
-          </p>
+          <div className="flex flex-wrap gap-2">
+            <p className="journey-status text-sm font-semibold">
+              <ShieldCheck size={17} aria-hidden="true" />
+              {statusLabel ?? labels.scheduleChecked}
+            </p>
+            <p className={`journey-evidence-status text-sm font-semibold ${sourceCount ? "has-sources" : "no-sources"}`}>
+              <Link2 size={16} aria-hidden="true" />
+              {sourceCount ? labels.sourceLinksAvailable : labels.noSourceLinks}
+            </p>
+          </div>
           <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
             <h2 id={titleId} className="journey-destination min-w-0 font-heading text-3xl font-bold tracking-tight sm:text-5xl">
               {plan.destination}
@@ -931,6 +963,12 @@ function PlanView({
                               ))}
                             </ul>
                           </div>
+                        )}
+                        {entry.place.source_references.length === 0 && (
+                          <p className="journey-no-sources mt-4 text-sm font-semibold">
+                            <Link2 size={15} aria-hidden="true" />
+                            {labels.noStopSources}
+                          </p>
                         )}
                       </div>
                       <div className="min-w-0">
@@ -1078,7 +1116,16 @@ function ChatBubble({
           ? labels.statusUnchanged
           : status === "provider_error"
             ? labels.statusProviderError
-            : status;
+            : status === "needs_input"
+              ? labels.statusNeedsInput
+              : status;
+  const statusTone = status === "committed"
+    ? "committed"
+    : status === "unchanged"
+      ? "unchanged"
+      : status === "provider_error"
+        ? "error"
+        : "attention";
   return (
     <div className={`flex ${agent ? "justify-start" : "justify-end"}`}>
       <div className={`max-w-[88%] ${agent ? "items-start" : "items-end"}`}>
@@ -1098,9 +1145,11 @@ function ChatBubble({
           <p className="whitespace-pre-wrap break-words">{content}</p>
           {status && (
             <p
-              className={`mt-2 border-t pt-2 text-xs font-semibold ${agent ? "border-slate-300 text-slate-500" : "border-white/25 text-blue-900"}`}
+              className={`mt-2 border-t pt-2 ${agent ? "border-slate-300" : "border-white/25"}`}
             >
-              {statusLabel}
+              <span className={`chat-turn-status ${statusTone}`} role="status">
+                {statusLabel}
+              </span>
             </p>
           )}
           {issues.length > 0 && (
@@ -1148,6 +1197,8 @@ function ChatWidget({
   language,
   saveButtonRef,
   tripSubmitButtonRef,
+  desktopTriggerRef,
+  lastTurnSource,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -1162,19 +1213,35 @@ function ChatWidget({
   language: Language;
   saveButtonRef: { current: HTMLButtonElement | null };
   tripSubmitButtonRef: { current: HTMLButtonElement | null };
+  desktopTriggerRef: { current: HTMLButtonElement | null };
+  lastTurnSource: "itinerary" | "chat" | null;
 }) {
   const labels = text(language);
   const inputRef = useRef<HTMLInputElement>(null);
   const launcherRef = useRef<HTMLButtonElement>(null);
+  const wasOpen = useRef(false);
   const messages: ChatMessage[] = state.conversation.map((turn, index) => ({
     id: `session-${index}-${turn.role}`,
     role: turn.role === "assistant" ? "agent" : "user",
     content: turn.content,
     source_references: turn.source_references,
   }));
+  let lastAgentMessage = -1;
+  messages.forEach((turn, index) => {
+    if (turn.role === "agent") lastAgentMessage = index;
+  });
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      if (wasOpen.current) {
+        const launcher = launcherRef.current;
+        if (launcher?.getClientRects().length) launcher.focus();
+        else desktopTriggerRef.current?.focus();
+      }
+      wasOpen.current = false;
+      return;
+    }
+    wasOpen.current = true;
     const frame = window.requestAnimationFrame(() => inputRef.current?.focus());
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key === "Escape") onOpenChange(false);
@@ -1184,7 +1251,7 @@ function ChatWidget({
       window.cancelAnimationFrame(frame);
       window.removeEventListener("keydown", closeOnEscape);
     };
-  }, [onOpenChange, open]);
+  }, [desktopTriggerRef, onOpenChange, open]);
 
   useEffect(() => {
     const launcher = launcherRef.current;
@@ -1196,10 +1263,10 @@ function ChatWidget({
       if (window.innerWidth >= 768) return;
       const launcherLeft = window.innerWidth - 16 - launcher.offsetWidth;
       let bottom = 16;
-      const formControls = tripSubmitButtonRef.current?.form?.querySelectorAll<HTMLElement>("input, select, button");
-      const controls = Array.from(formControls ?? []);
-      if (saveButtonRef.current) controls.push(saveButtonRef.current);
-      const boundsByControl = controls
+      const obstacles = document.querySelectorAll<HTMLElement>(
+        "main h1, main h2, main h3, main h4, main input, main select, main textarea, main button, main a[href], main [role='heading']",
+      );
+      const boundsByControl = Array.from(obstacles)
         .filter((control) => control.getClientRects().length > 0)
         .map((control) => control.getBoundingClientRect())
         .sort((a, b) => b.top - a.top);
@@ -1215,7 +1282,8 @@ function ChatWidget({
           bottom = window.innerHeight - bounds.top + 12;
         }
       }
-      launcher.style.bottom = `${bottom}px`;
+      const maxBottom = Math.max(16, window.innerHeight - launcher.offsetHeight - 16);
+      launcher.style.bottom = `${Math.min(bottom, maxBottom)}px`;
     };
     const schedulePosition = () => {
       if (frame) return;
@@ -1319,8 +1387,22 @@ function ChatWidget({
                   </div>}
                 </>
               )}
-              {messages.map((chatMessage) => (
-                <ChatBubble key={chatMessage.id} {...chatMessage} language={language} />
+              {messages.map((chatMessage, index) => (
+                <ChatBubble
+                  key={chatMessage.id}
+                  {...chatMessage}
+                  status={
+                    lastTurnSource === "chat" && !state.pending && !requestError && index === lastAgentMessage
+                      ? state.response?.status
+                      : undefined
+                  }
+                  issues={
+                    lastTurnSource === "chat" && !state.pending && !requestError && index === lastAgentMessage
+                      ? state.response?.validation_issues.map((issue) => issue.message)
+                      : undefined
+                  }
+                  language={language}
+                />
               ))}
               {state.pending && (
                 <div role="status" aria-live="polite">
@@ -1903,6 +1985,7 @@ function App() {
   const hydratedPlanRevision = useRef<string | null>(null);
   const saveButtonRef = useRef<HTMLButtonElement>(null);
   const tripSubmitButtonRef = useRef<HTMLButtonElement>(null);
+  const desktopChatTriggerRef = useRef<HTMLButtonElement>(null);
   const [message, setMessage] = useState("");
   const [errors, setErrors] = useState<FormErrors>({});
   const [requestError, setRequestError] = useState<LocalizedMessage>("");
@@ -1987,9 +2070,8 @@ function App() {
   };
   const showTurnStatus = Boolean(
     state.response &&
-      (lastTurnSource === "itinerary" ||
-        state.response.status === "committed" ||
-        state.response.status === "rejected"),
+      !state.pending &&
+      (lastTurnSource === "itinerary" || (lastTurnSource === "chat" && !chatOpen)),
   );
   const accountName = auth?.authenticated
     ? auth.email?.split("@")[0]?.trim() || labels.account
@@ -3074,6 +3156,7 @@ function App() {
             </div>
             {view !== "admin" && view !== "admin-model-settings" && view !== "admin-usage" && (
               <button
+                ref={desktopChatTriggerRef}
                 type="button"
                 onClick={() => setChatOpen((open) => !open)}
                 aria-expanded={chatOpen}
@@ -3359,7 +3442,7 @@ function App() {
               <TurnStatus
                 response={state.response}
                 language={state.language}
-                simple={lastTurnSource !== "itinerary"}
+                simple={false}
               />
             )}
             {state.plan && (
@@ -3429,6 +3512,8 @@ function App() {
         language={state.language}
         saveButtonRef={saveButtonRef}
         tripSubmitButtonRef={tripSubmitButtonRef}
+        desktopTriggerRef={desktopChatTriggerRef}
+        lastTurnSource={lastTurnSource}
       />}
       <footer className="mx-auto flex max-w-7xl flex-wrap gap-4 px-4 py-8 text-sm text-slate-500 sm:px-6">
         <span className="inline-flex items-center gap-1">

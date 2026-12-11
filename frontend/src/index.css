@@ -453,6 +453,13 @@
   background: radial-gradient(ellipse at 100% 0%, #243954 0, transparent 62%), linear-gradient(145deg, #19283d, #142236);
 }
 :root[data-theme="dark"] .journey-status { border-color: #496486; background: #1d3048; color: #c4dcff; }
+:root[data-theme="dark"] .journey-evidence-status.has-sources { border-color: #496486; background: #1d3048; color: #c4dcff; }
+:root[data-theme="dark"] .journey-evidence-status.no-sources,
+:root[data-theme="dark"] .journey-no-sources { border-color: #7b5d31; background: #392d1e; color: #f4d49d; }
+:root[data-theme="dark"] .chat-turn-status.committed { border-color: #347452; background: #173a2a; color: #b8f3cc; }
+:root[data-theme="dark"] .chat-turn-status.unchanged { border-color: #496486; background: #1d3048; color: #c4dcff; }
+:root[data-theme="dark"] .chat-turn-status.error { border-color: #844848; background: #3a2024; color: #ffc4c4; }
+:root[data-theme="dark"] .chat-turn-status.attention { border-color: #7b5d31; background: #392d1e; color: #f4d49d; }
 :root[data-theme="dark"] .journey-day-meta { color: #c0ccda; }
 :root[data-theme="dark"] .journey-day-meta > span { background: #243a56; color: #c4dcff; }
 :root[data-theme="dark"] .journey-tabs { background: #111e30f2; border-color: #344b67; }
@@ -543,6 +550,70 @@
   border-radius: 999px;
   background: #ffffffd9;
   color: #194c9e;
+}
+
+.journey-evidence-status {
+  display: inline-flex;
+  align-items: center;
+  gap: .45rem;
+  padding: .35rem .65rem;
+  border: 1px solid #c5d9f8;
+  border-radius: 999px;
+}
+
+.journey-evidence-status.has-sources {
+  background: #eff6ff;
+  color: #194c9e;
+}
+
+.journey-evidence-status.no-sources,
+.journey-no-sources {
+  border: 1px solid #ead7b5;
+  border-radius: 999px;
+  background: #fff8e9;
+  color: #744e12;
+}
+
+.journey-no-sources {
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+  padding: .35rem .65rem;
+}
+
+.chat-turn-status {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid;
+  border-radius: 999px;
+  padding: .3rem .6rem;
+  font-size: .75rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.chat-turn-status.committed {
+  border-color: #bbf7d0;
+  background: #dcfce7;
+  color: #166534;
+}
+
+.chat-turn-status.unchanged {
+  border-color: #bfdbfe;
+  background: #eff6ff;
+  color: #1e40af;
+}
+
+.chat-turn-status.error {
+  border-color: #fecaca;
+  background: #fef2f2;
+  color: #991b1b;
+}
+
+.chat-turn-status.attention {
+  border-color: #fde68a;
+  background: #fffbeb;
+  color: #92400e;
 }
 
 .journey-day-header {
