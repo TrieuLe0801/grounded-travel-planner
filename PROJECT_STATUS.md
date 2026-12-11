@@ -1,12 +1,19 @@
 # Project Status
 
-Last updated: 2026-12-04
+Last updated: 2026-12-11
 
 ## Current product
 
 Active scope is the city/place sightseeing planner in the [charter](docs/project-charter.md) and [implementation plan](docs/implementation-plan.md). React frontend and Python HTTP adapter are supported UI. Streamlit was removed on 2026-11-30. Visitors can create a limited session-only preview before sign-in; saved tours and account-owned features require verified access. Live plans and conversations remain session-only; explicitly saved validated tours use owner-scoped storage (ADRs 0014–0016, 0021, 0025).
 
 ## Recent delivery
+
+- 2026-12-11: Added accessible bilingual light/dark theme controls across the
+  public landing and planner. Theme follows system preference on first visit,
+  then persists as a browser preference. Responsive screenshots were reviewed
+  at 390, 768, 1024 and 1440 px. Frontend check/build passed; mocked Playwright
+  passed 97 checks with nine intentional mobile-project skips. Live account,
+  provider and deployed behavior were not tested.
 
 - 2026-12-07: Added Brave Search beside Tavily behind one shared search tool
   group. Tavily stays primary; once opted in, Brave contributes distinct

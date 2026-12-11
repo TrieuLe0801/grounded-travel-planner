@@ -7,6 +7,8 @@ const catalog = {
     metaDescription:
       "Lập lịch tham quan theo điểm đến và thời lượng, với nguồn tham khảo và chat để điều chỉnh.",
     language: "Ngôn ngữ",
+    useDarkTheme: "Bật giao diện tối",
+    useLightTheme: "Bật giao diện sáng",
     languageVietnamese: "Tiếng Việt",
     languageEnglish: "Tiếng Anh",
     switchToVietnamese: "Chuyển sang tiếng Việt",
@@ -325,6 +327,8 @@ const catalog = {
     metaDescription:
       "Plan sightseeing by destination and trip length with cited sources and chat-based itinerary edits.",
     language: "Language",
+    useDarkTheme: "Use dark theme",
+    useLightTheme: "Use light theme",
     languageVietnamese: "Vietnamese",
     languageEnglish: "English",
     switchToVietnamese: "Switch to Vietnamese",

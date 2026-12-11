@@ -80,6 +80,29 @@ async function mockWorkspace(page: Page, options: { withPlan?: boolean; admin?: 
   }));
 }
 
+test("dark theme keeps itinerary content readable at phone, tablet, and desktop widths", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "chromium", "One browser project checks all target widths");
+  await mockWorkspace(page, { withPlan: true });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Bật giao diện tối" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await expect(page.getByRole("heading", { name: "Hà Nội" })).toBeVisible();
+  await expect(page.getByText("Văn Miếu", { exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Nguồn kiểm thử/ })).toBeVisible();
+  const cover = page.locator(".journey-cover");
+  await expect(cover).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  expect(await cover.evaluate((element) => getComputedStyle(element).backgroundImage)).toContain("rgb(25, 40, 61)");
+
+  for (const width of [390, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await expect(page.getByText("Văn Miếu", { exact: true })).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath(`workspace-dark-${width}.png`), fullPage: true });
+  }
+});
+
 test("authenticated planner accepts ordinary chat before a plan", async ({ page }) => {
   await mockWorkspace(page);
   await page.route("**/api/turns", (route) => route.fulfill({ contentType: "application/json", body: '{"accepted":true}' }));

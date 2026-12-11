@@ -11,6 +11,13 @@ This log summarizes durable decisions and recent delivery. The [charter](../proj
 
 ## Recent decisions and delivery
 
+- **2026-12-11 — Light and dark themes:** Added bilingual theme toggles to the
+  public landing and planner. First visit follows the operating-system theme;
+  the selected theme persists in browser storage. Mocked screenshots were
+  inspected at 390, 768, 1024 and 1440 px. Frontend check/build passed; 97
+  Playwright checks passed with nine intentional mobile-project skips. Live
+  account, provider and deployed behavior were not tested.
+
 - **2026-12-07 — Brave Search provider:** Added Brave alongside Tavily under
   one shared `search_tools` graph node. When enabled after confirming storage
   rights, Brave complements Tavily with results from different sites even

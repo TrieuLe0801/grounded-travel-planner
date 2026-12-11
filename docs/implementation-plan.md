@@ -1,7 +1,18 @@
 # Implementation Plan
 
 Status: Active
-Last updated: 2026-12-04
+Last updated: 2026-12-11
+
+## Implemented update: responsive light and dark themes — 2026-12-11
+
+The public landing and planner offer accessible bilingual theme controls. The
+first visit follows the operating-system preference; later visits use the
+browser-persisted choice. Dark colors cover landing, planner, itinerary, chat,
+saved-tour and administration surfaces while preserving their behavior.
+Frontend check/build passed. Mocked Playwright passed 97 checks with nine
+intentional mobile-project viewport skips; theme screenshots were reviewed at
+390, 768, 1024 and 1440 px. Live account, provider and deployed behavior were
+not tested.
 
 ## Implemented update: runtime image health failure — 2026-12-04
 

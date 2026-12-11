@@ -367,6 +367,112 @@
   }
 }
 
+/* Dark theme uses the same blue travel journal palette with deeper paper and
+   stronger text contrast. Tailwind utility colors stay aligned across views. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+:root[data-theme="dark"] body {
+  background: #0c1523;
+  color: #e7eef8;
+}
+:root[data-theme="dark"] .bg-white,
+:root[data-theme="dark"] [class~="bg-white/95"],
+:root[data-theme="dark"] [class~="bg-white/90"],
+:root[data-theme="dark"] [class~="bg-white/80"] { background-color: #172337; }
+:root[data-theme="dark"] .bg-blue-50,
+:root[data-theme="dark"] [class~="bg-blue-50/70"],
+:root[data-theme="dark"] [class~="bg-blue-50/50"],
+:root[data-theme="dark"] [class~="bg-blue-50/40"] { background-color: #1b2a40; }
+:root[data-theme="dark"] .bg-blue-100 { background-color: #253a56; }
+:root[data-theme="dark"] .bg-blue-200 { background-color: #314d6d; }
+:root[data-theme="dark"] .bg-slate-50 { background-color: #1a293d; }
+:root[data-theme="dark"] .bg-amber-50,
+:root[data-theme="dark"] .bg-amber-100 { background-color: #392d1b; }
+:root[data-theme="dark"] .bg-red-50,
+:root[data-theme="dark"] .bg-red-100 { background-color: #3b2029; }
+:root[data-theme="dark"] .bg-green-50,
+:root[data-theme="dark"] .bg-green-100 { background-color: #17362f; }
+:root[data-theme="dark"] .text-slate-900 { color: #f3f7fc; }
+:root[data-theme="dark"] .text-slate-800 { color: #e7eef8; }
+:root[data-theme="dark"] .text-slate-700 { color: #d7e1ef; }
+:root[data-theme="dark"] .text-slate-600 { color: #bcc9d9; }
+:root[data-theme="dark"] .text-slate-500 { color: #a5b4c7; }
+:root[data-theme="dark"] .text-slate-400 { color: #98a9be; }
+:root[data-theme="dark"] .text-blue-900,
+:root[data-theme="dark"] .text-blue-800,
+:root[data-theme="dark"] .text-blue-700 { color: #b8d3ff; }
+:root[data-theme="dark"] .text-red-800,
+:root[data-theme="dark"] .text-red-700 { color: #ffc1c4; }
+:root[data-theme="dark"] .text-amber-950,
+:root[data-theme="dark"] .text-amber-900,
+:root[data-theme="dark"] .text-amber-600 { color: #f4d394; }
+:root[data-theme="dark"] .text-green-800 { color: #a9e7d3; }
+:root[data-theme="dark"] .border-blue-300 { border-color: #58779c; }
+:root[data-theme="dark"] .border-blue-200 { border-color: #425e7d; }
+:root[data-theme="dark"] .border-blue-100 { border-color: #314661; }
+:root[data-theme="dark"] .border-slate-300,
+:root[data-theme="dark"] .border-slate-200 { border-color: #526177; }
+:root[data-theme="dark"] .border-red-200 { border-color: #74404a; }
+:root[data-theme="dark"] .border-amber-200 { border-color: #735c36; }
+:root[data-theme="dark"] .divide-blue-100 > :not([hidden]) ~ :not([hidden]) { border-color: #314661; }
+:root[data-theme="dark"] input,
+:root[data-theme="dark"] select,
+:root[data-theme="dark"] textarea { color-scheme: dark; }
+:root[data-theme="dark"] input::placeholder,
+:root[data-theme="dark"] textarea::placeholder { color: #9bacbf; }
+:root[data-theme="dark"] .explore-landing,
+:root[data-theme="dark"] .travel-workspace {
+  background: radial-gradient(ellipse at 8% 0%, #1a2e49 0, transparent 36rem), #0c1523;
+}
+:root[data-theme="dark"] .travel-masthead {
+  box-shadow: 0 1px 0 #0006, 0 8px 28px #0002;
+}
+:root[data-theme="dark"] .journal-eyebrow { color: #a8ccff; }
+:root[data-theme="dark"] .journey-revision { color: #c0ccda; }
+:root[data-theme="dark"] .explore-guide {
+  background: radial-gradient(ellipse at 95% 8%, #243a56aa, transparent 30%),
+    radial-gradient(ellipse at 2% 54%, #1d3149aa, transparent 34%),
+    radial-gradient(ellipse at 96% 91%, #203852aa, transparent 32%);
+}
+:root[data-theme="dark"] .guide-step-scene { background: radial-gradient(ellipse at center, #24364d, transparent 72%); }
+:root[data-theme="dark"] .guide-step-scene > rect { fill: #1c2c42; stroke: #405b7d; }
+:root[data-theme="dark"] .guide-step-terrain { stroke: #6f8aaa; }
+:root[data-theme="dark"] .journey-cover {
+  border-color: #344c69;
+  background: radial-gradient(ellipse at 100% 0%, #243954 0, transparent 62%), linear-gradient(145deg, #19283d, #142236);
+}
+:root[data-theme="dark"] .journey-status { border-color: #496486; background: #1d3048; color: #c4dcff; }
+:root[data-theme="dark"] .journey-day-meta { color: #c0ccda; }
+:root[data-theme="dark"] .journey-day-meta > span { background: #243a56; color: #c4dcff; }
+:root[data-theme="dark"] .journey-tabs { background: #111e30f2; border-color: #344b67; }
+:root[data-theme="dark"] .journey-tabs-scroll { scrollbar-color: #536c8a transparent; }
+:root[data-theme="dark"] .journey-stop::before { background: #172337; outline-color: #172337; }
+:root[data-theme="dark"] .journey-source-label { color: #d3deeb; }
+:root[data-theme="dark"] .journey-source-link { background: #1a2b42; border-color: #3a5575; color: #c1d9ff; }
+:root[data-theme="dark"] .journey-source-link:hover { background: #263d5b; }
+:root[data-theme="dark"] .workspace-empty { background: radial-gradient(ellipse at 50% 100%, #1c2e45, transparent 70%), #172337; }
+:root[data-theme="dark"] .revision-result-tip { border-color: #344b67; background: #1a2a3f; color: #c1cedd; }
+:root[data-theme="dark"] .departure-card,
+:root[data-theme="dark"] .departure-form { border-color: #344b67; box-shadow: 0 18px 52px #0003, 0 2px 6px #0002; }
+:root[data-theme="dark"] .guide-chapters .guide-step { box-shadow: 0 4px 12px #0002; }
+:root[data-theme="dark"] .guide-flow-node { border-color: #78aaff; color: #c4dcff; background: #203650; box-shadow: 0 0 0 5px #0c1523; }
+:root[data-theme="dark"] .guide-flow-item::after { background: repeating-linear-gradient(to right, #58779c 0 6px, transparent 6px 12px); }
+:root[data-theme="dark"] .guide-flow-route path { stroke: #58779c; }
+:root[data-theme="dark"] .chat-panel,
+:root[data-theme="dark"] .chat-panel > div { background-color: #172337; }
+:root[data-theme="dark"] .chat-panel > form { background-color: #1b2a40; border-color: #314661; }
+:root[data-theme="dark"] .journey-day,
+:root[data-theme="dark"] .saved-entry { border-color: #314661; }
+:root[data-theme="dark"] .bg-gradient-to-b { background-image: linear-gradient(to bottom, #142238, #0c1523); }
+@media (max-width: 420px) {
+  .travel-masthead .font-heading { min-width: 0; }
+  .travel-masthead button[aria-label="Trang chủ"],
+  .travel-masthead button[aria-label="Home"] { max-width: 9rem; }
+  .travel-masthead button[aria-label="Trang chủ"] > span:last-child,
+  .travel-masthead button[aria-label="Home"] > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+
 /* CitedTrip: a quiet blue canvas, clear stops, and evidence beside each place. */
 .explore-landing,
 .travel-workspace {

@@ -6,6 +6,7 @@ import {
   type ReactNode,
   type SetStateAction,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -34,6 +35,8 @@ import {
   Send,
   ShieldCheck,
   Sparkles,
+  Sun,
+  Moon,
   Trash2,
   UserPlus,
   UserRound,
@@ -193,6 +196,17 @@ type LocalizedMessage = TextMessageKey | "";
 type FormErrorField = "destination" | "startDate" | "days" | "chat";
 type FormErrors = Partial<Record<FormErrorField, TextMessageKey>>;
 type GuideStep = 1 | 2 | 3 | 4 | 5;
+type Theme = "light" | "dark";
+
+function initialTheme(): Theme {
+  try {
+    const saved = window.localStorage.getItem("gtp-theme");
+    if (saved === "light" || saved === "dark") return saved;
+  } catch {
+    // Storage can be unavailable in private or restricted browser contexts.
+  }
+  return window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+}
 
 function GuideScene({ step }: { step: GuideStep }) {
   return (
@@ -1872,6 +1886,7 @@ function AdminUsersView({
 }
 
 function App() {
+  const [theme, setTheme] = useState<Theme>(initialTheme);
   const [landingLanguage, setLandingLanguage] = useState<Language>(() =>
     new URLSearchParams(window.location.search).get("lang") === "en" ? "en" : "vi",
   );
@@ -1952,6 +1967,15 @@ function App() {
   const activeLanguage = auth?.authenticated && auth.access_status === "active"
     ? state.language : guestPreview ? state.language : landingLanguage;
   const labels = text(activeLanguage);
+  const themeToggleLabel = theme === "dark" ? labels.useLightTheme : labels.useDarkTheme;
+  useLayoutEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    try {
+      window.localStorage.setItem("gtp-theme", theme);
+    } catch {
+      // Keep the selected theme for this page even when persistence is unavailable.
+    }
+  }, [theme]);
   const progressStages: Record<string, string> = {
     queued: labels.progressQueued,
     coordinator_route: labels.progressCoordinator,
@@ -2889,9 +2913,14 @@ function App() {
               <span className="grid size-10 place-items-center rounded-2xl bg-primary text-white"><Compass aria-hidden="true" /></span>
               <span>{labels.brand}</span>
             </div>
+            <div className="flex items-center gap-2">
+            <button type="button" onClick={() => setTheme((current) => current === "dark" ? "light" : "dark")} aria-label={themeToggleLabel} title={themeToggleLabel} className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-blue-100 bg-white text-slate-700 transition hover:bg-blue-50" >
+              {theme === "dark" ? <Sun size={19} aria-hidden="true" /> : <Moon size={19} aria-hidden="true" />}
+            </button>
             <div className="inline-flex items-center rounded-xl border border-blue-100 bg-blue-50/70 p-1" role="group" aria-label={labels.language}>
               <button type="button" aria-label={labels.switchToVietnamese} aria-pressed={landingLanguage === "vi"} onClick={() => void changeLanguage("vi")} className={`min-h-11 min-w-11 rounded-lg px-2 text-sm font-bold transition-colors ${landingLanguage === "vi" ? "bg-primary text-white shadow-sm" : "text-slate-700 hover:bg-white"}`}>VI</button>
               <button type="button" aria-label={labels.switchToEnglish} aria-pressed={landingLanguage === "en"} onClick={() => void changeLanguage("en")} className={`min-h-11 min-w-11 rounded-lg px-2 text-sm font-bold transition-colors ${landingLanguage === "en" ? "bg-primary text-white shadow-sm" : "text-slate-700 hover:bg-white"}`}>EN</button>
+            </div>
             </div>
           </div>
         </header>
@@ -2958,9 +2987,14 @@ function App() {
         <header className="border-b border-blue-100 bg-white/90">
           <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-4 sm:px-6">
             <span className="font-heading font-bold">{labels.brand}</span>
+            <div className="flex items-center gap-2">
+              <button type="button" onClick={() => setTheme((current) => current === "dark" ? "light" : "dark")} aria-label={themeToggleLabel} title={themeToggleLabel} className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-blue-100 bg-white text-slate-700 hover:bg-blue-50">
+                {theme === "dark" ? <Sun size={19} aria-hidden="true" /> : <Moon size={19} aria-hidden="true" />}
+              </button>
             <div className="inline-flex gap-2" role="group" aria-label={labels.language}>
               <button type="button" onClick={() => setLandingLanguage("vi")} aria-pressed={landingLanguage === "vi"} className="min-h-11 min-w-11 rounded-lg border border-blue-100 px-2 font-bold focus-visible:outline focus-visible:outline-4 focus-visible:outline-blue-300">VI</button>
               <button type="button" onClick={() => setLandingLanguage("en")} aria-pressed={landingLanguage === "en"} className="min-h-11 min-w-11 rounded-lg border border-blue-100 px-2 font-bold focus-visible:outline focus-visible:outline-4 focus-visible:outline-blue-300">EN</button>
+            </div>
             </div>
           </div>
         </header>
@@ -3001,6 +3035,15 @@ function App() {
             <span>{labels.brand}</span>
           </button>
           <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setTheme((current) => current === "dark" ? "light" : "dark")}
+              aria-label={themeToggleLabel}
+              title={themeToggleLabel}
+              className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl text-slate-700 transition hover:bg-blue-50 focus-visible:outline focus-visible:outline-4 focus-visible:outline-blue-300"
+            >
+              {theme === "dark" ? <Sun size={19} aria-hidden="true" /> : <Moon size={19} aria-hidden="true" />}
+            </button>
             <div
               className="inline-flex items-center rounded-xl border border-blue-100 bg-blue-50/70 p-1"
               role="group"
