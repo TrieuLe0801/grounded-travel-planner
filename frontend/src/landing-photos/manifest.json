@@ -1,0 +1,122 @@
+[
+  {
+    "key": "hagiang",
+    "place": "Hà Giang",
+    "caption": "Hẻm Tu Sản và sông Nho Quế",
+    "credit": "NKSTTSSHNVN / Wikimedia Commons",
+    "file": "https://commons.wikimedia.org/wiki/File:TuSan_Canyon.jpg",
+    "license": "CC BY-SA 4.0",
+    "url": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "focus": "61% 52%",
+    "width": 1280,
+    "height": 720
+  },
+  {
+    "key": "hanoi",
+    "place": "Hà Nội",
+    "caption": "Tháp Rùa, Hồ Hoàn Kiếm",
+    "credit": "lumoplank / Wikimedia Commons",
+    "file": "https://commons.wikimedia.org/wiki/File:Hanoi_-_Hanoi10307.jpg",
+    "license": "CC0 1.0",
+    "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "focus": "61% 52%",
+    "width": 1280,
+    "height": 853
+  },
+  {
+    "key": "ninhbinh",
+    "place": "Ninh Bình",
+    "caption": "Tràng An",
+    "credit": "Jakub Hałun / Wikimedia Commons",
+    "file": "https://commons.wikimedia.org/wiki/File:Trang_An_Landscape_Complex%2C_Ninh_Binh_Province%2C_20240202_1410_5232.jpg",
+    "license": "CC BY 4.0",
+    "url": "https://creativecommons.org/licenses/by/4.0/",
+    "focus": "61% 52%",
+    "width": 1280,
+    "height": 855
+  },
+  {
+    "key": "hue",
+    "place": "Huế",
+    "caption": "Ngọ Môn, Đại Nội",
+    "credit": "Lưu Ly / Wikimedia Commons",
+    "file": "https://commons.wikimedia.org/wiki/File:Ngo_Mon.jpg",
+    "license": "CC BY-SA 3.0",
+    "url": "https://creativecommons.org/licenses/by-sa/3.0/",
+    "focus": "61% 52%",
+    "width": 1280,
+    "height": 422
+  },
+  {
+    "key": "danang",
+    "place": "Đà Nẵng",
+    "caption": "Biển Mỹ Khê",
+    "credit": "Jpatokal / Wikimedia Commons",
+    "file": "https://commons.wikimedia.org/wiki/File:My_Khe_Beach_Danang_Coastline.jpg",
+    "license": "CC BY-SA 4.0",
+    "url": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "focus": "61% 52%",
+    "width": 1200,
+    "height": 900
+  },
+  {
+    "key": "dalat",
+    "place": "Đà Lạt",
+    "caption": "Hồ Xuân Hương",
+    "credit": "P. Hughes / Wikimedia Commons",
+    "file": "https://commons.wikimedia.org/wiki/File:Da_Lat_-_Xuan_Huong_Lake.jpg",
+    "license": "CC BY 4.0",
+    "url": "https://creativecommons.org/licenses/by/4.0/",
+    "focus": "61% 52%",
+    "width": 1280,
+    "height": 850
+  },
+  {
+    "key": "nhatrang",
+    "place": "Nha Trang",
+    "caption": "Vịnh Nha Trang",
+    "credit": "Tony24986 / Wikimedia Commons",
+    "file": "https://commons.wikimedia.org/wiki/File:Panorama_of_V%E1%BB%8Bnh_Nha_Trang_coastline.jpg",
+    "license": "CC BY-SA 4.0",
+    "url": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "focus": "61% 52%",
+    "width": 1280,
+    "height": 661
+  },
+  {
+    "key": "hochiminh",
+    "place": "Thành phố Hồ Chí Minh",
+    "caption": "Chợ Bến Thành",
+    "credit": "Bahnfrend / Wikimedia Commons",
+    "file": "https://commons.wikimedia.org/wiki/File:Ben_Thanh_Market%2C_2023_%2801%29.jpg",
+    "license": "CC BY-SA 4.0",
+    "url": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "focus": "61% 52%",
+    "width": 1280,
+    "height": 719
+  },
+  {
+    "key": "cantho",
+    "place": "Cần Thơ",
+    "caption": "Chợ nổi Cái Răng",
+    "credit": "Christophe95 / Wikimedia Commons",
+    "file": "https://commons.wikimedia.org/wiki/File:Cai_Rang_Floating_Market_1.jpg",
+    "license": "CC BY-SA 4.0",
+    "url": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "focus": "61% 52%",
+    "width": 1200,
+    "height": 900
+  },
+  {
+    "key": "camau",
+    "place": "Cà Mau",
+    "caption": "Đất Mũi",
+    "credit": "Alphama / Wikimedia Commons",
+    "file": "https://commons.wikimedia.org/wiki/File:Mudflats_in_Dat_Mui.jpg",
+    "license": "CC BY 4.0",
+    "url": "https://creativecommons.org/licenses/by/4.0/",
+    "focus": "61% 52%",
+    "width": 1200,
+    "height": 900
+  }
+]

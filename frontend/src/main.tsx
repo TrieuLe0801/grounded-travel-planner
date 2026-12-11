@@ -43,6 +43,7 @@ import {
 import "./index.css";
 import { RevisionLandscape } from "./revision-landscape";
 import { GuideLandscape } from "./guide-landscape";
+import { LandingScenery } from "./landing-scenery";
 import { text, type Language, type TextMessageKey } from "./i18n";
 
 type Source = { title: string; url: string };
@@ -2928,6 +2929,7 @@ function App() {
             </div>}
           </section>
         </main>
+        <LandingScenery language={landingLanguage} />
         <section id="how-to-use" className="mx-auto max-w-7xl scroll-mt-6 px-4 pb-16 sm:px-6" aria-labelledby="guide-title">
           <div className="explore-guide py-8 sm:py-10">
             <p className="journal-eyebrow">{labels.guideEyebrow}</p>
