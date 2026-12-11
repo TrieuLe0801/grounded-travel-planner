@@ -8,6 +8,12 @@ Active scope is the city/place sightseeing planner in the [charter](docs/project
 
 ## Recent delivery
 
+- 2026-12-11: Softened interface motion after review. Chat and guide entrance
+  animations now take longer; hover lift is smaller and slower. Reduced-motion
+  preference now disables transitions and animations across controls. Frontend
+  check/build passed; mocked Playwright passed 99 checks with nine intentional
+  mobile-project skips, including motion reversal and reduced-motion coverage.
+
 - 2026-12-11: Added accessible bilingual light/dark theme controls across the
   public landing and planner. Theme follows system preference on first visit,
   then persists as a browser preference. Responsive screenshots were reviewed

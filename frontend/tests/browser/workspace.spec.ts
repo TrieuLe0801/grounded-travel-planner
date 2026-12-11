@@ -80,6 +80,26 @@ async function mockWorkspace(page: Page, options: { withPlan?: boolean; admin?: 
   }));
 }
 
+test("chat entrance uses gentle motion and removes it for reduced motion", async ({ page }) => {
+  await mockWorkspace(page);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Mở cửa sổ chat" }).click();
+  const panel = page.getByRole("dialog", { name: "Trợ lý hành trình" });
+  await expect(panel).toBeVisible();
+  await expect(panel).toHaveCSS("animation-duration", "0.38s");
+  await expect(page.getByRole("textbox", { name: "Yêu cầu thay đổi lịch trình" })).toBeFocused();
+  await panel.getByRole("button", { name: "Đóng cửa sổ chat" }).click();
+  await expect(panel).toBeHidden();
+
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.getByRole("button", { name: "Mở cửa sổ chat" }).click();
+  await expect(panel).toBeVisible();
+  await expect(panel).toHaveCSS("animation-name", "none");
+  await expect(panel).toHaveCSS("animation-duration", "0s");
+  await expect(page.getByRole("textbox", { name: "Yêu cầu thay đổi lịch trình" })).toBeFocused();
+});
+
 test("dark theme keeps itinerary content readable at phone, tablet, and desktop widths", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "chromium", "One browser project checks all target widths");
   await mockWorkspace(page, { withPlan: true });

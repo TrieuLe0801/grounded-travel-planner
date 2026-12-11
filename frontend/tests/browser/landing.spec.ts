@@ -142,6 +142,10 @@ test("guide motion stays optional and reverses without hiding content", async ({
   await card.scrollIntoViewIfNeeded();
   await expect(card).toBeVisible();
   await expect(card).toHaveCSS("animation-name", "rise");
+  await expect(card).toHaveCSS("animation-duration", "0.7s");
+  await expect(card).toHaveCSS("transition-duration", "0.32s, 0.32s, 0.32s");
+  await expect(card.locator(".guide-art-mark").first()).toHaveCSS("transition-duration", "0.32s");
+  await expect(page.getByRole("button", { name: "Bật giao diện tối" })).toHaveCSS("transition-duration", "0.22s");
   await expect(card.getByRole("heading", { name: "Dùng thử hoặc đăng nhập" })).toBeVisible();
   await card.hover();
   await expect.poll(() => card.evaluate((element) => getComputedStyle(element).transform)).not.toBe("none");
@@ -151,6 +155,7 @@ test("guide motion stays optional and reverses without hiding content", async ({
   await page.emulateMedia({ reducedMotion: "reduce" });
   await expect(card).toHaveCSS("animation-name", "none");
   await expect(card).toHaveCSS("transition-duration", "0s");
+  await expect(page.getByRole("button", { name: "Bật giao diện tối" })).toHaveCSS("transition-duration", "0s");
   await expect(card.getByText(/Tạo lịch trình xem trước không cần tài khoản/)).toBeVisible();
   await expect(page.locator("#how-to-use .guide-step")).toHaveCount(5);
 });

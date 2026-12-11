@@ -11,6 +11,12 @@ This log summarizes durable decisions and recent delivery. The [charter](../proj
 
 ## Recent decisions and delivery
 
+- **2026-12-11 — Softer interface motion:** Slowed chat and guide entrances,
+  reduced the guide-card hover lift, and disabled transitions and animations
+  when reduced motion is requested. Frontend check/build passed; 99 Playwright
+  checks passed with nine intentional mobile-project skips. Coverage checked
+  motion reversal, focus retention and reduced-motion behavior.
+
 - **2026-12-11 — Light and dark themes:** Added bilingual theme toggles to the
   public landing and planner. First visit follows the operating-system theme;
   the selected theme persists in browser storage. Mocked screenshots were

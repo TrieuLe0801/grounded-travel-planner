@@ -14,6 +14,12 @@ intentional mobile-project viewport skips; theme screenshots were reviewed at
 390, 768, 1024 and 1440 px. Live account, provider and deployed behavior were
 not tested.
 
+Follow-up on 2026-12-11 softened chat and guide motion, reduced hover lift, and
+disabled transitions and animations for reduced-motion users. Frontend
+check/build passed; mocked Playwright passed 99 checks with nine intentional
+mobile-project viewport skips, including motion reversal and reduced-motion
+coverage.
+
 ## Implemented update: runtime image health failure — 2026-12-04
 
 Main deploy run 47326659935 built successfully but its new app container exited

@@ -7,6 +7,10 @@
   --color-primary: #2563eb;
   --color-accent: #60a5fa;
 }
+:root {
+  --default-transition-duration: 220ms;
+  --default-transition-timing-function: cubic-bezier(.22, .68, 0, 1);
+}
 @layer base {
   :root {
     color-scheme: light;
@@ -39,7 +43,7 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   .chat-panel {
-    animation: chat-panel-in 0.2s ease-out both;
+    animation: chat-panel-in 0.38s cubic-bezier(.22, .68, 0, 1) both;
     transform-origin: bottom right;
   }
   @keyframes chat-panel-in {
@@ -54,21 +58,27 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .animate-spin {
-    animation: none;
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0s !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: 0s !important;
   }
+  .animate-spin { animation: none !important; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .rise {
-    animation: rise 0.35s ease-out both;
+    animation: rise 0.55s cubic-bezier(.22, .68, 0, 1) both;
   }
   .guide-step-visible {
-    animation: rise 0.48s ease-out backwards;
+    animation: rise 0.7s cubic-bezier(.22, .68, 0, 1) backwards;
   }
   @keyframes rise {
     from {
       opacity: 0;
-      transform: translateY(8px);
+      transform: translateY(5px);
     }
     to {
       opacity: 1;
@@ -225,23 +235,23 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   .explore-story.rise {
-    animation-delay: 80ms;
+    animation-delay: 100ms;
   }
   .guide-step {
-    transition: transform .2s ease-out, box-shadow .2s ease-out, border-color .2s ease-out;
+    transition: transform .32s cubic-bezier(.22, .68, 0, 1), box-shadow .32s cubic-bezier(.22, .68, 0, 1), border-color .32s cubic-bezier(.22, .68, 0, 1);
   }
   .guide-art-mark {
-    transition: transform .2s ease-out;
+    transition: transform .32s cubic-bezier(.22, .68, 0, 1);
   }
 }
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
   .guide-step:hover {
-    transform: translateY(-4px);
+    transform: translateY(-2px);
     box-shadow: 0 12px 24px #172f5614;
     border-top-color: #2563eb;
   }
   .guide-step:hover .guide-art-mark {
-    transform: translateY(-4px);
+    transform: translateY(-2px);
   }
 }
 .trip-introduction .exploration-art {
