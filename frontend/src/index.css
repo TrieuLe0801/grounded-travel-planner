@@ -624,13 +624,13 @@
   .revision-result-tip { padding-inline-end: 4.25rem; }
 }
 
-/* Keep the production panels and guidance above one full-height photo layer. */
+/* Keep the photo behind the entire landing without scaling it to the guide height. */
 .explore-landing {
   position: relative;
   isolation: isolate;
 }
 .landing-scenery {
-  position: absolute;
+  position: fixed;
   z-index: -1;
   inset: 0;
   overflow: hidden;
@@ -675,30 +675,10 @@
   flex-wrap: wrap;
   gap: .6rem 1rem;
   align-items: flex-start;
-  justify-content: space-between;
+  justify-content: flex-end;
   max-width: 80rem;
   margin: 0 auto 1rem;
   padding-inline: 1rem;
-}
-.landing-scenery-picker {
-  display: flex;
-  flex-wrap: wrap;
-  gap: .5rem;
-  min-width: 0;
-}
-.landing-scenery-picker select,
-.landing-scenery-picker button {
-  max-width: 100%;
-  min-height: 2.75rem;
-  border-radius: .65rem;
-  border: 1px solid #bfdbfe;
-  background: #fff;
-  padding: .4rem .6rem;
-  color: #1e3a8a;
-  font-weight: 650;
-}
-.landing-scenery-picker button:hover {
-  background: #eff6ff;
 }
 .landing-scenery-credit {
   display: grid;

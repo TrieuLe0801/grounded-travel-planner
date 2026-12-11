@@ -12,7 +12,7 @@ const photoUrls = import.meta.glob<string>("./landing-photos/*.webp", {
 });
 
 const rotationDelay = 18_000;
-const mobileQuery = "(max-width: 767px)";
+const mobileQuery = "(max-width: 767px) and (orientation: portrait)";
 const reducedMotionQuery = "(prefers-reduced-motion: reduce)";
 
 const englishNames = [
@@ -38,17 +38,11 @@ const photos = photoInfo.map((info, index) => ({
 const copy = {
   vi: {
     section: "Ảnh nền điểm đến Việt Nam",
-    picker: "Chọn ảnh nền",
-    pause: "Tạm dừng ảnh nền",
-    play: "Tự chuyển ảnh nền",
     crop: "Ảnh được thu nhỏ và cắt khung để hiển thị.",
     source: "Nguồn ảnh",
   },
   en: {
     section: "Vietnam destination background",
-    picker: "Choose a background",
-    pause: "Pause background rotation",
-    play: "Play background rotation",
     crop: "Photo resized and cropped for display.",
     source: "Photo source",
   },
@@ -93,8 +87,8 @@ export function LandingScenery({ language }: { language: Language }) {
   const labels = copy[language];
   const [active, setActive] = useState(0);
   const [outgoing, setOutgoing] = useState<number | null>(null);
-  const [playing, setPlaying] = useState(
-    () => !window.matchMedia(reducedMotionQuery).matches,
+  const [reducedMotion, setReducedMotion] = useState(
+    () => window.matchMedia(reducedMotionQuery).matches,
   );
   const [visible, setVisible] = useState(() => !document.hidden);
   const [attempt, setAttempt] = useState(0);
@@ -133,9 +127,9 @@ export function LandingScenery({ language }: { language: Language }) {
     const onMotionChange = (event: MediaQueryListEvent) => {
       if (event.matches) {
         generation.current++;
-        setPlaying(false);
         setOutgoing(null);
       }
+      setReducedMotion(event.matches);
     };
     const onVisibilityChange = () => {
       if (document.hidden) generation.current++;
@@ -151,7 +145,7 @@ export function LandingScenery({ language }: { language: Language }) {
   }, []);
 
   useEffect(() => {
-    if (!playing || !visible) return;
+    if (reducedMotion || !visible) return;
     let canceled = false;
     const timer = window.setTimeout(async () => {
       const index = (active + searchOffset.current) % photos.length;
@@ -165,7 +159,7 @@ export function LandingScenery({ language }: { language: Language }) {
       canceled = true;
       window.clearTimeout(timer);
     };
-  }, [active, attempt, playing, show, visible]);
+  }, [active, attempt, reducedMotion, show, visible]);
 
   // Keep both pictures mounted across the change so the old one stays visible
   // underneath the new one until the reveal finishes.
@@ -189,31 +183,6 @@ export function LandingScenery({ language }: { language: Language }) {
         <div className="landing-scenery-wash" />
       </div>
       <aside className="landing-scenery-controls" aria-label={labels.section}>
-        <div className="landing-scenery-picker">
-          <select
-            aria-label={labels.picker}
-            value={active}
-            onChange={(event) => {
-              setPlaying(false);
-              void show(Number(event.currentTarget.value));
-            }}
-          >
-            {photos.map((item, index) => (
-              <option key={item.key} value={index}>
-                {language === "vi" ? item.place : item.en.split(" · ")[0]}
-              </option>
-            ))}
-          </select>
-          <button
-            type="button"
-            onClick={() => {
-              generation.current++;
-              setPlaying(!playing);
-            }}
-          >
-            {playing ? labels.pause : labels.play}
-          </button>
-        </div>
         <div className="landing-scenery-credit">
           <strong>
             {language === "vi" ? `${photo.place} · ${photo.caption}` : photo.en}

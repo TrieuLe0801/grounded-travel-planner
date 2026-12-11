@@ -7,9 +7,15 @@
     "file": "https://commons.wikimedia.org/wiki/File:TuSan_Canyon.jpg",
     "license": "CC BY-SA 4.0",
     "url": "https://creativecommons.org/licenses/by-sa/4.0/",
-    "focus": "61% 52%",
-    "width": 1280,
-    "height": 720
+    "focus": "50% 50%",
+    "desktopSize": {
+      "width": 2160,
+      "height": 1350
+    },
+    "mobileSize": {
+      "width": 1024,
+      "height": 1640
+    }
   },
   {
     "key": "hanoi",
@@ -19,9 +25,15 @@
     "file": "https://commons.wikimedia.org/wiki/File:Hanoi_-_Hanoi10307.jpg",
     "license": "CC0 1.0",
     "url": "https://creativecommons.org/publicdomain/zero/1.0/",
-    "focus": "61% 52%",
-    "width": 1280,
-    "height": 853
+    "focus": "50% 50%",
+    "desktopSize": {
+      "width": 2160,
+      "height": 1350
+    },
+    "mobileSize": {
+      "width": 1024,
+      "height": 1640
+    }
   },
   {
     "key": "ninhbinh",
@@ -31,9 +43,15 @@
     "file": "https://commons.wikimedia.org/wiki/File:Trang_An_Landscape_Complex%2C_Ninh_Binh_Province%2C_20240202_1410_5232.jpg",
     "license": "CC BY 4.0",
     "url": "https://creativecommons.org/licenses/by/4.0/",
-    "focus": "61% 52%",
-    "width": 1280,
-    "height": 855
+    "focus": "50% 50%",
+    "desktopSize": {
+      "width": 2160,
+      "height": 1350
+    },
+    "mobileSize": {
+      "width": 1024,
+      "height": 1640
+    }
   },
   {
     "key": "hue",
@@ -43,9 +61,15 @@
     "file": "https://commons.wikimedia.org/wiki/File:Ngo_Mon.jpg",
     "license": "CC BY-SA 3.0",
     "url": "https://creativecommons.org/licenses/by-sa/3.0/",
-    "focus": "61% 52%",
-    "width": 1280,
-    "height": 422
+    "focus": "50% 50%",
+    "desktopSize": {
+      "width": 2160,
+      "height": 1350
+    },
+    "mobileSize": {
+      "width": 1024,
+      "height": 1640
+    }
   },
   {
     "key": "danang",
@@ -55,9 +79,15 @@
     "file": "https://commons.wikimedia.org/wiki/File:My_Khe_Beach_Danang_Coastline.jpg",
     "license": "CC BY-SA 4.0",
     "url": "https://creativecommons.org/licenses/by-sa/4.0/",
-    "focus": "61% 52%",
-    "width": 1200,
-    "height": 900
+    "focus": "50% 50%",
+    "desktopSize": {
+      "width": 2160,
+      "height": 1350
+    },
+    "mobileSize": {
+      "width": 1024,
+      "height": 1640
+    }
   },
   {
     "key": "dalat",
@@ -67,9 +97,15 @@
     "file": "https://commons.wikimedia.org/wiki/File:Da_Lat_-_Xuan_Huong_Lake.jpg",
     "license": "CC BY 4.0",
     "url": "https://creativecommons.org/licenses/by/4.0/",
-    "focus": "61% 52%",
-    "width": 1280,
-    "height": 850
+    "focus": "50% 50%",
+    "desktopSize": {
+      "width": 2160,
+      "height": 1350
+    },
+    "mobileSize": {
+      "width": 1024,
+      "height": 1640
+    }
   },
   {
     "key": "nhatrang",
@@ -79,9 +115,15 @@
     "file": "https://commons.wikimedia.org/wiki/File:Panorama_of_V%E1%BB%8Bnh_Nha_Trang_coastline.jpg",
     "license": "CC BY-SA 4.0",
     "url": "https://creativecommons.org/licenses/by-sa/4.0/",
-    "focus": "61% 52%",
-    "width": 1280,
-    "height": 661
+    "focus": "50% 50%",
+    "desktopSize": {
+      "width": 2160,
+      "height": 1350
+    },
+    "mobileSize": {
+      "width": 1024,
+      "height": 1640
+    }
   },
   {
     "key": "hochiminh",
@@ -91,9 +133,15 @@
     "file": "https://commons.wikimedia.org/wiki/File:Ben_Thanh_Market%2C_2023_%2801%29.jpg",
     "license": "CC BY-SA 4.0",
     "url": "https://creativecommons.org/licenses/by-sa/4.0/",
-    "focus": "61% 52%",
-    "width": 1280,
-    "height": 719
+    "focus": "50% 50%",
+    "desktopSize": {
+      "width": 2160,
+      "height": 1350
+    },
+    "mobileSize": {
+      "width": 1024,
+      "height": 1640
+    }
   },
   {
     "key": "cantho",
@@ -103,9 +151,15 @@
     "file": "https://commons.wikimedia.org/wiki/File:Cai_Rang_Floating_Market_1.jpg",
     "license": "CC BY-SA 4.0",
     "url": "https://creativecommons.org/licenses/by-sa/4.0/",
-    "focus": "61% 52%",
-    "width": 1200,
-    "height": 900
+    "focus": "50% 50%",
+    "desktopSize": {
+      "width": 2160,
+      "height": 1350
+    },
+    "mobileSize": {
+      "width": 1024,
+      "height": 1640
+    }
   },
   {
     "key": "camau",
@@ -115,8 +169,14 @@
     "file": "https://commons.wikimedia.org/wiki/File:Mudflats_in_Dat_Mui.jpg",
     "license": "CC BY 4.0",
     "url": "https://creativecommons.org/licenses/by/4.0/",
-    "focus": "61% 52%",
-    "width": 1200,
-    "height": 900
+    "focus": "50% 50%",
+    "desktopSize": {
+      "width": 2160,
+      "height": 1350
+    },
+    "mobileSize": {
+      "width": 1024,
+      "height": 1640
+    }
   }
 ]
