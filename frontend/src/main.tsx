@@ -1119,6 +1119,13 @@ function ChatBubble({
             : status === "needs_input"
               ? labels.statusNeedsInput
               : status;
+  const statusTone = status === "committed"
+    ? "committed"
+    : status === "unchanged"
+      ? "unchanged"
+      : status === "provider_error"
+        ? "error"
+        : "attention";
   return (
     <div className={`flex ${agent ? "justify-start" : "justify-end"}`}>
       <div className={`max-w-[88%] ${agent ? "items-start" : "items-end"}`}>
@@ -1138,9 +1145,11 @@ function ChatBubble({
           <p className="whitespace-pre-wrap break-words">{content}</p>
           {status && (
             <p
-              className={`mt-2 border-t pt-2 text-xs font-semibold ${agent ? "border-slate-300 text-slate-500" : "border-white/25 text-blue-900"}`}
+              className={`mt-2 border-t pt-2 ${agent ? "border-slate-300" : "border-white/25"}`}
             >
-              {statusLabel}
+              <span className={`chat-turn-status ${statusTone}`} role="status">
+                {statusLabel}
+              </span>
             </p>
           )}
           {issues.length > 0 && (

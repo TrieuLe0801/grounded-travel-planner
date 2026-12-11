@@ -173,6 +173,7 @@ test("chat shows the returned status and explanation while preserving rejected p
   const rejectedReply = page.locator("#chat-panel").getByText("Không thể áp dụng thay đổi vì thiếu nguồn cho điểm dừng mới.").last();
   await expect(rejectedReply).toBeVisible();
   await expect(page.locator("#chat-panel").getByText("Chưa áp dụng thay đổi", { exact: true })).toBeVisible();
+  await expect(page.locator("#chat-panel").getByRole("status").getByText("Chưa áp dụng thay đổi", { exact: true })).toHaveClass(/chat-turn-status attention/);
   await expect(page.getByRole("heading", { name: "Văn Miếu" })).toBeVisible();
   await expect(page.getByText("v1", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Lưu tour" })).toBeVisible();
@@ -281,6 +282,7 @@ test("create, review a committed chat edit, and explicitly save its source-prese
   await page.getByRole("button", { name: "Gửi" }).click();
   await expect(page.getByText("v2", { exact: true })).toBeVisible();
   await expect(page.locator("#chat-panel").getByText("Đã cập nhật lịch trình", { exact: true })).toBeVisible();
+  await expect(page.locator("#chat-panel").getByRole("status").getByText("Đã cập nhật lịch trình", { exact: true })).toHaveClass(/chat-turn-status committed/);
   await expect(page.getByRole("link", { name: /Nguồn kiểm thử/ })).toBeVisible();
   await expect(page.getByRole("button", { name: "Lưu tour" })).toHaveCount(1);
 
@@ -1335,6 +1337,31 @@ test("Vietnamese create action stays clear of chat launcher at phone width", asy
     }, { message: `chat launcher must not cover ${name} while scrolling` }).toMatchObject({ clear: true });
   }
   await page.screenshot({ path: testInfo.outputPath("workspace-390-vi.png"), fullPage: true });
+});
+
+test("chat launcher clears visible day navigation at phone width", async ({ page }) => {
+  await mockWorkspace(page, { withPlan: true, dayCount: 14 });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  const navigation = page.locator(".journey-tabs");
+  const navBox = await navigation.boundingBox();
+  expect(navBox).not.toBeNull();
+  await page.evaluate((top) => window.scrollTo(0, top - 785), navBox!.y);
+
+  const launcher = page.locator("button.fixed[aria-controls='chat-panel']");
+  await expect(launcher).toBeVisible();
+  await expect.poll(async () => {
+    const chat = await launcher.boundingBox();
+    const links = await navigation.locator("a").evaluateAll((items) => items
+      .map((item) => item.getBoundingClientRect())
+      .filter((rect) => rect.width > 0 && rect.height > 0));
+    if (!chat) return false;
+    return links.every((link) => {
+      const overlapX = Math.min(link.right, chat.x + chat.width) - Math.max(link.left, chat.x);
+      const overlapY = Math.min(link.bottom, chat.y + chat.height) - Math.max(link.top, chat.y);
+      return overlapX <= 0 || overlapY <= 0;
+    });
+  }, { message: "chat launcher must not cover visible day links" }).toBe(true);
 });
 
 test("day headings show localized dates and stops and evidence remains touch-friendly", async ({ page }, testInfo) => {
