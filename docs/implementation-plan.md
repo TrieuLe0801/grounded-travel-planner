@@ -3,6 +3,123 @@
 Status: Active
 Last updated: 2026-12-11
 
+## Proposed UI/UX improvements — 2026-12-11
+
+These proposals come from reviewing the current React UI, its design system,
+the 2026-11-20 UI research, and mocked browser screenshots at 390, 768, 1024
+and 1440 px. The current UI already keeps the trip form before the itinerary,
+shows per-stop sources and estimate labels, offers chat editing examples, and
+keeps the five-step public guide. The review also found the floating chat
+launcher beside the trip form heading at 390 px; it avoids the form controls,
+but competes with the heading. `npm run test:browser -- --reporter=dot` passed
+99 checks with nine intentional mobile-project skips. These checks use mocked
+API responses and do not establish source quality or live account behavior.
+
+Treat this list as proposed work, not an accepted product or architecture
+change. Keep the current blue/slate palette, Lexend and Source Sans 3, Lucide
+icons, travel-journal composition, and existing components and tokens. Do not
+add map routing, booking, fabricated source data, new provider calls, or new UI
+dependencies to address these proposals.
+
+### P0 — Keep mobile controls clear of trip content
+
+At 390 px, review the floating chat launcher against the trip-form heading,
+fields and primary action, then review it against the current-trip cover, save
+action and day navigation. Adjust its placement or collision bounds so it does
+not cover text or controls. Keep the launcher reachable without making the
+form, save action or itinerary jump when the launcher moves.
+
+**Validation:** At 390 px, exercise the empty setup, populated form, current
+trip, save notice, chat open/close, and pending-turn states. Check Vietnamese
+and English. Assert no horizontal overflow, no launcher overlap with visible
+headings or controls, 44 px minimum interactive targets, and preserved focus
+after chat closes. Repeat layout review at 768, 1024 and 1440 px; check reduced
+motion and dark theme. Do not treat a screenshot alone as proof that actions
+still work.
+
+### P0 — Separate schedule validation from source evidence
+
+The itinerary cover currently labels the plan “checked,” while each stop shows
+source links, estimated visit/travel time, and verified or unverified opening
+hours. Make the badge's meaning specific to the validation actually performed
+(for example, schedule checks). Present source evidence as a separate status,
+derived only from the current itinerary's actual `source_references`; make an
+empty source list visible as “no source available.” Keep provider source links
+beside the stop they support, and keep estimate and unverified-hours labels
+distinct. Do not imply that schedule validation confirms source accuracy,
+opening hours, route feasibility, or every detail in a stop description. Do
+not invent sources or infer a claim-to-source relationship the API does not
+provide.
+
+**Validation:** Review one-stop and multi-stop trips with sources, without
+sources, with missing photos, and with unverified hours in both languages and
+themes. A reader must be able to identify schedule status, each available
+source, estimated durations, and unknown opening hours without opening a
+tooltip. Independently compare any source-quality claim with actual provider
+results; mocked browser fixtures can verify presentation only.
+
+### P1 — Make chat edits easy to request and review
+
+The open chat currently offers a few example requests. Ensure its help covers
+the supported trip-edit tasks: add, remove, replace or reorder a stop; change a
+day or time; and extend or shorten a trip. Keep examples concise and localized.
+After a request, show the returned committed, rejected, unchanged, or provider
+error status beside a plain-language explanation of the result. Keep the
+previous itinerary visible during pending work and after a rejected edit.
+Ordinary questions remain conversation-only and must not trigger needless
+search or plan mutation. Saving remains a separate, explicit action.
+
+**Validation:** Use mocked browser flows for each edit category, an ordinary
+question, a rejected candidate, a provider error, and a pending turn. Confirm
+the prior plan remains unchanged until a valid edit commits, status matches the
+observed result, changing language preserves the pending turn, and an accepted
+result integrates once after navigation. Check keyboard focus, composer use
+with Vietnamese input, and usable itinerary review at phone and desktop widths.
+
+### P1 — Preserve trip-first wayfinding on narrow screens
+
+Keep destination, start date, day count, and the create/revise action grouped
+before the itinerary. Keep the current plan and explicit save action easy to
+find after creation. For multi-day plans, keep day links touch-friendly and
+visibly identify their destination section; one-day plans need no day-link row.
+Keep the five public guide steps and direct guest/sign-in actions, while
+checking that mobile spacing does not bury the first trip action beneath
+decorative material.
+
+**Validation:** At 390×844, confirm guest preview and sign-in actions are easy
+to reach on the public landing, then confirm the trip-start action is easy to
+reach in the planner. Exercise a one-day trip and a 14-day trip, including
+keyboard navigation to the final day. Confirm the chosen day heading is not
+hidden by sticky headers, the current trip remains on screen during pending
+revision, and no content or source credit clips at 390, 768, 1024, or 1440 px.
+
+### P2 — Test the full review-to-save loop
+
+Review one complete task path across setup, itinerary, chat, and explicit
+snapshot save. Keep live trip state session-only, preserve the original source
+references in saved read-only snapshots, and distinguish saving from applying
+a chat edit. Use the current product UI and real API contract; do not add a
+mock itinerary preview to the public guide.
+
+**Validation:** With mocked responses, create a trip, inspect a stop's source
+and estimate labels, request a bounded edit, review its result, and save only
+after the validated plan is visible. Confirm the saved snapshot is read-only
+and has the original sources, while a rejected edit cannot change or
+implicitly save the previous plan. Live source relevance and account ownership
+need separate authorized checks.
+
+### Oil UI reference boundary
+
+Use the public [Oil UI repository](https://github.com/oil-oil/oil-ui) as a
+reference for task-first screens, real desktop/mobile screenshot review,
+lightweight walkthroughs of primary flows, and removing decoration that does
+not support the task. Its README marks renovation of an existing codebase,
+multi-page design-system governance, and deeper polish loops as Pro features;
+these proposals are this project's own review, not a claim to use those
+features. Do not copy Oil UI assets, example pages, code, or Pro-only material.
+Keep the project's accepted design system and product contracts as the source
+of truth.
+
 ## Implemented update: responsive light and dark themes — 2026-12-11
 
 The public landing and planner offer accessible bilingual theme controls. The
