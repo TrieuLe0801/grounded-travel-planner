@@ -81,7 +81,7 @@ from grounded_travel_planner.ui.turn_runner import (
 )
 from grounded_travel_planner.usage import UsageError, UsageRepository
 from grounded_travel_planner.visuals import VisualEnrichmentService
-from grounded_travel_planner.weather import WeatherService
+from grounded_travel_planner.weather import WeatherService, route_weather_destinations
 from grounded_travel_planner.web.admin_usage_controls import AdminUsageControls
 from grounded_travel_planner.web.guest_limits import (
     GuestLimitExceeded,
@@ -1061,8 +1061,11 @@ def create_app(
                 plan.start_date,
                 plan.day_count,
             )
+            route_destinations = route_weather_destinations(plan)
         # Optional provider work must not hold the session lock or mutate the plan.
         response.headers["Cache-Control"] = "private, no-store"
+        if route_destinations is not None:
+            return weather.for_route(start_date, day_count, route_destinations)
         return weather.for_itinerary(destination, start_date, day_count)
 
     @app.get("/api/visuals")

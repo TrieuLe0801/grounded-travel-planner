@@ -3,7 +3,7 @@ import { CloudSun } from "lucide-react";
 import { text, type Language, type TextMessageKey } from "./i18n";
 
 type WeatherDay =
-  | { status: "past" | "too_far" | "unavailable" }
+  | { status: "past" | "too_far" | "unavailable" | "unresolved" }
   | {
       status: "forecast";
       code: number | null;
@@ -16,6 +16,7 @@ type WeatherReport = {
   status: "ok" | "disabled" | "unavailable" | "unresolved";
   location?: string;
   days: Record<string, WeatherDay>;
+  places_by_date?: Record<string, { location: string; forecast: WeatherDay }[]>;
 };
 
 export function useWeather(planId: string | undefined, revision: number) {
@@ -60,10 +61,26 @@ export function DayWeather({ report, date, language, firstDay }: {
   firstDay: boolean;
 }) {
   if (report.status === "disabled" || (report.status !== "ok" && !firstDay)) return null;
+  const locations = report.places_by_date?.[date];
+  if (locations?.length) {
+    return (
+      <>
+        {locations.map(({ location, forecast }, index) => (
+          <DayWeather
+            key={`${location}-${index}`}
+            report={{ status: "ok", location, days: { [date]: forecast } }}
+            date={date}
+            language={language}
+            firstDay={firstDay}
+          />
+        ))}
+      </>
+    );
+  }
   const labels = text(language);
   const forecast = report.days[date];
   const fallback =
-    report.status === "unresolved"
+    (report.status === "unresolved" || forecast?.status === "unresolved")
       ? labels.weatherUnresolved
       : forecast?.status === "past"
         ? labels.weatherPast
