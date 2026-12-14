@@ -98,19 +98,74 @@ recorded under `docs/experiments/` when run.
 
 ## Main-branch deployment
 
-The `main` push workflow deploys the app service only after hosted verification
-passes. The deploy job requires an online Apple Silicon Mac runner registered
-with the `grounded-travel-planner-deploy` label. That host must have Docker
-Desktop available, its protected deployment configuration and persistent data
-ready, and the local deployment gate enabled. PostgreSQL must already be
-healthy; deployments do not start or recreate the database or run migrations.
-The deploy job uses the exact verified commit and refuses a dirty or mismatched
-workflow checkout. If the runner is unavailable, the job remains queued.
+The `main` workflow uses GitHub Actions settings for production and keeps local
+`.env` for development. It validates a protected candidate environment before
+deployment and retains the prior environment if health checks fail. Host paths
+and the deploy gate remain host-local. See [ADR 0019](docs/adr/0019-macos-ci-cd.md).
 
-Before enabling the runner, stop and remove the legacy polling LaunchAgent so
-it cannot race the event-triggered deployment. Keep all host configuration out
-of GitHub Actions and the repository. App recreation clears session-only trip
-and conversation state. See [ADR 0019](docs/adr/0019-macos-ci-cd.md).
+### Owner setup
+
+Open repository **Settings > Secrets and variables > Actions**. Enter values
+there yourself; never send secret values to the bot, chat, or PR.
+
+- Set repository variable `CITEDTRIP_DEPLOY_SOURCE` to `github`.
+- Set repository variable `CITEDTRIP_PROD_CONFIG` to a JSON object with
+  `settings` (non-secret key/value pairs) and `secrets` (list of secret key
+  names without the prefix).
+- Create each listed GitHub Secret as `CITEDTRIP_PROD_<KEY>`. Include only
+  secrets you configure in the JSON `secrets` list.
+- Keep `GTP_WEATHER_MODE` as a separate repository variable. Existing value
+  `noncommercial` is used; missing or blank value falls back to that mode.
+
+**Variables inside `CITEDTRIP_PROD_CONFIG.settings`**
+
+`BRAVE_SEARCH_ENDPOINT`, `GTP_AUTH0_CLIENT_ID`, `GTP_AUTH0_ISSUER`,
+`GTP_AUTH0_M2M_CLIENT_ID`, `GTP_AUTH0_MGMT_API_AUDIENCE`,
+`GTP_AUTH0_PASSWORD_CONNECTION`, `GTP_AUTH_PUBLIC_ORIGIN`,
+`GTP_BRAVE_REQUEST_LIMIT_DAILY`, `GTP_BRAVE_REQUEST_LIMIT_MONTHLY`,
+`GTP_BRAVE_SEARCH_ALLOW_PERSISTENCE`, `GTP_CHAT_MAX_OUTPUT_TOKENS`,
+`GTP_CHAT_MODEL`, `GTP_CHAT_OLLAMA_FALLBACK_MODEL`, `GTP_CHAT_PROVIDER`,
+`GTP_COMPOSE_OLLAMA_BASE_URL`, `GTP_COORDINATOR_MAX_OUTPUT_TOKENS`,
+`GTP_COORDINATOR_MODEL`, `GTP_COORDINATOR_OLLAMA_FALLBACK_MODEL`,
+`GTP_COORDINATOR_PROVIDER`, `GTP_MODEL_PROVIDER`, `GTP_OLLAMA_FALLBACK_MODEL`,
+`GTP_OPENAI_JSON_SCHEMA_MODELS`, `GTP_PLANNER_MAX_OUTPUT_TOKENS`,
+`GTP_PLANNER_MODEL`, `GTP_PLANNER_OLLAMA_FALLBACK_MODEL`,
+`GTP_PLANNER_PROVIDER`, `GTP_PORT`,
+`GTP_PROVIDER_OUTPUT_TOKEN_LIMIT_DAILY`,
+`GTP_PROVIDER_OUTPUT_TOKEN_LIMIT_MONTHLY`, `GTP_PROVIDER_TOKEN_LIMIT_DAILY`,
+`GTP_PROVIDER_TOKEN_LIMIT_MONTHLY`, `GTP_TAVILY_REQUEST_LIMIT_DAILY`,
+`GTP_TAVILY_REQUEST_LIMIT_MONTHLY`, `GTP_TRUSTED_PROXY_CIDRS`,
+`GTP_TURN_GLOBAL_LIMIT_PER_HOUR`, `GTP_TURN_LIMIT_PER_HOUR`,
+`LANGCHAIN_PROJECT`, `LANGCHAIN_TRACING_V2`, `LANGSMITH_ENDPOINT`,
+`LANGSMITH_PROJECT`, `LANGSMITH_TRACING`, `LANGSMITH_WORKSPACE_ID`,
+`OLLAMA_BASE_URL`, `OLLAMA_PULL_MODELS`,
+`VISUAL_ENRICHMENT_TIMEOUT_SECONDS`, `VISUAL_ENRICHMENT_USER_AGENT`.
+
+Required settings: `GTP_COORDINATOR_MODEL`, `GTP_PLANNER_MODEL`,
+`GTP_CHAT_MODEL`, `GTP_AUTH_PUBLIC_ORIGIN`, and `GTP_OLLAMA_FALLBACK_MODEL`.
+`GTP_WEATHER_MODE` is supplied separately, not in this settings list.
+
+**Secrets (base key names; add `CITEDTRIP_PROD_` in GitHub)**
+
+`OPENAI_API_KEY`, `TAVILY_API_KEY`, `BRAVE_SEARCH_API_KEY`,
+`LANGSMITH_API_KEY`, `LANGCHAIN_API_KEY`, `GTP_OPEN_METEO_API_KEY`,
+`GTP_SAVED_TOURS_POSTGRES_PASSWORD`, `GTP_AUTH0_CLIENT_SECRET`,
+`GTP_AUTH0_M2M_CLIENT_SECRET`, `GTP_AUTH_SESSION_SECRET`.
+
+Required secrets: `GTP_SAVED_TOURS_POSTGRES_PASSWORD`,
+`GTP_AUTH_SESSION_SECRET`, and `TAVILY_API_KEY`. Also configure `OPENAI_API_KEY`
+when any role uses OpenAI, `GTP_AUTH0_CLIENT_SECRET` when Auth0 client ID is set,
+`GTP_AUTH0_M2M_CLIENT_SECRET` when M2M client ID is set, and
+`GTP_OPEN_METEO_API_KEY` for commercial weather mode. Optional secrets can stay
+out of the JSON list when unused.
+
+Host-managed or derived keys are not entered in GitHub settings:
+`GTP_DATA_DIR`, `GTP_DEPLOY_ENABLED`, `GTP_DEPLOY_ENV_FILE`,
+`GTP_AUTH_DB_PATH`, `GTP_FRONTEND_DIST`, `GTP_PROVIDER_BUDGET_DB_PATH`,
+`GTP_SAVED_TOURS_BACKEND`, `GTP_SAVED_TOURS_COOKIE_SECURE`,
+`GTP_SAVED_TOURS_DB_PATH`, `GTP_SAVED_TOURS_POSTGRES_DATABASE`,
+`GTP_SAVED_TOURS_POSTGRES_HOST`, `GTP_SAVED_TOURS_POSTGRES_PORT`,
+`GTP_SAVED_TOURS_POSTGRES_USER`.
 
 ## Repository map
 

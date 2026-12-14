@@ -32,6 +32,7 @@ def github_env():
         production.CONFIG: json.dumps(
             {"settings": SETTINGS, "secrets": sorted(SECRETS)}
         ),
+        "GTP_WEATHER_MODE": "noncommercial",
         **{production.SECRET_PREFIX + key: value for key, value in SECRETS.items()},
     }
 
@@ -82,14 +83,15 @@ def test_unknown_and_credentials_in_a_url_are_rejected(monkeypatch, tmp_path) ->
 def test_missing_secret_and_changed_compose_values_are_rejected(monkeypatch) -> None:
     for key, value in github_env().items():
         monkeypatch.setenv(key, value)
-    assert production.github_values() == (SETTINGS, SECRETS)
+    effective_settings = SETTINGS | {"GTP_WEATHER_MODE": "noncommercial"}
+    assert production.github_values() == (effective_settings, SECRETS)
     monkeypatch.delenv(production.SECRET_PREFIX + "TAVILY_API_KEY")
     with pytest.raises(production.ConfigurationError, match="Secret"):
         production.github_values()
 
     rendered = {
         "services": {
-            "app": {"environment": SETTINGS | SECRETS},
+            "app": {"environment": effective_settings | SECRETS},
             "db": {
                 "environment": {
                     "POSTGRES_PASSWORD": SECRETS["GTP_SAVED_TOURS_POSTGRES_PASSWORD"]
@@ -97,10 +99,62 @@ def test_missing_secret_and_changed_compose_values_are_rejected(monkeypatch) -> 
             },
         }
     }
-    production.verify_compose(rendered, SETTINGS, SECRETS)
+    production.verify_compose(rendered, effective_settings, SECRETS)
     rendered["services"]["app"]["environment"]["GTP_CHAT_MODEL"] = "inherited-local"
     with pytest.raises(production.ConfigurationError, match="differs"):
-        production.verify_compose(rendered, SETTINGS, SECRETS)
+        production.verify_compose(rendered, effective_settings, SECRETS)
+
+
+def test_weather_mode_uses_existing_repository_variable_with_safe_fallback(
+    monkeypatch,
+) -> None:
+    environment = github_env()
+    config = json.loads(environment[production.CONFIG])
+    config["settings"]["GTP_WEATHER_MODE"] = "off"
+    environment[production.CONFIG] = json.dumps(config)
+    for key, value in environment.items():
+        monkeypatch.setenv(key, value)
+
+    assert production.github_values()[0]["GTP_WEATHER_MODE"] == "noncommercial"
+
+    monkeypatch.setenv("GTP_WEATHER_MODE", "off")
+    assert production.github_values()[0]["GTP_WEATHER_MODE"] == "off"
+
+    monkeypatch.delenv("GTP_WEATHER_MODE")
+    assert production.github_values()[0]["GTP_WEATHER_MODE"] == "noncommercial"
+
+    monkeypatch.setenv("GTP_WEATHER_MODE", "invalid")
+    with pytest.raises(production.ConfigurationError, match="GTP_WEATHER_MODE"):
+        production.github_values()
+
+
+def test_weather_mode_is_an_explicit_workflow_variable() -> None:
+    workflow = (ROOT / ".github" / "workflows" / "ci-cd.yml").read_text()
+    assert (
+        "GTP_WEATHER_MODE: ${{ vars.GTP_WEATHER_MODE || 'noncommercial' }}" in workflow
+    )
+
+
+def test_commercial_weather_requires_key_and_modes_are_bounded() -> None:
+    with pytest.raises(production.ConfigurationError, match="GTP_OPEN_METEO_API_KEY"):
+        production.validate({**SETTINGS, "GTP_WEATHER_MODE": "commercial"}, SECRETS)
+    with pytest.raises(production.ConfigurationError, match="GTP_WEATHER_MODE"):
+        production.validate({**SETTINGS, "GTP_WEATHER_MODE": "unexpected"}, SECRETS)
+
+
+def test_readme_documents_exact_github_setup_and_classifies_every_key() -> None:
+    readme = (ROOT / "README.md").read_text()
+
+    assert all(
+        f"`{key}`" in readme
+        for key in production.SETTINGS | production.SECRETS | production.HOST_MANAGED
+    )
+    assert "Settings > Secrets and variables > Actions" in readme
+    assert "CITEDTRIP_DEPLOY_SOURCE" in readme
+    assert "CITEDTRIP_PROD_CONFIG" in readme
+    assert "CITEDTRIP_PROD_<KEY>" in readme
+    assert "never send secret values to the bot" in readme
+    assert "The deploy job requires an online Apple Silicon Mac runner" not in readme
 
 
 def test_render_uses_only_a_fresh_protected_file(tmp_path) -> None:
@@ -192,7 +246,11 @@ esac
         "TEST_COMPOSE_JSON": json.dumps(
             {
                 "services": {
-                    "app": {"environment": SETTINGS | SECRETS},
+                    "app": {
+                        "environment": SETTINGS
+                        | {"GTP_WEATHER_MODE": "noncommercial"}
+                        | SECRETS
+                    },
                     "db": {
                         "environment": {
                             "POSTGRES_PASSWORD": SECRETS[
