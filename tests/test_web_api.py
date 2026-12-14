@@ -938,3 +938,46 @@ def test_weather_api_resolves_destination_without_a_country() -> None:
     assert list(days) == ["2026-11-01", "2026-11-02"]
     assert (days["2026-11-01"]["high_c"], days["2026-11-01"]["rain_max"]) == (26, 12)
     assert (days["2026-11-02"]["high_c"], days["2026-11-02"]["rain_max"]) == (24, 75)
+
+
+def test_expired_login_cookie_does_not_block_guest_preview(
+    tmp_path, monkeypatch
+) -> None:
+    monkeypatch.setenv("GTP_AUTH_SESSION_SECRET", "s" * 32)
+    monkeypatch.setattr("grounded_travel_planner.auth._now", lambda: 1_800_000_000)
+    auth = AuthRepository(tmp_path / "auth.sqlite")
+    auth.migrate()
+    user_id, email = auth.find_or_create_user(
+        VerifiedIdentity(
+            "https://tenant.example.test/", "auth0|guest-preview", None, True
+        )
+    )
+    auth.bootstrap_admin(user_id)
+    token, csrf = auth.issue_session(user_id, email)
+    client = TestClient(
+        create_app(
+            FakeTravelPlannerService(), FakeVisualService(), auth_repository=auth
+        ),
+        base_url="https://citedtrip.test",
+    )
+    client.cookies.set(AUTH_COOKIE_NAME, token, domain="citedtrip.test", path="/")
+
+    # A valid login is retained and still needs CSRF when creating a session.
+    me = client.get("/api/auth/me")
+    assert me.json()["authenticated"] is True
+    assert client.cookies.get(AUTH_COOKIE_NAME) == token
+    assert client.post("/api/session").status_code == 403
+    assert (
+        client.post("/api/session", headers={"X-CSRF-Token": csrf}).status_code == 201
+    )
+
+    monkeypatch.setattr("grounded_travel_planner.auth._now", lambda: 1_840_000_000)
+    me = client.get("/api/auth/me")
+    assert me.status_code == 200
+    assert me.headers["cache-control"] == "private, no-store"
+    assert me.json() == {"authenticated": False}
+    assert client.cookies.get(AUTH_COOKIE_NAME) is None
+    assert client.post("/api/session").status_code == 201
+    guest = client.get("/api/session")
+    assert guest.status_code == 200
+    assert guest.json()["csrf_token"]
