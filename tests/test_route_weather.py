@@ -1,14 +1,14 @@
 from datetime import date, datetime, timezone
+from types import SimpleNamespace
 
 from fastapi.testclient import TestClient
-from test_web_api import FakeTravelPlannerService, FakeVisualService, _create, _start
 
 from grounded_travel_planner.contracts import SightseeingPlan
 from grounded_travel_planner.weather import WeatherService, route_weather_destinations
-from grounded_travel_planner.web.api import create_app
+from grounded_travel_planner.web.api import COOKIE_NAME, SessionStore, create_app
 
 
-def test_five_day_route_keeps_city_forecasts_and_dates_separate(monkeypatch):
+def test_five_day_route_keeps_city_forecasts_and_dates_separate():
     def stop(day, name, description, start="09:00"):
         return {
             "id": f"{day}-{name}",
@@ -100,16 +100,17 @@ def test_five_day_route_keeps_city_forecasts_and_dates_separate(monkeypatch):
         fetch_json=fetch,
         now=lambda: datetime(2026, 12, 14, tzinfo=timezone.utc),
     )
-    monkeypatch.setattr("test_web_api._plan", lambda destination: plan)
+    sessions = SessionStore()
     app = create_app(
-        FakeTravelPlannerService(),
-        FakeVisualService(),
+        service=SimpleNamespace(create_session=lambda: "route-fixture-thread"),
+        visual_service=object(),
+        session_store=sessions,
         weather_service=weather,
         require_auth=False,
     )
     client = TestClient(app, base_url="https://localhost")
-    _start(client)
-    _create(client, plan.destination)
+    assert client.post("/api/session").status_code == 201
+    sessions.get(client.cookies.get(COOKIE_NAME)).current_plan = plan
     response = client.get(
         "/api/weather", params={"plan_id": plan.plan_id, "revision": 1}
     )
