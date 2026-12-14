@@ -482,6 +482,26 @@
 :root[data-theme="dark"] .journey-day,
 :root[data-theme="dark"] .saved-entry { border-color: #314661; }
 :root[data-theme="dark"] .bg-gradient-to-b { background-image: linear-gradient(to bottom, #142238, #0c1523); }
+
+/* Tailwind's light hover surfaces need a dark counterpart on controls. */
+:root[data-theme="dark"] button.text-primary { color: #93c5fd; }
+
+@media (hover: hover) {
+  /* White button labels need a darker hover blue in both themes. */
+  button[class~="hover:bg-blue-500"]:enabled:hover { background-color: #1d4ed8; }
+
+  :root[data-theme="dark"] button:enabled:hover:is(
+    [class~="hover:bg-white"],
+    [class~="hover:bg-blue-50"],
+    [class~="hover:bg-blue-50/50"],
+    [class~="hover:bg-blue-100"]
+  ) { background-color: #263d5b; }
+
+  :root[data-theme="dark"] button:enabled:hover:is(
+    [class~="hover:bg-red-50"],
+    [class~="hover:bg-red-100"]
+  ) { background-color: #542b37; color: #ffc1c4; }
+}
 @media (max-width: 420px) {
   .travel-masthead .font-heading { min-width: 0; }
   .travel-masthead button[aria-label="Trang chủ"],

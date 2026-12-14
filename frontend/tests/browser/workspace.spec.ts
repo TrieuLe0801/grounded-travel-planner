@@ -1480,3 +1480,73 @@ for (const status of ["committed", "unchanged", "provider_error", "rejected"] as
     }
   });
 }
+
+async function expectReadableButtonHover(button: import("@playwright/test").Locator) {
+  await expect(button).toBeEnabled();
+  await button.hover();
+  await expect.poll(async () => button.evaluate((element) => {
+    // Convert CSS colors (including OKLCH and translucent backgrounds) to sRGB.
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 1;
+    const context = canvas.getContext("2d")!;
+    const paint = (color: string) => {
+      context.fillStyle = color;
+      context.fillRect(0, 0, 1, 1);
+    };
+    const luminance = () => [...context.getImageData(0, 0, 1, 1).data].slice(0, 3)
+      .map((channel) => channel / 255)
+      .map((channel) => channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4)
+      .reduce((sum, channel, index) => sum + channel * [0.2126, 0.7152, 0.0722][index]!, 0);
+    const layers: string[] = [];
+    for (let node: Element | null = element; node; node = node.parentElement) {
+      layers.unshift(getComputedStyle(node).backgroundColor);
+    }
+    const foregrounds = [...new Set([element, ...element.querySelectorAll("span, svg")]
+      .map((node) => getComputedStyle(node).color))];
+    return Math.min(...foregrounds.map((color) => {
+      paint("#fff");
+      layers.forEach(paint);
+      const background = luminance();
+      paint(color);
+      const foreground = luminance();
+      return (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05);
+    }));
+  }), { message: "Hovered button text and icons must remain distinguishable" }).toBeGreaterThanOrEqual(4.5);
+}
+
+test.describe("button hover contrast", () => {
+  test.skip(({ isMobile }) => isMobile, "Hover requires a mouse");
+  for (const theme of ["light", "dark"] as const) {
+    test(`landing controls in ${theme} mode`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
+      await page.route("**/api/auth/me", (route) => route.fulfill({ json: { authenticated: false } }));
+      await page.goto("/?lang=vi");
+      await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+      await expectReadableButtonHover(page.getByRole("button", { name: "Chuyển sang tiếng Anh" }));
+      await expectReadableButtonHover(page.getByRole("button", { name: "Tiếp tục với Google" }));
+      await expectReadableButtonHover(page.getByRole("button", { name: "Đăng nhập bằng email và mật khẩu" }));
+    });
+
+    test(`planner and account controls in ${theme} mode`, async ({ page }) => {
+      await mockWorkspace(page);
+      await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
+      await page.goto("/");
+      await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+      await page.getByLabel("Điểm đến").fill("Huế");
+      await expectReadableButtonHover(page.getByRole("button", { name: "Tạo lịch trình" }));
+      const account = page.locator('button[aria-controls="account-panel"]');
+      await expectReadableButtonHover(account);
+      await account.click();
+      await expectReadableButtonHover(page.getByRole("button", { name: "Thông tin cá nhân" }));
+    });
+
+    test(`saved tour controls in ${theme} mode`, async ({ page }) => {
+      await mockWorkspace(page, { withPlan: true });
+      await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
+      await page.goto("/?view=saved");
+      await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+      await expectReadableButtonHover(page.getByRole("button", { name: /^Hà Nội một ngày/ }));
+      await expectReadableButtonHover(page.getByRole("button", { name: /^Xóa tour đã lưu:/ }));
+    });
+  }
+});
