@@ -8,6 +8,11 @@ Active scope is the city/place sightseeing planner in the [charter](docs/project
 
 ## Recent delivery
 
+- 2026-12-14: Added an opt-in GitHub Actions source for production app
+  configuration, separate from local development. Deployment validates the
+  selected configuration before replacing the app and keeps the last healthy
+  settings for rollback. Host-local deployment remains the default.
+
 - 2026-12-14: Added an opt-in Open-Meteo daily city forecast to active
   itineraries in Vietnamese and English. The forecast loads separately from
   planning, uses local calendar dates, and shows unavailable or out-of-window
