@@ -370,6 +370,11 @@ def test_auth_me_renews_only_valid_new_remembered_cookie(
         assert f"Max-Age={AUTH_REMEMBER_COOKIE_SECONDS}" in auth_cookies[0]
         assert "httponly" in auth_cookies[0].lower()
         assert "secure" in auth_cookies[0].lower()
+    elif kind == "invalid":
+        assert len(auth_cookies) == 1
+        assert "Max-Age=0" in auth_cookies[0]
+        assert "httponly" in auth_cookies[0].lower()
+        assert "secure" in auth_cookies[0].lower()
     else:
         assert auth_cookies == []
 

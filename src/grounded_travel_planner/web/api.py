@@ -1103,6 +1103,7 @@ def create_app(
         request: Request,
         gtp_auth: str | None = Cookie(default=None),
     ) -> dict[str, object]:
+        response.headers["Cache-Control"] = "private, no-store"
         try:
             user = auth.authenticated(gtp_auth)
             methods = auth.login_methods(user.user_id) if user is not None else []
@@ -1111,6 +1112,15 @@ def create_app(
                 status_code=503, detail="Không thể xác thực lúc này."
             ) from error
         if user is None:
+            if gtp_auth is not None:
+                # A rejected login must not keep the next request on the account path.
+                response.delete_cookie(
+                    AUTH_COOKIE_NAME,
+                    path="/",
+                    secure=_secure_cookie(request),
+                    httponly=True,
+                    samesite="lax",
+                )
             return {"authenticated": False}
         if user.persistent_login and gtp_auth is not None:
             response.set_cookie(
