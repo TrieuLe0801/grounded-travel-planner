@@ -152,3 +152,20 @@ An enabled installation sends the destination city label for geocoding and
 coordinates for weather, not the trip prompt, account, or list of stops.
 Forecast failure does not block itinerary generation or saving. Saved
 snapshots remain immutable and do not make forecast calls.
+
+On the deployed Apple Silicon Mac, run one command:
+
+```bash
+bash scripts/set_weather_mode_macos.sh off
+bash scripts/set_weather_mode_macos.sh noncommercial
+bash scripts/set_weather_mode_macos.sh commercial
+```
+
+The script reads existing host-local deploy config (or `GTP_DEPLOY_CONFIG`), updates the protected
+deployment environment file, and recreates only the Compose app service using
+its current image; it does not build or deploy a new image. `off` stores a blank
+value. `noncommercial` is only for eligible noncommercial use; `commercial`
+requires a licensed Open-Meteo API key already present in the host environment.
+The host needs Docker Desktop and a running PostgreSQL data directory. App
+recreation clears live trip and conversation sessions. The script does not
+display the selected mode or environment file contents.
