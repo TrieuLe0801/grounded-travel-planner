@@ -744,36 +744,28 @@ function TurnStatus({
             ? labels.statusNeedsInput
             : response.status;
   const tone = committed
-    ? "border-emerald-200 bg-emerald-50"
+    ? "committed"
     : response.status === "unchanged"
-      ? "border-blue-200 bg-blue-50"
+      ? "unchanged"
       : response.status === "provider_error"
-        ? "border-red-200 bg-red-50"
-        : "border-amber-200 bg-amber-50";
+        ? "error"
+        : "attention";
   const message = simple
     ? statusLabel
     : response.message;
   return (
     <section
-      className={`rise rounded-2xl border p-4 ${className} ${tone}`}
+      className={`planner-turn-status ${tone} rise rounded-2xl border p-4 ${className}`}
       role="status"
       aria-live="polite"
     >
       <div className="flex gap-3">
-        <CheckCircle2
-          className={
-            committed
-              ? "shrink-0 text-emerald-600"
-              : response.status === "provider_error"
-                ? "shrink-0 text-red-600"
-                : "shrink-0 text-amber-600"
-          }
-        />
+        <CheckCircle2 className="shrink-0" aria-hidden="true" />
         <div>
           <p className="font-semibold">{message}</p>
           {!simple && <p className="mt-1 text-xs font-semibold">{statusLabel}</p>}
           {!simple && response.validation_issues.filter((issue) => issue.message !== response.message).map((issue) => (
-            <p className="mt-1 text-sm text-slate-700" key={issue.code}>
+            <p className="mt-1 text-sm" key={issue.code}>
               {issue.message}
             </p>
           ))}

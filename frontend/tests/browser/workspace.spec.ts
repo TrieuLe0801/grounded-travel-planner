@@ -1421,3 +1421,62 @@ test("an unavailable forecast does not block review or saving", async ({ page })
   await expect(page.getByText("Văn Miếu", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Save tour", exact: true })).toBeEnabled();
 });
+
+for (const status of ["committed", "unchanged", "provider_error", "rejected"] as const) {
+  test(`planner result has readable contrast in both themes: ${status}`, async ({ page }) => {
+    await mockWorkspace(page);
+    await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+    const message = "Kết quả kiểm tra lịch trình tại Huế.";
+    const issue = "Chi tiết kiểm tra cần đọc được.";
+    let completed = false;
+    await page.route("**/api/session", (route) => route.fulfill({
+      json: {
+        language: "vi",
+        plan: completed && status === "committed" ? plan : null,
+        pending: false,
+        response: completed ? {
+          status,
+          message,
+          validation_issues: [{ code: "fixture", message: issue }],
+        } : null,
+        visuals_by_entry: {},
+        conversation: [],
+      },
+    }));
+    await page.route("**/api/turns", (route) => {
+      completed = true;
+      return route.fulfill({ json: { accepted: true } });
+    });
+
+    await page.goto("/");
+    await page.getByLabel("Điểm đến").fill("Huế");
+    await page.getByRole("button", { name: "Tạo lịch trình" }).click();
+    const result = page.getByRole("status").filter({ hasText: message });
+    await expect(result.getByText(issue, { exact: true })).toBeVisible();
+
+    for (const theme of ["dark", "light"]) {
+      await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+      const colors = await result.evaluate((element) => {
+        function luminance(color: string) {
+          const rgb = color.match(/[\d.]+/g)?.slice(0, 3).map(Number);
+          if (!rgb || rgb.length !== 3) throw new Error(`Expected an RGB color: ${color}`);
+          return rgb.map((value) => value / 255)
+            .map((value) => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4)
+            .reduce((sum, value, index) => sum + value * [0.2126, 0.7152, 0.0722][index], 0);
+        }
+        const background = luminance(getComputedStyle(element).backgroundColor);
+        const ratios = [...element.querySelectorAll("p, svg")].map((child) => {
+          const foreground = luminance(getComputedStyle(child).color);
+          return (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05);
+        });
+        return { background, ratios };
+      });
+      expect(colors.ratios).toHaveLength(4);
+      for (const ratio of colors.ratios) expect(ratio).toBeGreaterThanOrEqual(4.5);
+      if (theme === "dark") {
+        expect(colors.background).toBeLessThan(0.15);
+        await page.getByRole("button", { name: "Bật giao diện sáng" }).click();
+      }
+    }
+  });
+}
