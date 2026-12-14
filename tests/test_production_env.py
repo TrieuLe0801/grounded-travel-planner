@@ -142,18 +142,21 @@ def test_commercial_weather_requires_key_and_modes_are_bounded() -> None:
         production.validate({**SETTINGS, "GTP_WEATHER_MODE": "unexpected"}, SECRETS)
 
 
-def test_readme_documents_exact_github_setup_and_classifies_every_key() -> None:
+def test_readme_has_concise_github_setup_without_service_key_catalog() -> None:
     readme = (ROOT / "README.md").read_text()
 
-    assert all(
-        f"`{key}`" in readme
-        for key in production.SETTINGS | production.SECRETS | production.HOST_MANAGED
-    )
     assert "Settings > Secrets and variables > Actions" in readme
     assert "CITEDTRIP_DEPLOY_SOURCE" in readme
     assert "CITEDTRIP_PROD_CONFIG" in readme
+    assert "Variables:" in readme
+    assert "Secrets:" in readme
     assert "CITEDTRIP_PROD_<KEY>" in readme
-    assert "never send secret values to the bot" in readme
+    assert "GTP_WEATHER_MODE" in readme
+    assert "noncommercial" in readme
+    assert "never send secret values to the bot" in readme.lower()
+    assert "OPENAI_API_KEY" not in readme
+    assert "GTP_AUTH0_CLIENT_SECRET" not in readme
+    assert "Host-managed or derived keys" not in readme
     assert "The deploy job requires an online Apple Silicon Mac runner" not in readme
 
 
