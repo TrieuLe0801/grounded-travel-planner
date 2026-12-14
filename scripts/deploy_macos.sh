@@ -93,6 +93,10 @@ case "${CITEDTRIP_DEPLOY_SOURCE:-host}" in
         [[ "${GITHUB_ACTIONS:-}" == "true" && "${GITHUB_REF:-}" == "refs/heads/main" ]] || \
             fail "GitHub deployment settings are available only to the main workflow."
         [[ ! -L "$saved_env_file" ]] || fail "protected deploy file must not be a symlink."
+        env_dir="$(cd "$(dirname "$saved_env_file")" && pwd -P)"
+        case "$env_dir/" in
+            "$workspace_prefix"*) fail "GitHub production settings must stay outside the checkout." ;;
+        esac
         candidate="$(mktemp "${saved_env_file}.candidate.XXXXXX")"
         python3 "$workspace/scripts/production_env.py" render "$candidate" || \
             fail "GitHub production configuration did not validate."
