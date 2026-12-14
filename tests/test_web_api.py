@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from concurrent.futures import Future
-from datetime import date, time
+from datetime import date, datetime, time, timezone
 from threading import Event
 
 import pytest
@@ -27,6 +27,7 @@ from grounded_travel_planner.contracts import (
 )
 from grounded_travel_planner.ui.turn_runner import PendingTurn, TurnRunner
 from grounded_travel_planner.visuals import PlaceVisual
+from grounded_travel_planner.weather import WeatherService
 from grounded_travel_planner.web.api import (
     SessionCapacityExceeded,
     SessionStore,
@@ -877,3 +878,63 @@ def test_weather_is_bound_to_the_current_session_plan_and_revision() -> None:
         (plan["destination"], plan["start_date"], plan["day_count"])
     ]
     assert client.get("/api/session").json()["plan"] == plan
+
+
+def test_weather_api_resolves_destination_without_a_country() -> None:
+    city = {
+        "name": "Đà Nẵng",
+        "country": "Việt Nam",
+        "feature_code": "PPLA",
+        "latitude": 16.06778,
+        "longitude": 108.22083,
+        "timezone": "Asia/Ho_Chi_Minh",
+    }
+
+    def fetch(url, params):
+        if "/search" in url:
+            assert params["name"] == "Đà Nẵng"
+            return {
+                "results": [
+                    {
+                        **city,
+                        "name": "Đa Năng",
+                        "feature_code": "PPL",
+                        "latitude": 21.7,
+                    },
+                    city,
+                ]
+            }
+        assert params["latitude"] == city["latitude"]
+        assert params["longitude"] == city["longitude"]
+        return {
+            "daily": {
+                "time": ["2026-11-01", "2026-11-02"],
+                "temperature_2m_max": [26, 24],
+                "precipitation_probability_max": [12, 75],
+            }
+        }
+
+    weather = WeatherService(
+        "noncommercial",
+        fetch_json=fetch,
+        now=lambda: datetime(2026, 11, 1, tzinfo=timezone.utc),
+    )
+    app = create_app(
+        FakeTravelPlannerService(),
+        FakeVisualService(),
+        require_auth=False,
+        weather_service=weather,
+    )
+    client = TestClient(app, base_url="https://localhost")
+    _start(client)
+    plan = _create(client, "Đà Nẵng")["plan"]
+    result = client.get(
+        "/api/weather",
+        params={"plan_id": plan["plan_id"], "revision": plan["revision"]},
+    )
+    assert result.status_code == 200
+    assert result.json()["location"] == "Đà Nẵng, Việt Nam"
+    days = result.json()["days"]
+    assert list(days) == ["2026-11-01", "2026-11-02"]
+    assert (days["2026-11-01"]["high_c"], days["2026-11-01"]["rain_max"]) == (26, 12)
+    assert (days["2026-11-02"]["high_c"], days["2026-11-02"]["rain_max"]) == (24, 75)
