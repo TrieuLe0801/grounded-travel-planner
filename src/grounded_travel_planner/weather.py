@@ -7,16 +7,22 @@ import os
 import re
 from collections import OrderedDict, deque
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timezone
 from threading import BoundedSemaphore, Lock
 from time import monotonic
 from typing import Any
-from unicodedata import normalize
+from unicodedata import combining, normalize
 from urllib.parse import urlencode
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from grounded_travel_planner.contracts import SightseeingPlan
+
 _HORIZON = 14
+_MAX_ROUTE_CITIES = 6
+_ROUTE_SEPARATOR = re.compile(r"[,;/→]|->|\s+[-–—]\s+")
+_VIETNAM = {"vietnam", "vn"}
 _DAILY_FIELDS = (
     "weather_code",
     "temperature_2m_min",
@@ -77,6 +83,58 @@ def _city_query(destination: str) -> str | None:
     return ", ".join(parts) if len(parts[0]) >= 2 else None
 
 
+def _mention_words(value: str, *, fold: bool = False) -> str:
+    value = normalize("NFC", value.casefold())
+    if fold:
+        value = normalize("NFKD", value.replace("đ", "d"))
+        value = "".join(ch for ch in value if not combining(ch))
+    return " " + " ".join(re.findall(r"[^\W_]+", value)) + " "
+
+
+def route_weather_destinations(
+    plan: SightseeingPlan,
+) -> dict[int, tuple[str, ...]] | None:
+    """Recognize itinerary city labels rather than guessing a route's day order."""
+    labels = [
+        _city_query(part.strip()) for part in _ROUTE_SEPARATOR.split(plan.destination)
+    ]
+    cities: dict[str, str] = {}
+    for label in labels:
+        if label and _place_key(label) not in _VIETNAM:
+            cities.setdefault(_place_key(label), label)
+    if len(cities) < 2:
+        return None
+    if len(cities) > _MAX_ROUTE_CITIES:
+        return {}
+
+    def match(value: str) -> list[str]:
+        exact = _mention_words(value)
+        found = [city for city in cities.values() if _mention_words(city) in exact]
+        if found:
+            return found
+        folded = _mention_words(value, fold=True)
+        return [
+            city
+            for city in cities.values()
+            if _mention_words(city, fold=True) in folded
+        ]
+
+    per_day: dict[int, list[str]] = {}
+    for entry in sorted(
+        plan.entries, key=lambda stop: (stop.day_index, stop.start_time, stop.id)
+    ):
+        matches = match(entry.place.name) or match(entry.place.description)
+        if len(matches) == 1:
+            selected = per_day.setdefault(entry.day_index, [])
+            if matches[0] not in selected:
+                selected.append(matches[0])
+    # One comma can also mean "Paris, France" or "Portland, Oregon".
+    matched = {city for group in per_day.values() for city in group}
+    if len(labels) == 2 and plan.destination.count(",") == 1 and len(matched) != 2:
+        return None
+    return {day: tuple(places) for day, places in per_day.items()}
+
+
 def _number(value: object, lower: float, upper: float) -> float | int | None:
     if type(value) in (float, int) and lower <= value <= upper:
         return value
@@ -128,10 +186,21 @@ class WeatherService:
 
     def _resolve(self, query: str) -> tuple:
         name, separator, qualifier = query.partition(",")
-        alias = _ALIASES.get("".join(normalize("NFKD", name.casefold()).split()))
-        if alias:
-            query = alias + separator + qualifier
-        candidates = self._request(self._geo, name=query, count=20, language="vi")
+        ninh_binh = _place_key(name) == "ninhbinh" and (
+            not qualifier or _place_key(qualifier) in _VIETNAM
+        )
+        if ninh_binh:
+            # GeoNames now indexes the former Ninh Bình city centre as Hoa Lư.
+            name = "Hoa Lư"
+            query = "Hoa Lư"
+        else:
+            alias = _ALIASES.get("".join(normalize("NFKD", name.casefold()).split()))
+            if alias:
+                query = alias + separator + qualifier
+        filters = {"countryCode": "VN"} if ninh_binh else {}
+        candidates = self._request(
+            self._geo, name=query, count=20, language="vi", **filters
+        )
         matches = {}
         exact_points = set()
         for item in candidates.get("results", []):
@@ -153,9 +222,12 @@ class WeatherService:
                 or not isinstance(zone, str)
             ):
                 continue
+            if ninh_binh:
+                if item.get("id") != 1571968 or item.get("country_code") != "VN":
+                    continue
+                label = "Hoa Lư (Ninh Bình)"
             point = (round(latitude, 2), round(longitude, 2), zone)
-            exact = normalize("NFC", label).casefold() == name.casefold()
-            # Keep distinct places separate; prefer an exact label for duplicates.
+            exact = ninh_binh or normalize("NFC", label).casefold() == name.casefold()
             if point not in matches or (exact and point not in exact_points):
                 full_label = ", ".join(
                     x for x in (label, country) if isinstance(x, str)
@@ -164,30 +236,29 @@ class WeatherService:
                     (latitude, longitude, zone, full_label),
                     code,
                     _number(item.get("population"), 0, 10_000_000_000),
+                    item.get("country_code") or country,
                 )
             if exact:
                 exact_points.add(point)
 
         eligible = [matches[p] for p in exact_points] or list(matches.values())
         if len(eligible) != 1:
-            # With no exact spelling, resolve a major city only when all the
-            # alternatives are ordinary settlements and none is comparable in size.
-            centers = [result for result in eligible if result[1] in {"PPLA", "PPLC"}]
-            if exact_points or len(centers) != 1:
+            # A city can share its exact name with small settlements in the same
+            # country. Never use provider order or guess between comparable cities.
+            large = [item for item in eligible if (item[2] or 0) >= 30_000]
+            if len(large) != 1:
                 return ("unresolved", None, None, {})
-            center = centers[0]
+            center = large[0]
             population = center[2]
-            if (
-                population is None
-                or population < 100_000
-                or any(
-                    code != "PPL" or (size is not None and size * 10 >= population)
-                    for result, code, size in eligible
-                    if result != center[0]
-                )
+            if not center[3] or any(
+                country_key != center[3]
+                or code != "PPL"
+                or (size is not None and size * 10 >= population)
+                for result, code, size, country_key in eligible
+                if result != center[0]
             ):
                 return ("unresolved", None, None, {})
-            eligible = centers
+            eligible = large
         latitude, longitude, zone, label = eligible[0][0]
         payload = self._request(
             self._forecast,
@@ -247,6 +318,50 @@ class WeatherService:
             with self._lock:
                 self._inflight.remove(key)
                 self._parallel.release()
+
+    def for_route(
+        self,
+        start_date: date,
+        day_count: int,
+        destinations: dict[int, tuple[str, ...]],
+    ) -> dict:
+        if not self.enabled:
+            return {"status": "disabled", "days": {}}
+        cities = list(
+            dict.fromkeys(city for group in destinations.values() for city in group)
+        )
+        with ThreadPoolExecutor(max_workers=3) as executor:
+            reports = dict(
+                zip(
+                    cities,
+                    executor.map(
+                        lambda city: self.for_itinerary(city, start_date, day_count),
+                        cities,
+                    ),
+                )
+            )
+        days = {}
+        places = {}
+        for offset in range(
+            min(day_count, date.max.toordinal() - start_date.toordinal() + 1)
+        ):
+            iso = date.fromordinal(start_date.toordinal() + offset).isoformat()
+            daily = []
+            for city in destinations.get(offset + 1, ()):
+                report = reports[city]
+                daily.append(
+                    {
+                        "location": report.get("location", city),
+                        "forecast": report["days"].get(
+                            iso, {"status": report["status"]}
+                        ),
+                    }
+                )
+            if daily:
+                places[iso] = daily
+            else:
+                days[iso] = {"status": "unresolved"}
+        return {"status": "ok", "days": days, "places_by_date": places}
 
     def for_itinerary(self, destination: str, start_date: date, day_count: int) -> dict:
         if not self.enabled:
