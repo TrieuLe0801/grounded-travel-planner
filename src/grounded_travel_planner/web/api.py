@@ -81,6 +81,7 @@ from grounded_travel_planner.ui.turn_runner import (
 )
 from grounded_travel_planner.usage import UsageError, UsageRepository
 from grounded_travel_planner.visuals import VisualEnrichmentService
+from grounded_travel_planner.weather import WeatherService
 from grounded_travel_planner.web.admin_usage_controls import AdminUsageControls
 from grounded_travel_planner.web.guest_limits import (
     GuestLimitExceeded,
@@ -546,6 +547,7 @@ def create_app(
     auth0_user_deleter: Auth0UserDeleter | None = None,
     guest_limits: GuestLimits | None = None,
     provider_call_budget: ProviderCallBudget | None = None,
+    weather_service: WeatherService | None = None,
 ) -> FastAPI:
     """Create an injectable app so endpoint tests need no live provider calls."""
 
@@ -553,6 +555,7 @@ def create_app(
     usage = usage_repository or UsageRepository.from_environment()
     planner_service = service or TravelPlannerService.from_environment()
     visuals = visual_service or VisualEnrichmentService.from_environment()
+    weather = weather_service or WeatherService.from_environment()
     runner = turn_runner or TurnRunner()
     sessions = session_store or SessionStore()
     saved_tours = saved_tour_repository or _saved_tour_store_from_environment()
@@ -1039,6 +1042,28 @@ def create_app(
                 detail="Không thể tạo ảnh kiến trúc graph lúc này.",
             ) from error
         return Response(content=image, media_type="image/svg+xml")
+
+    @app.get("/api/weather")
+    def plan_weather(
+        response: Response,
+        plan_id: str = Query(min_length=1, max_length=80),
+        revision: int = Query(ge=1),
+        gtp_session: str | None = Cookie(default=None),
+        gtp_auth: str | None = Cookie(default=None, alias=AUTH_COOKIE_NAME),
+    ) -> dict[str, object]:
+        session = current_session(gtp_session, gtp_auth)
+        with session.lock:
+            plan = session.current_plan
+            if plan is None or plan.plan_id != plan_id or plan.revision != revision:
+                raise HTTPException(status_code=409, detail="Lịch trình đã thay đổi.")
+            destination, start_date, day_count = (
+                plan.destination,
+                plan.start_date,
+                plan.day_count,
+            )
+        # Optional provider work must not hold the session lock or mutate the plan.
+        response.headers["Cache-Control"] = "private, no-store"
+        return weather.for_itinerary(destination, start_date, day_count)
 
     @app.get("/api/visuals")
     def plan_visuals(

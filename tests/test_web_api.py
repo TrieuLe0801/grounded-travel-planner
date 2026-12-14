@@ -842,3 +842,38 @@ def test_graph_image_endpoint_returns_local_svg_without_a_turn(monkeypatch) -> N
     assert response.text == "<svg aria-label='local graph'/>"
     assert service.graph_image_calls == 0
     assert service.turns == []
+
+
+def test_weather_is_bound_to_the_current_session_plan_and_revision() -> None:
+    class Forecast:
+        def __init__(self):
+            self.calls = []
+
+        def for_itinerary(self, destination, start_date, day_count):
+            self.calls.append((destination, start_date.isoformat(), day_count))
+            return {"status": "unavailable", "days": {}}
+
+    forecast = Forecast()
+    service = FakeTravelPlannerService()
+    app = create_app(
+        service, FakeVisualService(), require_auth=False, weather_service=forecast
+    )
+    client = TestClient(app, base_url="https://localhost")
+    other = TestClient(app, base_url="https://localhost")
+    _start(client)
+    _start(other)
+    plan = _create(client, "Hue")["plan"]
+    query = {"plan_id": plan["plan_id"], "revision": plan["revision"]}
+
+    assert other.get("/api/weather", params=query).status_code == 409
+    stale = {**query, "revision": plan["revision"] + 1}
+    assert client.get("/api/weather", params=stale).status_code == 409
+    assert not forecast.calls
+    result = client.get("/api/weather", params=query)
+    assert result.status_code == 200
+    assert result.headers["cache-control"] == "private, no-store"
+    assert result.json() == {"status": "unavailable", "days": {}}
+    assert forecast.calls == [
+        (plan["destination"], plan["start_date"], plan["day_count"])
+    ]
+    assert client.get("/api/session").json()["plan"] == plan

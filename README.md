@@ -134,3 +134,21 @@ PROJECT_STATUS.md                 current status, risks and next steps
 - [Architecture decisions](docs/adr/)
 - [Baseline environment](docs/experiments/baseline-environment.md)
 - [Portable Codex workflow](docs/codex-workflow.md)
+
+### Itinerary weather
+
+An optional, read-only daily forecast appears on the active city itinerary
+after planning finishes. It shows conditions, daily low/high and the maximum
+chance of rain for up to 14 local calendar days (including today), when
+available. The label names the city resolved by the provider. Ambiguous
+destinations need a city plus country or region; the app does not guess a city,
+forecast past dates, or extrapolate beyond the provider window. This is a city
+forecast, not a stop-by-stop forecast or a safety advisory.
+
+Weather is off by default; configure the optional weather mode for a local
+evaluation or use a licensed commercial key in production as appropriate.
+[Open-Meteo plans](https://open-meteo.com/en/pricing) distinguish these uses.
+An enabled installation sends the destination city label for geocoding and
+coordinates for weather, not the trip prompt, account, or list of stops.
+Forecast failure does not block itinerary generation or saving. Saved
+snapshots remain immutable and do not make forecast calls.

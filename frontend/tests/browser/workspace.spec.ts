@@ -65,6 +65,9 @@ async function mockWorkspace(page: Page, options: { withPlan?: boolean; admin?: 
     }),
   }));
   await page.route("**/api/session", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify(session) }));
+  await page.route("**/api/weather?*", (route) => route.fulfill({
+    json: { status: "disabled", days: {} },
+  }));
   await page.route("**/api/saved-tours?*", (route) => route.fulfill({
     contentType: "application/json",
     body: JSON.stringify({ items: [{
@@ -1382,4 +1385,39 @@ test("day headings show localized dates and stops and evidence remains touch-fri
     path: testInfo.outputPath("itinerary-evidence.png"),
     animations: "disabled",
   });
+});
+
+test("shows a source-backed forecast only for the matching itinerary day", async ({ page }) => {
+  await mockWorkspace(page, { withPlan: true, dayCount: 2 });
+  await page.route("**/api/weather?*", (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    expect(query.get("plan_id")).toBe("plan-hanoi");
+    expect(query.get("revision")).toBe("1");
+    return route.fulfill({ json: {
+      status: "ok",
+      location: "Hà Nội, Việt Nam",
+      days: {
+        "2026-12-01": { status: "forecast", code: 0, low_c: 17.2, high_c: 25, rain_max: 0 },
+        "2026-12-02": { status: "too_far" },
+      },
+    } });
+  });
+  await page.goto("/");
+  const first = page.locator("#itinerary-day-1");
+  const second = page.locator("#itinerary-day-2");
+  await expect(first.getByText("Trời quang")).toBeVisible();
+  await expect(first.getByText("Khả năng mưa cao nhất: 0%")).toBeVisible();
+  await expect(first.getByRole("link", { name: "Open-Meteo" })).toHaveAttribute("href", "https://open-meteo.com/");
+  await expect(second.getByText("Chưa tới thời hạn dự báo.", { exact: false })).toBeVisible();
+  await expect(second.getByText("Trời quang")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Lưu tour" })).toBeEnabled();
+});
+
+test("an unavailable forecast does not block review or saving", async ({ page }) => {
+  await mockWorkspace(page, { withPlan: true, language: "en" });
+  await page.route("**/api/weather?*", (route) => route.fulfill({ status: 503 }));
+  await page.goto("/");
+  await expect(page.getByText("Forecast data is temporarily unavailable.")).toBeVisible();
+  await expect(page.getByText("Văn Miếu", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Save tour", exact: true })).toBeEnabled();
 });
