@@ -1,6 +1,7 @@
 name: CI and Mac deployment
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - main
@@ -90,10 +91,28 @@ jobs:
           EOF
           docker compose config --quiet
 
+      - name: Validate GitHub deploy configuration round-trip
+        env:
+          CITEDTRIP_PROD_CONFIG: >-
+            {"settings":{"GTP_AUTH_PUBLIC_ORIGIN":"https://example.test","GTP_COORDINATOR_MODEL":"fixture","GTP_PLANNER_MODEL":"fixture","GTP_CHAT_MODEL":"fixture","GTP_OLLAMA_FALLBACK_MODEL":"fixture"},"secrets":["OPENAI_API_KEY","TAVILY_API_KEY","GTP_AUTH_SESSION_SECRET","GTP_SAVED_TOURS_POSTGRES_PASSWORD"]}
+          CITEDTRIP_PROD_OPENAI_API_KEY: fixture-openai
+          CITEDTRIP_PROD_TAVILY_API_KEY: fixture-tavily
+          CITEDTRIP_PROD_GTP_AUTH_SESSION_SECRET: fixture-session-secret-at-least-32
+          CITEDTRIP_PROD_GTP_SAVED_TOURS_POSTGRES_PASSWORD: 'fixture$HOME#quote"apostrophe''backslash\end'
+        run: |
+          set -eu
+          candidate="$(mktemp)"
+          trap 'rm -f "$candidate"' EXIT
+          python3 scripts/production_env.py render "$candidate"
+          GTP_COMPOSE_APP_ENV_FILE="$candidate" docker compose --env-file "$candidate" config --format json |
+            python3 scripts/production_env.py verify-compose
+
   deploy:
     name: Deploy Mac Compose app
     needs: verify
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: [self-hosted, macOS, ARM64, grounded-travel-planner-deploy]
     timeout-minutes: 30
     steps:
@@ -103,4 +122,17 @@ jobs:
           persist-credentials: false
 
       - name: Build and deploy app service
+        env:
+          CITEDTRIP_DEPLOY_SOURCE: ${{ vars.CITEDTRIP_DEPLOY_SOURCE }}
+          CITEDTRIP_PROD_CONFIG: ${{ vars.CITEDTRIP_DEPLOY_SOURCE == 'github' && vars.CITEDTRIP_PROD_CONFIG || '' }}
+          CITEDTRIP_PROD_OPENAI_API_KEY: ${{ vars.CITEDTRIP_DEPLOY_SOURCE == 'github' && secrets.CITEDTRIP_PROD_OPENAI_API_KEY || '' }}
+          CITEDTRIP_PROD_TAVILY_API_KEY: ${{ vars.CITEDTRIP_DEPLOY_SOURCE == 'github' && secrets.CITEDTRIP_PROD_TAVILY_API_KEY || '' }}
+          CITEDTRIP_PROD_BRAVE_SEARCH_API_KEY: ${{ vars.CITEDTRIP_DEPLOY_SOURCE == 'github' && secrets.CITEDTRIP_PROD_BRAVE_SEARCH_API_KEY || '' }}
+          CITEDTRIP_PROD_LANGSMITH_API_KEY: ${{ vars.CITEDTRIP_DEPLOY_SOURCE == 'github' && secrets.CITEDTRIP_PROD_LANGSMITH_API_KEY || '' }}
+          CITEDTRIP_PROD_LANGCHAIN_API_KEY: ${{ vars.CITEDTRIP_DEPLOY_SOURCE == 'github' && secrets.CITEDTRIP_PROD_LANGCHAIN_API_KEY || '' }}
+          CITEDTRIP_PROD_GTP_OPEN_METEO_API_KEY: ${{ vars.CITEDTRIP_DEPLOY_SOURCE == 'github' && secrets.CITEDTRIP_PROD_GTP_OPEN_METEO_API_KEY || '' }}
+          CITEDTRIP_PROD_GTP_SAVED_TOURS_POSTGRES_PASSWORD: ${{ vars.CITEDTRIP_DEPLOY_SOURCE == 'github' && secrets.CITEDTRIP_PROD_GTP_SAVED_TOURS_POSTGRES_PASSWORD || '' }}
+          CITEDTRIP_PROD_GTP_AUTH0_CLIENT_SECRET: ${{ vars.CITEDTRIP_DEPLOY_SOURCE == 'github' && secrets.CITEDTRIP_PROD_GTP_AUTH0_CLIENT_SECRET || '' }}
+          CITEDTRIP_PROD_GTP_AUTH0_M2M_CLIENT_SECRET: ${{ vars.CITEDTRIP_DEPLOY_SOURCE == 'github' && secrets.CITEDTRIP_PROD_GTP_AUTH0_M2M_CLIENT_SECRET || '' }}
+          CITEDTRIP_PROD_GTP_AUTH_SESSION_SECRET: ${{ vars.CITEDTRIP_DEPLOY_SOURCE == 'github' && secrets.CITEDTRIP_PROD_GTP_AUTH_SESSION_SECRET || '' }}
         run: bash scripts/deploy_macos.sh "$GITHUB_WORKSPACE"

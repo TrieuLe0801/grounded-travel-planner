@@ -6,7 +6,7 @@ services:
     environment:
       POSTGRES_DB: travel_planner
       POSTGRES_USER: travel_planner
-      POSTGRES_PASSWORD: ${GTP_SAVED_TOURS_POSTGRES_PASSWORD:?Set GTP_SAVED_TOURS_POSTGRES_PASSWORD in .env}
+      POSTGRES_PASSWORD: ${GTP_SAVED_TOURS_POSTGRES_PASSWORD:?Set GTP_SAVED_TOURS_POSTGRES_PASSWORD in the selected environment}
     volumes:
       - ${GTP_DATA_DIR:-../grounded-travel-planner-data}/postgres:/var/lib/postgresql/data
     healthcheck:
@@ -23,14 +23,14 @@ services:
       context: .
       target: runtime
     env_file:
-      - .env
+      - "${GTP_COMPOSE_APP_ENV_FILE:-.env}"
     environment:
       OLLAMA_BASE_URL: ${GTP_COMPOSE_OLLAMA_BASE_URL:-http://host.docker.internal:11434}
       GTP_SAVED_TOURS_BACKEND: postgres
       GTP_SAVED_TOURS_POSTGRES_HOST: db
       GTP_SAVED_TOURS_POSTGRES_DATABASE: travel_planner
       GTP_SAVED_TOURS_POSTGRES_USER: travel_planner
-      GTP_SAVED_TOURS_POSTGRES_PASSWORD: ${GTP_SAVED_TOURS_POSTGRES_PASSWORD:?Set GTP_SAVED_TOURS_POSTGRES_PASSWORD in .env}
+      GTP_SAVED_TOURS_POSTGRES_PASSWORD: ${GTP_SAVED_TOURS_POSTGRES_PASSWORD:?Set GTP_SAVED_TOURS_POSTGRES_PASSWORD in the selected environment}
       GTP_PROVIDER_BUDGET_DB_PATH: /var/lib/grounded-travel-planner/provider_admission.sqlite
       GTP_AUTH0_M2M_CLIENT_ID: ${GTP_AUTH0_M2M_CLIENT_ID:-}
       GTP_AUTH0_M2M_CLIENT_SECRET: ${GTP_AUTH0_M2M_CLIENT_SECRET:-}
@@ -58,7 +58,7 @@ services:
       GTP_SAVED_TOURS_POSTGRES_HOST: db
       GTP_SAVED_TOURS_POSTGRES_DATABASE: travel_planner
       GTP_SAVED_TOURS_POSTGRES_USER: travel_planner
-      GTP_SAVED_TOURS_POSTGRES_PASSWORD: ${GTP_SAVED_TOURS_POSTGRES_PASSWORD:?Set GTP_SAVED_TOURS_POSTGRES_PASSWORD in .env}
+      GTP_SAVED_TOURS_POSTGRES_PASSWORD: ${GTP_SAVED_TOURS_POSTGRES_PASSWORD:?Set GTP_SAVED_TOURS_POSTGRES_PASSWORD in the selected environment}
     depends_on:
       db:
         condition: service_healthy

@@ -108,7 +108,7 @@ class WeatherService:
     @classmethod
     def from_environment(cls) -> WeatherService:
         return cls(
-            os.getenv("GTP_WEATHER_MODE", "").strip().casefold(),
+            os.getenv("GTP_WEATHER_MODE", "noncommercial").strip().casefold(),
             os.getenv("GTP_OPEN_METEO_API_KEY", "").strip(),
         )
 

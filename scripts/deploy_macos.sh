@@ -75,34 +75,63 @@ if [[ "$mode" == "deploy" ]]; then
         fail "deployment is disabled on this host."
 fi
 
-created_env_link=false
-if [[ -e "$workspace/.env" || -L "$workspace/.env" ]]; then
-    env_real="$(python3 -c 'from pathlib import Path; import sys; print(Path(sys.argv[1]).resolve())' "$workspace/.env")"
-    deploy_env_real="$(python3 -c 'from pathlib import Path; import sys; print(Path(sys.argv[1]).resolve())' "$GTP_DEPLOY_ENV_FILE")"
-    [[ "$env_real" == "$deploy_env_real" ]] || fail "workspace already contains a different .env file."
-else
-    ln -s "$GTP_DEPLOY_ENV_FILE" "$workspace/.env"
-    created_env_link=true
-fi
-
+saved_env_file="$GTP_DEPLOY_ENV_FILE"
+active_env_file="$saved_env_file"
+candidate=""
 cleanup() {
-    if [[ "$created_env_link" == true ]]; then
-        rm -f "$workspace/.env"
+    if [[ -n "$candidate" ]]; then
+        rm -f "$candidate"
     fi
 }
 trap cleanup EXIT
 
+# The repository switch is opt-in; a missing GitHub setting must not change a
+# working Mac deployment. The last known-good protected file is the rollback state.
+case "${CITEDTRIP_DEPLOY_SOURCE:-host}" in
+    host) ;;
+    github)
+        [[ "${GITHUB_ACTIONS:-}" == "true" && "${GITHUB_REF:-}" == "refs/heads/main" ]] || \
+            fail "GitHub deployment settings are available only to the main workflow."
+        [[ ! -L "$saved_env_file" ]] || fail "protected deploy file must not be a symlink."
+        env_dir="$(cd "$(dirname "$saved_env_file")" && pwd -P)"
+        case "$env_dir/" in
+            "$workspace_prefix"*) fail "GitHub production settings must stay outside the checkout." ;;
+        esac
+        candidate="$(mktemp "${saved_env_file}.candidate.XXXXXX")"
+        python3 "$workspace/scripts/production_env.py" render "$candidate" || \
+            fail "GitHub production configuration did not validate."
+        # Compose gives shell variables precedence over the selected dotenv.
+        managed_names="$(python3 "$workspace/scripts/production_env.py" managed-names)"
+        while IFS= read -r key; do
+            unset "$key"
+        done <<< "$managed_names"
+        active_env_file="$candidate"
+        ;;
+    *) fail "unrecognized deployment configuration source." ;;
+esac
+
 compose() {
-    docker compose \
+    GTP_COMPOSE_APP_ENV_FILE="$active_env_file" docker compose \
         --project-name grounded-travel-planner \
         --project-directory "$workspace" \
-        --env-file "$GTP_DEPLOY_ENV_FILE" \
+        --env-file "$active_env_file" \
         --file "$workspace/compose.yaml" \
         "$@"
 }
 
 docker info >/dev/null 2>&1 || fail "Docker Desktop engine is unavailable."
-compose config --quiet || fail "Compose configuration is invalid."
+compose config --quiet >/dev/null 2>&1 || fail "Compose configuration is invalid."
+
+if [[ -n "$candidate" ]]; then
+    if ! compose config --format json 2>/dev/null | \
+        python3 "$workspace/scripts/production_env.py" verify-compose; then
+        fail "could not verify the rendered GitHub environment."
+    fi
+    while IFS= read -r key; do
+        unset "CITEDTRIP_PROD_$key"
+    done <<< "$managed_names"
+    unset CITEDTRIP_PROD_CONFIG
+fi
 
 db_id="$(compose ps --quiet db)"
 [[ -n "$db_id" ]] || fail "PostgreSQL container is not running; deployment stopped."
@@ -127,33 +156,38 @@ if ! compose run --rm --no-deps app python /app/scripts/check_deploy_schema.py; 
     fi
     fail "new app requires a database migration; previous app remains active."
 fi
-if ! compose up --detach --no-deps --wait --wait-timeout 180 app; then
-    printf 'New app image failed health check.\n' >&2
+rollback_app() {
     if [[ -n "$old_image_id" ]]; then
         docker image tag "$old_image_id" grounded-travel-planner:local
+        active_env_file="$saved_env_file"
         if compose up --detach --no-deps --no-build --force-recreate --wait --wait-timeout 120 app; then
-            printf 'Previous app image restored.\n' >&2
+            printf 'Previous app image and environment restored.\n' >&2
         else
-            printf 'Previous app image could not be restored automatically.\n' >&2
+            printf 'Previous app could not be restored automatically.\n' >&2
         fi
     fi
+}
+
+if ! compose up --detach --no-deps --wait --wait-timeout 180 app; then
+    printf 'New app image failed health check.\n' >&2
+    rollback_app
     exit 1
 fi
 
-app_endpoint="$(compose port app 8000)"
-[[ -n "$app_endpoint" ]] || fail "app port is not published."
-if ! curl --fail --silent --show-error --retry 5 --retry-connrefused --retry-delay 2 \
-    "http://${app_endpoint}/" >/dev/null; then
+if ! app_endpoint="$(compose port app 8000)" || [[ -z "$app_endpoint" ]] || \
+    ! curl --fail --silent --show-error --retry 5 --retry-connrefused --retry-delay 2 \
+        "http://${app_endpoint}/" >/dev/null; then
     printf 'New app did not return HTTP 200.\n' >&2
-    if [[ -n "$old_image_id" ]]; then
-        docker image tag "$old_image_id" grounded-travel-planner:local
-        if compose up --detach --no-deps --no-build --force-recreate --wait --wait-timeout 120 app; then
-            printf 'Previous app image restored.\n' >&2
-        else
-            printf 'Previous app image could not be restored automatically.\n' >&2
-        fi
-    fi
+    rollback_app
     exit 1
+fi
+
+if [[ -n "$candidate" ]]; then
+    if ! mv -f "$candidate" "$saved_env_file"; then
+        rollback_app
+        fail "could not save the verified environment for rollback."
+    fi
+    candidate=""
 fi
 
 printf 'Mac deployment succeeded for %s. PostgreSQL container was not recreated.\n' \

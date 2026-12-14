@@ -1,5 +1,7 @@
 from datetime import date, datetime, timezone
 
+import pytest
+
 from grounded_travel_planner.weather import WeatherService
 
 CITY = {
@@ -114,3 +116,26 @@ def test_paid_mode_has_no_free_fallback_and_caches_provider_failure():
         "https://customer-geocoding-api.open-meteo.com/v1/search",
         "https://customer-api.open-meteo.com/v1/forecast",
     ]
+
+
+@pytest.mark.parametrize(
+    ("value", "key", "enabled"),
+    [
+        (None, None, True),
+        ("", None, False),
+        ("off", None, False),
+        (" NONCOMMERCIAL ", None, True),
+        ("commercial", None, False),
+        ("commercial", "fixture-key", True),
+    ],
+)
+def test_environment_weather_mode_defaults_only_when_unset(
+    monkeypatch, value, key, enabled
+):
+    monkeypatch.delenv("GTP_WEATHER_MODE", raising=False)
+    monkeypatch.delenv("GTP_OPEN_METEO_API_KEY", raising=False)
+    if value is not None:
+        monkeypatch.setenv("GTP_WEATHER_MODE", value)
+    if key is not None:
+        monkeypatch.setenv("GTP_OPEN_METEO_API_KEY", key)
+    assert WeatherService.from_environment().enabled is enabled

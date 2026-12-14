@@ -51,6 +51,7 @@ COPY scripts/migrate_saved_tours_account_ownership.py ./scripts/migrate_saved_to
 COPY scripts/migrate_admin_accounts.py ./scripts/migrate_admin_accounts.py
 COPY scripts/check_deploy_schema.py ./scripts/check_deploy_schema.py
 COPY scripts/deploy_macos.sh ./scripts/deploy_macos.sh
+COPY scripts/production_env.py ./scripts/production_env.py
 COPY .codex/hooks/format_python.py ./.codex/hooks/format_python.py
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-editable
