@@ -145,8 +145,9 @@ destinations need a city plus country or region; the app does not guess a city,
 forecast past dates, or extrapolate beyond the provider window. This is a city
 forecast, not a stop-by-stop forecast or a safety advisory.
 
-Weather is off by default; configure the optional weather mode for a local
-evaluation or use a licensed commercial key in production as appropriate.
+Weather defaults to Open-Meteo noncommercial mode when no mode is configured.
+An explicitly empty value or off mode disables it. For commercial use, select
+the commercial mode with a licensed key.
 [Open-Meteo plans](https://open-meteo.com/en/pricing) distinguish these uses.
 An enabled installation sends the destination city label for geocoding and
 coordinates for weather, not the trip prompt, account, or list of stops.
