@@ -24,6 +24,7 @@ _DAILY_FIELDS = (
     "precipitation_probability_max",
 )
 _CITY_FEATURE = re.compile(r"PPL(?:C|A[2-5]?)?")
+_VI_CITY_PREFIX = re.compile(r"^(?:thành phố|thanh pho|tp\.?) ", re.IGNORECASE)
 _ALIASES = {
     "hcm": "ho chi minh city",
     "hochiminh": "ho chi minh city",
@@ -72,7 +73,8 @@ def _city_query(destination: str) -> str | None:
         for part in parts
     ):
         return None
-    return ", ".join(parts)
+    parts[0] = _VI_CITY_PREFIX.sub("", parts[0], count=1)
+    return ", ".join(parts) if len(parts[0]) >= 2 else None
 
 
 def _number(value: object, lower: float, upper: float) -> float | int | None:
@@ -125,13 +127,13 @@ class WeatherService:
         return self._fetch(url, params)
 
     def _resolve(self, query: str) -> tuple:
-        name = query.split(",", 1)[0]
-        search, separator, qualifier = query.partition(",")
-        alias = _ALIASES.get("".join(normalize("NFKD", search.casefold()).split()))
+        name, separator, qualifier = query.partition(",")
+        alias = _ALIASES.get("".join(normalize("NFKD", name.casefold()).split()))
         if alias:
-            query = alias + (separator + qualifier if qualifier else "")
+            query = alias + separator + qualifier
         candidates = self._request(self._geo, name=query, count=20, language="vi")
         matches = {}
+        exact_points = set()
         for item in candidates.get("results", []):
             if not isinstance(item, dict):
                 continue
@@ -152,19 +154,41 @@ class WeatherService:
             ):
                 continue
             point = (round(latitude, 2), round(longitude, 2), zone)
-            # Coordinates rounded only for deduplicating identical city matches.
-            matches.setdefault(
-                point,
-                (
-                    latitude,
-                    longitude,
-                    zone,
-                    ", ".join(x for x in (label, country) if isinstance(x, str)),
-                ),
-            )
-        if len(matches) != 1:
-            return ("unresolved", None, None, {})
-        latitude, longitude, zone, label = next(iter(matches.values()))
+            exact = normalize("NFC", label).casefold() == name.casefold()
+            # Keep distinct places separate; prefer an exact label for duplicates.
+            if point not in matches or (exact and point not in exact_points):
+                full_label = ", ".join(
+                    x for x in (label, country) if isinstance(x, str)
+                )
+                matches[point] = (
+                    (latitude, longitude, zone, full_label),
+                    code,
+                    _number(item.get("population"), 0, 10_000_000_000),
+                )
+            if exact:
+                exact_points.add(point)
+
+        eligible = [matches[p] for p in exact_points] or list(matches.values())
+        if len(eligible) != 1:
+            # With no exact spelling, resolve a major city only when all the
+            # alternatives are ordinary settlements and none is comparable in size.
+            centers = [result for result in eligible if result[1] in {"PPLA", "PPLC"}]
+            if exact_points or len(centers) != 1:
+                return ("unresolved", None, None, {})
+            center = centers[0]
+            population = center[2]
+            if (
+                population is None
+                or population < 100_000
+                or any(
+                    code != "PPL" or (size is not None and size * 10 >= population)
+                    for result, code, size in eligible
+                    if result != center[0]
+                )
+            ):
+                return ("unresolved", None, None, {})
+            eligible = centers
+        latitude, longitude, zone, label = eligible[0][0]
         payload = self._request(
             self._forecast,
             latitude=latitude,
