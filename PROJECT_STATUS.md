@@ -1,12 +1,18 @@
 # Project Status
 
-Last updated: 2026-12-11
+Last updated: 2026-12-14
 
 ## Current product
 
 Active scope is the city/place sightseeing planner in the [charter](docs/project-charter.md) and [implementation plan](docs/implementation-plan.md). React frontend and Python HTTP adapter are supported UI. Streamlit was removed on 2026-11-30. Visitors can create a limited session-only preview before sign-in; saved tours and account-owned features require verified access. Live plans and conversations remain session-only; explicitly saved validated tours use owner-scoped storage (ADRs 0014–0016, 0021, 0025).
 
 ## Recent delivery
+
+- 2026-12-14: Added an opt-in Open-Meteo daily city forecast to active
+  itineraries in Vietnamese and English. The forecast loads separately from
+  planning, uses local calendar dates, and shows unavailable or out-of-window
+  data without blocking review or saving. Saved snapshots remain unchanged.
+  Tested with fixtures; live provider behavior was not verified.
 
 - 2026-12-11: Implemented the P0/P1 planner UI improvements and mocked
   review-to-save flow from the UI/UX plan. Schedule validation and source-link

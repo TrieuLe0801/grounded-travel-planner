@@ -46,6 +46,7 @@ import {
 import "./index.css";
 import { RevisionLandscape } from "./revision-landscape";
 import { GuideLandscape } from "./guide-landscape";
+import { DayWeather, useWeather } from "./weather";
 import { text, type Language, type TextMessageKey } from "./i18n";
 
 type Source = { title: string; url: string };
@@ -804,6 +805,7 @@ function PlanView({
   statusLabel,
   titleId = "itinerary-title",
   headerAction,
+  showWeather = false,
 }: {
   plan: Plan;
   visuals: Record<string, Visual>;
@@ -812,7 +814,9 @@ function PlanView({
   statusLabel?: string;
   titleId?: string;
   headerAction?: ReactNode;
+  showWeather?: boolean;
 }) {
+  const weather = useWeather(showWeather ? plan.plan_id : undefined, plan.revision);
   const labels = text(language);
   const days = Array.from({ length: plan.day_count }, (_, index) => index + 1);
   const sourceCount = plan.entries.reduce(
@@ -902,6 +906,7 @@ function PlanView({
                   <span>{entries.length} {entries.length === 1 ? labels.stopCountSingular : labels.stopCountPlural}</span>
                 </div>
               </header>
+              {weather && <DayWeather report={weather} date={isoDay} language={language} firstDay={day === 1} />}
               <div className="mt-5 space-y-6 border-t border-blue-100 pt-5">
                 {entries.length ? (
                   entries.map((entry, index) => (
@@ -3455,6 +3460,7 @@ function App() {
             {state.plan ? (
               <PlanView
                   plan={state.plan}
+                  showWeather
                   visuals={visuals}
                   loading={visualsLoading}
                   language={state.language}
