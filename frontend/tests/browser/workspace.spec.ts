@@ -428,8 +428,22 @@ test("itinerary revision shows stage percentage with prior plan until completion
     expect(progressCard.y, "phone progress is below the form").toBeGreaterThan(formBox.y + formBox.height);
     expect(progressCard.y + progressCard.height, "phone progress is above the chat tip").toBeLessThanOrEqual(tipBox.y);
     expect(Math.abs(progressCard.x - formBox.x)).toBeLessThan(2);
-    const chatLauncher = (await page.getByRole("button", { name: "Mở cửa sổ chat" }).boundingBox())!;
-    expect(progressCard.x + progressCard.width).toBeLessThan(chatLauncher.x);
+    expect(Math.abs(progressCard.width - formBox.width), "phone progress matches the form width").toBeLessThan(2);
+
+    // Put the progress card in the launcher's usual bottom-right slot.
+    await progressStatus.evaluate((element) => {
+      window.scrollBy(0, element.getBoundingClientRect().bottom - window.innerHeight + 16);
+    });
+    const launcher = page.getByRole("button", { name: "Mở cửa sổ chat" });
+    await expect.poll(async () => {
+      const card = (await progressStatus.boundingBox())!;
+      const note = (await form.locator(".revision-form-note").boundingBox())!;
+      const chat = (await launcher.boundingBox())!;
+      return Math.max(
+        ...[card, note].map((box) => Math.min(box.y + box.height, chat.y + chat.height) - Math.max(box.y, chat.y)),
+      );
+    }, { message: "the floating chat launcher clears progress and form guidance when scrolling" }).toBeLessThanOrEqual(0);
+    await expect(launcher).toBeEnabled();
   }
   if (desktop) {
     const card = (await progressStatus.boundingBox())!;

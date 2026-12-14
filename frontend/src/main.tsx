@@ -1260,8 +1260,12 @@ function ChatWidget({
       if (window.innerWidth >= 768) return;
       const launcherLeft = window.innerWidth - 16 - launcher.offsetWidth;
       let bottom = 16;
+      const mobileRevisionProgress = document.querySelector("main [data-mobile-revision-progress]");
+      const controls = "main h1, main h2, main h3, main h4, main input, main select, main textarea, main button, main a[href], main [role='heading']";
       const obstacles = document.querySelectorAll<HTMLElement>(
-        "main h1, main h2, main h3, main h4, main input, main select, main textarea, main button, main a[href], main [role='heading']",
+        window.innerWidth < 640 && mobileRevisionProgress
+          ? controls + ", main .revision-form-note, main [data-mobile-revision-progress]"
+          : controls,
       );
       const boundsByControl = Array.from(obstacles)
         .filter((control) => control.getClientRects().length > 0)
@@ -3418,7 +3422,7 @@ function App() {
             </section>}
             {state.plan && <section className="trip-departure mb-8 grid gap-6 lg:grid-cols-[1.05fr_.95fr] lg:items-stretch lg:gap-8">
               {departureForm}
-              {itineraryProgress && <div className="mr-16 sm:hidden">{itineraryProgress}</div>}
+              {itineraryProgress && <div className="sm:hidden" data-mobile-revision-progress>{itineraryProgress}</div>}
               <figure className="revision-artwork hidden sm:block" aria-label={labels.revisionIllustration}>
                 <RevisionLandscape />
                 {itineraryProgress && <div className="revision-artwork-progress lg:hidden">{itineraryProgress}</div>}
