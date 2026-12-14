@@ -8,16 +8,19 @@ fail() {
 }
 
 usage() {
-    printf 'Usage: %s {off|noncommercial|commercial}\n' "$0" >&2
+    printf 'Usage: %s [off|noncommercial|commercial]\n' "$0" >&2
     exit 2
 }
 
-[[ "$#" -eq 1 ]] || usage
-case "$1" in
-    off) mode="" ;;
-    noncommercial|commercial) mode="$1" ;;
-    *) usage ;;
-esac
+[[ "$#" -le 1 ]] || usage
+mode="noncommercial"
+if [[ "$#" -eq 1 ]]; then
+    case "$1" in
+        off) mode="" ;;
+        noncommercial|commercial) mode="$1" ;;
+        *) usage ;;
+    esac
+fi
 
 [[ "$(uname -s)" == "Darwin" && "$(uname -m)" == "arm64" ]] || \
     fail "run this on the Apple Silicon Mac deployment host."

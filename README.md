@@ -145,15 +145,23 @@ destinations need a city plus country or region; the app does not guess a city,
 forecast past dates, or extrapolate beyond the provider window. This is a city
 forecast, not a stop-by-stop forecast or a safety advisory.
 
-Weather is off by default; configure the optional weather mode for a local
-evaluation or use a licensed commercial key in production as appropriate.
+Weather is off when `GTP_WEATHER_MODE` is blank. The deployed Mac update
+command defaults to `noncommercial`; use it only where noncommercial access is
+eligible. For commercial use, provide a licensed Open-Meteo key.
 [Open-Meteo plans](https://open-meteo.com/en/pricing) distinguish these uses.
 An enabled installation sends the destination city label for geocoding and
 coordinates for weather, not the trip prompt, account, or list of stops.
 Forecast failure does not block itinerary generation or saving. Saved
 snapshots remain immutable and do not make forecast calls.
 
-On the deployed Apple Silicon Mac, run one command:
+On the deployed Apple Silicon Mac, run without an argument to select
+`noncommercial`:
+
+```bash
+bash scripts/set_weather_mode_macos.sh
+```
+
+Pass a mode to override that default:
 
 ```bash
 bash scripts/set_weather_mode_macos.sh off
@@ -161,11 +169,11 @@ bash scripts/set_weather_mode_macos.sh noncommercial
 bash scripts/set_weather_mode_macos.sh commercial
 ```
 
-The script reads existing host-local deploy config (or `GTP_DEPLOY_CONFIG`), updates the protected
-deployment environment file, and recreates only the Compose app service using
-its current image; it does not build or deploy a new image. `off` stores a blank
-value. `noncommercial` is only for eligible noncommercial use; `commercial`
-requires a licensed Open-Meteo API key already present in the host environment.
-The host needs Docker Desktop and a running PostgreSQL data directory. App
-recreation clears live trip and conversation sessions. The script does not
-display the selected mode or environment file contents.
+The script reads existing host-local deploy config (or `GTP_DEPLOY_CONFIG`),
+updates the protected deployment environment file, and recreates only the
+Compose app service using its current image; it does not build or deploy a new
+image. `off` stores a blank value. `commercial` requires a licensed Open-Meteo
+API key already present in the host environment. The host needs Docker Desktop
+and a running PostgreSQL data directory. App recreation clears live trip and
+conversation sessions. The script does not display the selected mode or
+environment file contents.

@@ -48,16 +48,21 @@ def _host(tmp_path: Path) -> tuple[dict[str, str], Path, Path, Path]:
 
 
 @pytest.mark.parametrize(
-    ("argument", "stored"),
-    [("off", ""), ("noncommercial", "noncommercial"), ("commercial", "commercial")],
+    ("arguments", "stored"),
+    [
+        ([], "noncommercial"),
+        (["off"], ""),
+        (["noncommercial"], "noncommercial"),
+        (["commercial"], "commercial"),
+    ],
 )
 def test_updates_mode_and_constructs_compose_command_without_printing_value(
-    tmp_path: Path, argument: str, stored: str
+    tmp_path: Path, arguments: list[str], stored: str
 ) -> None:
     environment, env_file, docker_log, _ = _host(tmp_path)
 
     result = subprocess.run(
-        ["bash", str(SCRIPT), argument],
+        ["bash", str(SCRIPT), *arguments],
         cwd=ROOT,
         env=environment,
         check=False,
@@ -91,7 +96,7 @@ def test_updates_mode_and_constructs_compose_command_without_printing_value(
     ]
 
 
-@pytest.mark.parametrize("arguments", [[], ["invalid"], ["commercial", "extra"]])
+@pytest.mark.parametrize("arguments", [["invalid"], ["commercial", "extra"]])
 def test_rejects_invalid_arguments_without_touching_environment(
     tmp_path: Path, arguments: list[str]
 ) -> None:
