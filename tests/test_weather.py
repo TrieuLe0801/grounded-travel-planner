@@ -139,3 +139,60 @@ def test_environment_weather_mode_defaults_only_when_unset(
     if key is not None:
         monkeypatch.setenv("GTP_OPEN_METEO_API_KEY", key)
     assert WeatherService.from_environment().enabled is enabled
+
+
+@pytest.mark.parametrize(
+    "destination",
+    ["Đà Nẵng", "Da Nang", "Thành phố Đà Nẵng", "TP. Đà Nẵng", "Da Nang, Vietnam"],
+)
+def test_da_nang_city_not_confused_with_da_nang_villages(destination):
+    coastal_city = {
+        **CITY,
+        "name": "Đà Nẵng",
+        "feature_code": "PPLA",
+        "population": 1_276_000,
+        "latitude": 16.06778,
+        "longitude": 108.22083,
+    }
+    village = {
+        **coastal_city,
+        "name": "Đa Năng",
+        "feature_code": "PPL",
+        "population": None,
+        "latitude": 21.7,
+    }
+
+    def fetch(url, params):
+        if "/search" in url:
+            assert params["name"] in {"Đà Nẵng", "Da Nang", "Da Nang, Vietnam"}
+            return {
+                "results": [
+                    village,
+                    {**village, "latitude": 16.9},
+                    {**coastal_city, "feature_code": "ADM1", "latitude": 16.1},
+                    coastal_city,
+                ]
+            }
+        assert params["latitude"] == coastal_city["latitude"]
+        assert params["longitude"] == coastal_city["longitude"]
+        return {"daily": {"time": ["2026-12-15"], "temperature_2m_max": [26]}}
+
+    weather = WeatherService("noncommercial", fetch_json=fetch, now=lambda: NOW)
+    result = weather.for_itinerary(destination, date(2026, 12, 15), 1)
+    assert result["location"] == "Đà Nẵng, Việt Nam"
+    assert result["days"]["2026-12-15"]["high_c"] == 26
+
+
+@pytest.mark.parametrize("other_code", ["PPLA", "PPL"])
+def test_unaccented_search_does_not_guess_between_comparable_places(other_code):
+    city = {**CITY, "feature_code": "PPLA", "population": 300_000}
+    second = {**city, "latitude": 20, "feature_code": other_code, "population": 70_000}
+
+    def fetch(url, params):
+        assert "/search" in url
+        return {"results": [city, second]}
+
+    weather = WeatherService("noncommercial", fetch_json=fetch, now=lambda: NOW)
+    assert weather.for_itinerary("Ha Noi", date(2026, 12, 15), 1)["status"] == (
+        "unresolved"
+    )
