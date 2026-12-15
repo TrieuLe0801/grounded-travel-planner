@@ -67,7 +67,9 @@ decoration, not a real map, route, or destination photo.
 On desktop, show the full-width revision progress card after the chat/save
 tip and before the existing itinerary. Use the same card as initial creation
 and keep the map unobstructed. On tablets, show progress over the illustration;
-on phones, use the disabled form action area. Keep form-specific guidance next
+on phones, use a full-width progress card aligned with both edges of the form.
+Place it between the form and the chat/save tip, and move the floating chat
+button out of its way when they would overlap. Keep form-specific guidance next
 to the form action and the chat/save tip directly after the turn result (or
 above the itinerary when no result is shown). Do not include the UI tip in
 generated reply text.

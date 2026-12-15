@@ -415,11 +415,35 @@ test("itinerary revision shows stage percentage with prior plan until completion
   const progress = page.getByRole("progressbar", { name: "Tiến độ xử lý lịch trình" });
   await expect(progress).toHaveAttribute("aria-valuenow", "0");
   const progressStatus = page.getByRole("status").filter({ has: progress });
+  await expect(progress).toHaveCount(1);
   if (mobile) {
-    await expect(page.locator("form.departure-form").getByRole("progressbar")).toBeVisible();
+    const form = page.locator("form.departure-form");
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.screenshot({ path: testInfo.outputPath("mobile-revision-queued.png") });
+    await expect(form.getByRole("progressbar")).toHaveCount(0);
+    await expect(form.getByRole("button", { name: "Tạo phiên bản mới" })).toBeDisabled();
+    const formBox = (await form.boundingBox())!;
     const progressCard = (await progressStatus.boundingBox())!;
-    const chatLauncher = (await page.getByRole("button", { name: "Mở cửa sổ chat" }).boundingBox())!;
-    expect(progressCard.x + progressCard.width).toBeLessThan(chatLauncher.x);
+    const tipBox = (await page.locator(".revision-result-tip").boundingBox())!;
+    expect(progressCard.y, "phone progress is below the form").toBeGreaterThan(formBox.y + formBox.height);
+    expect(progressCard.y + progressCard.height, "phone progress is above the chat tip").toBeLessThanOrEqual(tipBox.y);
+    expect(Math.abs(progressCard.x - formBox.x)).toBeLessThan(2);
+    expect(Math.abs(progressCard.width - formBox.width), "phone progress matches the form width").toBeLessThan(2);
+
+    // Put the progress card in the launcher's usual bottom-right slot.
+    await progressStatus.evaluate((element) => {
+      window.scrollBy(0, element.getBoundingClientRect().bottom - window.innerHeight + 16);
+    });
+    const launcher = page.getByRole("button", { name: "Mở cửa sổ chat" });
+    await expect.poll(async () => {
+      const card = (await progressStatus.boundingBox())!;
+      const note = (await form.locator(".revision-form-note").boundingBox())!;
+      const chat = (await launcher.boundingBox())!;
+      return Math.max(
+        ...[card, note].map((box) => Math.min(box.y + box.height, chat.y + chat.height) - Math.max(box.y, chat.y)),
+      );
+    }, { message: "the floating chat launcher clears progress and form guidance when scrolling" }).toBeLessThanOrEqual(0);
+    await expect(launcher).toBeEnabled();
   }
   if (desktop) {
     const card = (await progressStatus.boundingBox())!;
@@ -431,9 +455,9 @@ test("itinerary revision shows stage percentage with prior plan until completion
     expect(Math.abs(card.width - tip.width)).toBeLessThan(2);
     await expect(page.locator(".revision-artwork").getByRole("progressbar")).toHaveCount(0);
     await expect(page.locator(".revision-artwork")).toBeVisible();
-  } else {
+  } else if (!mobile) {
     const pendingCoverTop = await page.locator(".journey-cover").evaluate((element) => element.getBoundingClientRect().top + window.scrollY);
-    expect(Math.abs(pendingCoverTop - coverTop), "progress must not move the current plan on smaller screens").toBeLessThan(2);
+    expect(Math.abs(pendingCoverTop - coverTop), "progress must not move the current plan on tablets").toBeLessThan(2);
   }
   await expect(progressStatus.getByText("0%", { exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Hà Nội" })).toBeVisible();
@@ -441,9 +465,12 @@ test("itinerary revision shows stage percentage with prior plan until completion
   phase = "search";
   await expect(progress).toHaveAttribute("aria-valuenow", "45");
   await expect(progressStatus.getByText("45%", { exact: true })).toBeVisible();
-  if (desktop) {
+  if (desktop || mobile) {
     await page.evaluate(() => window.scrollTo(0, 0));
-    await page.screenshot({ path: testInfo.outputPath("desktop-revision-pending.png"), fullPage: true });
+    await page.screenshot({
+      path: testInfo.outputPath(mobile ? "mobile-revision-pending.png" : "desktop-revision-pending.png"),
+      fullPage: desktop,
+    });
   }
 
   phase = "done";
