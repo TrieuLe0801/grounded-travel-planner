@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Mapping
 
 from grounded_travel_planner.contracts import (
@@ -362,6 +363,37 @@ class PlannerAgent:
     ) -> str:
         current_payload = _planner_plan_context(current_plan)
         issue_payload = [issue.model_dump(mode="json") for issue in repair_issues]
+        missing_days = sorted(
+            {
+                int(match.group(1))
+                for issue in repair_issues
+                if issue.code == "itinerary_day_missing"
+                if (match := re.search(r"\bDay (\d+) has no grounded", issue.message))
+            }
+        )
+        route_parts = [
+            part.strip()
+            for part in re.split(r"[;/→]|->|\s+[-–—]\s+", request.destination)
+            if part.strip()
+        ]
+        day_targets: list[dict[str, object]] = []
+        if missing_days:
+            if len(route_parts) > 1:
+                base_days, extra_days = divmod(request.day_count, len(route_parts))
+                next_day = 1
+                for route_index, route_part in enumerate(route_parts):
+                    span = base_days + (route_index < extra_days)
+                    for day_index in range(next_day, next_day + span):
+                        if day_index in missing_days:
+                            day_targets.append(
+                                {
+                                    "day_index": day_index,
+                                    "requested_route_location": route_part,
+                                }
+                            )
+                    next_day += span
+            else:
+                day_targets = [{"day_index": day_index} for day_index in missing_days]
         plan_source_urls = _plan_source_urls(current_plan)
         source_payload = [
             {
@@ -423,6 +455,14 @@ class PlannerAgent:
             f"{json.dumps(source_payload, ensure_ascii=False, separators=(',', ':'))}\n"
             "Repair issues: "
             f"{json.dumps(issue_payload, ensure_ascii=False, separators=(',', ':'))}\n"
+            "Missing-day repair targets (preserve valid existing stops; add only "
+            "stops for these days, using the requested location when applicable): "
+            f"{json.dumps(day_targets, ensure_ascii=False, separators=(',', ':'))}\n"
+            "For each missing day, use a requested place only if the returned "
+            "sources support that exact place in its assigned city. Otherwise "
+            "choose an attraction explicitly supported by a returned source for "
+            "that city. Never turn narrative mentions into stops without such "
+            "source support, and leave the day unresolved if no source supports it.\n"
             "Final language requirement: "
             f"{authored_content_language_instruction(language)}"
         )
