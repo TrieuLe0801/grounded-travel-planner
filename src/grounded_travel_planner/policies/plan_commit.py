@@ -24,17 +24,51 @@ from grounded_travel_planner.policies.input_validation import validate_trip_requ
 from grounded_travel_planner.policies.schedule_validation import validate_schedule
 from grounded_travel_planner.policies.source_validation import validate_sources
 
-# Arrows and route-like delimiters are explicit multi-city intent. A comma by
-# itself can be a city plus country/region (for example, "Hue, Vietnam").
+# Explicit separators let a stop itself contain a geographic qualifier.
 _ROUTE_SEPARATOR = re.compile(r"[;/→]|->|\s+[-–—]\s+")
 
 
-def _requested_route_parts(destination: str) -> list[str]:
-    """Parse ordered city/place labels from an explicitly separated route."""
+def requested_route_parts(destination: str) -> list[str]:
+    """Parse explicit routes and comma lists of at least three destinations."""
 
-    return [
+    parts = [
         part.strip() for part in _ROUTE_SEPARATOR.split(destination) if part.strip()
     ]
+    if len(parts) > 1:
+        return parts
+    comma_parts = [part.strip() for part in destination.split(",") if part.strip()]
+    # A single comma is ambiguous: "Paris, France" is not a two-stop tour.
+    return comma_parts if len(comma_parts) >= 3 else parts
+
+
+def missing_itinerary_days(issues: Sequence[ValidationIssue]) -> list[int]:
+    return sorted(
+        {
+            int(match[1])
+            for issue in issues
+            if issue.code == "itinerary_day_missing"
+            if (
+                match := re.fullmatch(
+                    r"Day (\d+) has no grounded itinerary stop\.", issue.message
+                )
+            )
+        }
+    )
+
+
+def route_day_locations(destination: str, day_count: int) -> dict[int, str]:
+    """Expand route stops into the same contiguous day blocks used by validation."""
+
+    parts = requested_route_parts(destination)
+    if not 2 <= len(parts) <= day_count:
+        return {}
+    per_city, extra_days = divmod(day_count, len(parts))
+    labels = [
+        part
+        for index, part in enumerate(parts)
+        for _ in range(per_city + (index < extra_days))
+    ]
+    return dict(enumerate(labels, 1))
 
 
 def _location_key(value: str) -> str:
@@ -59,21 +93,25 @@ def _source_supports_location(source, location: str) -> bool:
     return f" {location_key} " in f" {evidence_key} "
 
 
-def missing_route_evidence(
-    destination: str, sources: Sequence[SourceReference]
+def supplemental_route_locations(
+    request: TripRequest,
+    issues: Sequence[ValidationIssue],
+    sources: Sequence[SourceReference],
 ) -> list[str]:
-    """Pick labels for supplemental research without changing route validation."""
+    """Pick missing-day destinations even if a generic source mentions them."""
 
-    parts = _requested_route_parts(destination)
+    parts = requested_route_parts(request.destination)
     if len(parts) < 2:
-        # Long comma lists are useful search hints, not a validated route.
-        parts = [part.strip() for part in destination.split(",") if part.strip()]
-        if len(parts) < 4:
-            return []
+        return []
+    day_locations = route_day_locations(request.destination, request.day_count)
+    missing_locations = {
+        day_locations.get(day) for day in missing_itinerary_days(issues)
+    }
     return [
         part
         for part in dict.fromkeys(parts)
-        if not any(_source_supports_location(source, part) for source in sources)
+        if part in missing_locations
+        or not any(_source_supports_location(source, part) for source in sources)
     ]
 
 
@@ -86,7 +124,7 @@ def _validate_route_city_coverage(
 ) -> list[ValidationIssue]:
     if request is None:
         return []
-    route_parts = _requested_route_parts(request.destination)
+    route_parts = requested_route_parts(request.destination)
     normalized_parts = [_location_key(part) for part in route_parts]
     if len(route_parts) < 2:
         return []

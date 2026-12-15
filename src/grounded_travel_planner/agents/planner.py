@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import re
 from collections.abc import Mapping
 
 from grounded_travel_planner.contracts import (
@@ -26,6 +25,11 @@ from grounded_travel_planner.i18n import (
     authored_content_language_instruction,
 )
 from grounded_travel_planner.policies.change_validation import target_entry
+from grounded_travel_planner.policies.plan_commit import (
+    missing_itinerary_days,
+    requested_route_parts,
+    route_day_locations,
+)
 from grounded_travel_planner.providers import StructuredChatModel
 from utils.ids import new_id
 
@@ -363,37 +367,19 @@ class PlannerAgent:
     ) -> str:
         current_payload = _planner_plan_context(current_plan)
         issue_payload = [issue.model_dump(mode="json") for issue in repair_issues]
-        missing_days = sorted(
+        route_parts = requested_route_parts(request.destination)
+        day_locations = route_day_locations(request.destination, request.day_count)
+        day_targets = [
             {
-                int(match.group(1))
-                for issue in repair_issues
-                if issue.code == "itinerary_day_missing"
-                if (match := re.search(r"\bDay (\d+) has no grounded", issue.message))
+                "day_index": day,
+                **(
+                    {"requested_route_location": day_locations[day]}
+                    if day in day_locations
+                    else {}
+                ),
             }
-        )
-        route_parts = [
-            part.strip()
-            for part in re.split(r"[;/→]|->|\s+[-–—]\s+", request.destination)
-            if part.strip()
+            for day in missing_itinerary_days(repair_issues)
         ]
-        day_targets: list[dict[str, object]] = []
-        if missing_days:
-            if len(route_parts) > 1:
-                base_days, extra_days = divmod(request.day_count, len(route_parts))
-                next_day = 1
-                for route_index, route_part in enumerate(route_parts):
-                    span = base_days + (route_index < extra_days)
-                    for day_index in range(next_day, next_day + span):
-                        if day_index in missing_days:
-                            day_targets.append(
-                                {
-                                    "day_index": day_index,
-                                    "requested_route_location": route_part,
-                                }
-                            )
-                    next_day += span
-            else:
-                day_targets = [{"day_index": day_index} for day_index in missing_days]
         plan_source_urls = _plan_source_urls(current_plan)
         source_payload = [
             {
@@ -447,7 +433,12 @@ class PlannerAgent:
             "stop on every newly added day. For shorten_trip, copy every entry "
             "on retained days exactly, including nested source_references and "
             "all source data; only drop entries beyond the new final day.\n"
-            f"Trip bounds: destination={request.destination}; start_date={request.start_date}; day_count={request.day_count}\n"
+            + (
+                f"Ordered route labels: {json.dumps(route_parts, ensure_ascii=False)}.\n"
+                if len(route_parts) > 1
+                else ""
+            )
+            + f"Trip bounds: destination={request.destination}; start_date={request.start_date}; day_count={request.day_count}\n"
             f"Intent: {intent.model_dump_json(exclude={'user_message'}, exclude_none=True)}\n"
             f"Coordinator handoff summary: {session_summary[:1200]}\n"
             f"Current plan (chronological; visible_index is the user-facing stop number): {json.dumps(current_payload, ensure_ascii=False, separators=(',', ':'))}\n"

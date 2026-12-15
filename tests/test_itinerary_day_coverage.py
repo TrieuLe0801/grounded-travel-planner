@@ -694,3 +694,102 @@ def test_seven_day_multi_city_repair_can_research_missing_cities_once(
     assert {entry.day_index for entry in response.current_plan.entries} == set(
         range(1, 8)
     )
+
+
+def test_comma_route_researches_missing_days_even_when_a_generic_source_mentions_cities():
+    cities = ["Hà Nội", "Ninh Bình", "Huế", "Đà Nẵng"]
+    trip = ", ".join(cities)
+    start = date(2026, 12, 16)
+    route = _narrative_route_plan(list(range(1, 8)))
+    places = [
+        ("Hà Nội", "Văn Miếu"),
+        ("Hà Nội", "Hồ Hoàn Kiếm"),
+        ("Ninh Bình", "Tràng An"),
+        ("Ninh Bình", "Tam Cốc"),
+        ("Huế", "Đại Nội"),
+        ("Huế", "Chùa Thiên Mụ"),
+        ("Đà Nẵng", "Ngũ Hành Sơn"),
+    ]
+    entries = []
+    results = []
+    for entry, (city, name) in zip(route.entries, places):
+        result = SearchResult(
+            source_id=f"exact-{entry.day_index}",
+            title=f"{name} — {city}",
+            url=f"https://travel.example/guide/{entry.day_index}",
+            snippet=f"Visitor guide for {name} in {city}.",
+        )
+        results.append(result)
+        source = SourceReference(**result.model_dump(), retrieval_query=city)
+        entries.append(
+            entry.model_copy(
+                update={
+                    "city": city,
+                    "place": entry.place.model_copy(
+                        update={"name": name, "source_references": [source]}
+                    ),
+                }
+            )
+        )
+    full = route.model_copy(
+        update={"destination": trip, "start_date": start, "entries": entries}
+    )
+    partial = full.model_copy(update={"entries": entries[:4]})
+    generic = SearchResult(
+        source_id="generic",
+        title="Vietnam itinerary overview",
+        url="https://travel.example/overview",
+        snippet="Tours may include Hà Nội, Ninh Bình, Huế and Đà Nẵng.",
+    )
+    calls = []
+
+    class SkewedSearch:
+        def search_places(self, query, *, max_results, thread_id):
+            calls.append(query)
+            if len(calls) == 1:
+                return [*results[:4], generic]
+            # The remaining search must target these cities before the planner retry.
+            assert "Huế" in query and "Đà Nẵng" in query
+            assert "Ninh Bình" not in query and "Hà Nội" not in query
+            return results[4:]
+
+    def coordinate(_prompt, schema):
+        assert schema is CoordinatorDecision
+        return CoordinatorDecision(
+            intent=PlanChangeIntent(action=IntentAction.CREATE_TRIP),
+            requires_planner=True,
+            session_summary=f"Lập lịch 7 ngày tại {trip} từ 16/12/2026.",
+        )
+
+    service0, model = _narrative_route_service([partial, full], search_results=[])
+    service = TravelPlannerService(
+        CoordinatorAgent(ScriptedModel(coordinate)),
+        service0.planner,
+        service0.chat,
+        search=SkewedSearch(),
+    )
+    out = service.handle_turn(
+        thread_id="live-route-fixture",
+        message=f"Lập lịch 7 ngày tại {trip} từ 16/12/2026.",
+        request=TripRequest(destination=trip, start_date=start, day_count=7),
+    )
+    assert out.status is ResponseStatus.COMMITTED, out.validation_issues
+    assert out.search_calls == len(calls) == 2
+    assert out.repair_attempts == 1
+    assert out.current_plan is not None and out.current_plan.start_date == start
+    assert [e.city for e in out.current_plan.entries] == [city for city, _ in places]
+    assert out.current_plan.destination == trip
+    assert '"day_index":5,"requested_route_location":"Huế"' in model.prompts[1]
+    assert '"day_index":7,"requested_route_location":"Đà Nẵng"' in model.prompts[1]
+
+
+def test_route_parser_preserves_a_single_city_country_and_supports_explicit_two_stops():
+    from grounded_travel_planner.policies.plan_commit import requested_route_parts
+
+    assert requested_route_parts("Paris, France") == ["Paris, France"]
+    assert requested_route_parts("Paris, France → Rome, Italy") == [
+        "Paris, France",
+        "Rome, Italy",
+    ]
+    assert requested_route_parts("Hà Nội; Huế") == ["Hà Nội", "Huế"]
+    assert requested_route_parts("Paris, Rome, Madrid") == ["Paris", "Rome", "Madrid"]

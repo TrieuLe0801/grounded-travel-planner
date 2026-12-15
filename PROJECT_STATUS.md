@@ -8,8 +8,9 @@ Active scope is the city/place sightseeing planner in the [charter](docs/project
 
 ## Recent delivery
 
-- 2026-12-15: Incomplete multi-city creation can research missing destinations
-  within the existing shared search budget before its single repair. If any day
+- 2026-12-15: Three or more comma-separated destinations form an ordered route.
+  Incomplete trips target the cities assigned to missing days within the
+  existing shared search budget before the single repair. If any day
   still lacks a sourced stop, report those day numbers and preserve the current
   itinerary rather than printing an uncommitted draft.
 

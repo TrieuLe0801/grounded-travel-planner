@@ -153,3 +153,13 @@ An enabled installation sends the destination city label for geocoding and
 coordinates for weather, not the trip prompt, account, or list of stops.
 Forecast failure does not block itinerary generation or saving. Saved
 snapshots remain immutable and do not make forecast calls.
+
+### Tuyến nhiều điểm đến / Multi-stop routes
+
+Trong ô điểm đến, nhập theo thứ tự: `Hà Nội, Ninh Bình, Huế, Đà Nẵng`.
+Với hai điểm, dùng `Hà Nội → Huế` hoặc `Hà Nội; Huế` để không nhầm
+với một địa điểm có quốc gia, như `Paris, France`. Khi từng điểm có dấu
+phẩy để ghi vùng/quốc gia, dùng mũi tên giữa các điểm.
+
+Enter three or more stops in order, separated by commas. For two stops or
+qualified place names, separate the stops with an arrow or semicolon.

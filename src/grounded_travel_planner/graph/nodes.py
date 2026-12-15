@@ -21,7 +21,7 @@ from grounded_travel_planner.graph.state import PlannerState
 from grounded_travel_planner.i18n import localized
 from grounded_travel_planner.policies.input_validation import validate_trip_request
 from grounded_travel_planner.policies.plan_commit import (
-    missing_route_evidence,
+    supplemental_route_locations,
     validate_candidate,
 )
 from grounded_travel_planner.providers import (
@@ -420,7 +420,7 @@ class GraphNodes:
                 and search_calls < self.config.search_call_limit
                 and step + 2 <= self.config.graph_step_limit
             ):
-                missing = missing_route_evidence(request.destination, sources)
+                missing = supplemental_route_locations(request, issues, sources)
                 if missing:
                     research = self.search_tools(
                         {
