@@ -286,3 +286,121 @@ def test_seven_day_route_maps_each_stop_date_to_city_forecast_or_unavailable():
     assert all(
         params["forecast_days"] == 16 for url, params in calls if "/forecast" in url
     )
+
+
+def test_committed_route_uses_structured_city_even_when_description_omits_it():
+    by_day = [
+        (1, "Hà Nội", "Văn Miếu Quốc Tử Giám", "Tham quan di tích."),
+        (2, "Hà Nội", "Hồ Hoàn Kiếm", "Dạo quanh hồ."),
+        (3, "Ninh Bình", "Tràng An", "Khám phá núi đá vôi."),
+        (4, "Ninh Bình", "Cố đô Hoa Lư", "Thăm các đền thờ."),
+        (4, "Ninh Bình", "Tam Cốc", "Đi thuyền ngắm hang."),
+        (5, "Huế", "Lăng Khải Định", "Tham quan lăng."),
+        (
+            6,
+            "Huế",
+            "Điểm dừng tiếp theo",
+            "Tiếp tục tham quan trước chuyến đi Đà Nẵng.",
+        ),
+        (7, "Đà Nẵng", "Bán đảo Sơn Trà", "Ngắm cảnh biển."),
+    ]
+    start = date(2026, 12, 16)
+    plan = SightseeingPlan(
+        plan_id="committed-weather-route",
+        destination="Hà Nội, Ninh Bình, Huế, Đà Nẵng",
+        start_date=start,
+        day_count=7,
+        entries=[
+            {
+                "id": f"visit-{i}",
+                "day_index": day,
+                "city": city,
+                "start_time": "09:00" if i != 4 else "11:00",
+                "end_time": "10:00" if i != 4 else "12:00",
+                "place": {
+                    "place_id": f"place-{i}",
+                    "name": name,
+                    "description": desc,
+                    "source_references": [
+                        {
+                            "source_id": "fixture",
+                            "title": name,
+                            "url": "https://example.test",
+                        }
+                    ],
+                },
+            }
+            for i, (day, city, name, desc) in enumerate(by_day)
+        ],
+    )
+    city_lats = {"Hà Nội": 21, "Hoa Lư": 20, "Huế": 16.5, "Đà Nẵng": 16}
+    geocoded = []
+
+    def fetch(url, params):
+        if "/search" in url:
+            name = params["name"]
+            geocoded.append(name)
+            return {
+                "results": [
+                    {
+                        "id": 1571968 if name == "Hoa Lư" else 1,
+                        "name": name,
+                        "feature_code": "PPLA",
+                        "country_code": "VN",
+                        "country": "Việt Nam",
+                        "latitude": city_lats[name],
+                        "longitude": 106,
+                        "timezone": "Asia/Ho_Chi_Minh",
+                    }
+                ]
+            }
+        return {
+            "daily": {
+                "time": [f"2026-12-{day}" for day in range(16, 23)],
+                "temperature_2m_max": [
+                    30 - params["latitude"] + day for day in range(7)
+                ],
+            }
+        }
+
+    service = WeatherService(
+        "noncommercial",
+        fetch_json=fetch,
+        now=lambda: datetime(2026, 12, 15, 12, tzinfo=timezone.utc),
+    )
+    sessions = SessionStore()
+    client = TestClient(
+        create_app(
+            service=SimpleNamespace(create_session=lambda: "committed-weather"),
+            visual_service=object(),
+            session_store=sessions,
+            weather_service=service,
+            require_auth=False,
+        ),
+        base_url="https://localhost",
+    )
+    assert client.post("/api/session").status_code == 201
+    sessions.get(client.cookies.get(COOKIE_NAME)).current_plan = plan
+    response = client.get(
+        "/api/weather", params={"plan_id": plan.plan_id, "revision": 1}
+    )
+    assert response.status_code == 200
+    report = response.json()
+    assert report["days"] == {}
+    assert set(geocoded) == set(city_lats)
+    assert len(geocoded) == 4
+    dated = report["places_by_date"]
+    assert list(dated) == [f"2026-12-{day}" for day in range(16, 23)]
+    assert [places[0]["forecast"]["high_c"] for places in dated.values()] == [
+        9,
+        10,
+        12,
+        13,
+        17.5,
+        18.5,
+        20,
+    ]
+    assert all(
+        len(places) == 1 and places[0]["forecast"]["status"] == "forecast"
+        for places in dated.values()
+    )

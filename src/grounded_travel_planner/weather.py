@@ -96,7 +96,7 @@ def _mention_words(value: str, *, fold: bool = False) -> str:
 def route_weather_destinations(
     plan: SightseeingPlan,
 ) -> dict[int, tuple[str, ...]] | None:
-    """Recognize itinerary city labels rather than guessing a route's day order."""
+    """Use committed city labels, falling back to mentions for older plans."""
     labels = [
         _city_query(part.strip()) for part in _ROUTE_SEPARATOR.split(plan.destination)
     ]
@@ -125,7 +125,13 @@ def route_weather_destinations(
     for entry in sorted(
         plan.entries, key=lambda stop: (stop.day_index, stop.start_time, stop.id)
     ):
-        matches = match(entry.place.name) or match(entry.place.description)
+        if entry.city is not None:
+            # The planner has already assigned the city for this stop. Only
+            # accept an exact normalized route label, not arbitrary model text.
+            city = cities.get(_place_key(entry.city))
+            matches = [city] if city is not None else []
+        else:
+            matches = match(entry.place.name) or match(entry.place.description)
         if len(matches) == 1:
             selected = per_day.setdefault(entry.day_index, [])
             if matches[0] not in selected:
