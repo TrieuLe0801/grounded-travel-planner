@@ -460,3 +460,109 @@ def test_explicit_route_weather_keeps_city_qualifiers():
     other_city = plan.entries[0].model_copy(update={"city": "Paris, Texas"})
     plan.entries[0] = other_city
     assert route_weather_destinations(plan) == {2: ("London, United Kingdom",)}
+
+
+def test_long_route_keeps_supported_forecasts_and_explains_city_cap():
+    cities = ("Hà Nội", "Ninh Bình", "Huế", "Đà Nẵng", "Hội An", "Cần Thơ", "Đà Lạt")
+    start = date(2026, 12, 16)
+    visits = [
+        (day, city, "09:00")
+        for index, city in enumerate(cities)
+        for day in (2 * index + 1, 2 * index + 2)
+    ]
+    # The transfer day still includes the last supported city.
+    visits.append((13, "Cần Thơ", "07:00"))
+    plan = SightseeingPlan(
+        plan_id="long-route",
+        destination=" → ".join(cities),
+        start_date=start,
+        day_count=14,
+        entries=[
+            {
+                "id": str(index),
+                "day_index": day,
+                "city": city,
+                "start_time": slot,
+                "end_time": "08:00" if slot == "07:00" else "10:00",
+                "place": {
+                    "place_id": f"visit-{index}",
+                    "name": "Điểm tham quan",
+                    "description": "Tham quan.",
+                    "source_references": [
+                        {
+                            "source_id": "fixture",
+                            "title": "Fixture",
+                            "url": "https://example.test",
+                        }
+                    ],
+                },
+            }
+            for index, (day, city, slot) in enumerate(reversed(visits))
+        ],
+    )
+    labels = [city if city != "Ninh Bình" else "Hoa Lư" for city in cities]
+    latitudes = {city: index + 10 for index, city in enumerate(labels)}
+    queries = []
+
+    def fetch(url, params):
+        if "/search" in url:
+            city = params["name"]
+            queries.append(("geo", city))
+            return {
+                "results": [
+                    {
+                        "id": 1571968 if city == "Hoa Lư" else 1,
+                        "name": city,
+                        "feature_code": "PPLA",
+                        "country_code": "VN",
+                        "latitude": latitudes[city],
+                        "longitude": 106,
+                        "timezone": "Asia/Ho_Chi_Minh",
+                    }
+                ]
+            }
+        queries.append(("forecast", params["latitude"]))
+        return {
+            "daily": {
+                "time": [f"2026-12-{day}" for day in range(16, 30)],
+                "temperature_2m_max": [params["latitude"]] * 14,
+            }
+        }
+
+    service = WeatherService(
+        "noncommercial",
+        fetch_json=fetch,
+        now=lambda: datetime(2026, 12, 15, 13, tzinfo=timezone.utc),
+    )
+    sessions = SessionStore()
+    client = TestClient(
+        create_app(
+            service=SimpleNamespace(create_session=lambda: "long-route-session"),
+            visual_service=object(),
+            session_store=sessions,
+            weather_service=service,
+            require_auth=False,
+        ),
+        base_url="https://localhost",
+    )
+    assert client.post("/api/session").status_code == 201
+    sessions.get(client.cookies.get(COOKIE_NAME)).current_plan = plan
+    response = client.get(
+        "/api/weather", params={"plan_id": plan.plan_id, "revision": 1}
+    )
+    assert response.status_code == 200
+    report = response.json()
+    assert report["days"] == {}
+    by_day = list(report["places_by_date"].values())
+    assert len(by_day) == 14
+    assert [day[0]["forecast"]["high_c"] for day in by_day[:12]] == [
+        value for value in range(10, 16) for _ in range(2)
+    ]
+    assert [
+        (entry["location"], entry["forecast"]["status"]) for entry in by_day[12]
+    ] == [("Cần Thơ", "forecast"), ("Đà Lạt", "route_limit")]
+    assert by_day[13] == [{"location": "Đà Lạt", "forecast": {"status": "route_limit"}}]
+    assert sorted(city for kind, city in queries if kind == "geo") == sorted(labels[:6])
+    assert sorted(lat for kind, lat in queries if kind == "forecast") == list(
+        range(10, 16)
+    )

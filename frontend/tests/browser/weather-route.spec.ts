@@ -24,6 +24,7 @@ test("route forecasts stay in their own day and identify every stop city", async
         "2026-12-15": [
           { location: "Đà Nẵng, Việt Nam", forecast: { status: "forecast", code: 3, low_c: 20, high_c: 26, rain_max: 10 } },
           { location: "Hội An, Việt Nam", forecast: { status: "forecast", code: 53, low_c: 22, high_c: 25, rain_max: 80 } },
+          { location: "Đà Lạt", forecast: { status: "route_limit" } },
         ],
       },
     },
@@ -38,5 +39,8 @@ test("route forecasts stay in their own day and identify every stop city", async
   await expect(second.getByText("Đà Nẵng, Việt Nam", { exact: false })).toBeVisible();
   await expect(second.getByText("Hội An, Việt Nam", { exact: false })).toBeVisible();
   await expect(second.getByText("Khả năng mưa cao nhất: 80%")).toBeVisible();
+  await expect(second.getByText("Đà Lạt", { exact: false })).toBeVisible();
+  await expect(second.getByText("Chưa tra cứu: dự báo chỉ áp dụng cho 6 thành phố đầu tiên trong lịch trình.")).toBeVisible();
+  await expect(first.getByText("Chưa tra cứu", { exact: false })).toHaveCount(0);
   await expect(third.getByText("Chưa xác định được địa điểm để dự báo thời tiết.")).toBeVisible();
 });

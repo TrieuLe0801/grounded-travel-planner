@@ -107,8 +107,6 @@ def route_weather_destinations(
             cities.setdefault(_place_key(label), label)
     if len(cities) < 2:
         return None
-    if len(cities) > _MAX_ROUTE_CITIES:
-        return {}
 
     def match(value: str) -> list[str]:
         exact = _mention_words(value)
@@ -340,9 +338,15 @@ class WeatherService:
     ) -> dict:
         if not self.enabled:
             return {"status": "disabled", "days": {}}
+        # Spend the lookup budget on the first distinct cities visited. Keep
+        # later cities in the report rather than discarding the whole route.
         cities = list(
-            dict.fromkeys(city for group in destinations.values() for city in group)
-        )
+            dict.fromkeys(
+                city
+                for day in range(1, day_count + 1)
+                for city in destinations.get(day, ())
+            )
+        )[:_MAX_ROUTE_CITIES]
         with ThreadPoolExecutor(max_workers=3) as executor:
             reports = dict(
                 zip(
@@ -361,7 +365,12 @@ class WeatherService:
             iso = date.fromordinal(start_date.toordinal() + offset).isoformat()
             daily = []
             for city in destinations.get(offset + 1, ()):
-                report = reports[city]
+                report = reports.get(city)
+                if report is None:
+                    daily.append(
+                        {"location": city, "forecast": {"status": "route_limit"}}
+                    )
+                    continue
                 daily.append(
                     {
                         "location": report.get("location", city),
