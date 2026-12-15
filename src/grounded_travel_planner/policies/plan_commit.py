@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import re
+from itertools import pairwise
+
 from grounded_travel_planner.contracts import (
     IntentAction,
     PlanCandidate,
@@ -16,6 +19,66 @@ from grounded_travel_planner.policies.change_validation import (
 from grounded_travel_planner.policies.input_validation import validate_trip_request
 from grounded_travel_planner.policies.schedule_validation import validate_schedule
 from grounded_travel_planner.policies.source_validation import validate_sources
+
+# Arrows and route-like delimiters are explicit multi-city intent. A comma by
+# itself can be a city plus country/region (for example, "Hue, Vietnam").
+_ROUTE_SEPARATOR = re.compile(r"[;/→]|->|\s+[-–—]\s+")
+
+
+def _requested_route_cities(destination: str) -> list[str]:
+    """Parse conventional ordered city labels from a route destination."""
+
+    return [
+        part.strip() for part in _ROUTE_SEPARATOR.split(destination) if part.strip()
+    ]
+
+
+def _validate_route_city_coverage(
+    request: TripRequest | None, plan: SightseeingPlan
+) -> list[ValidationIssue]:
+    if request is None:
+        return []
+    cities = _requested_route_cities(request.destination)
+    normalized = [city.casefold() for city in cities]
+    if len(set(normalized)) < 2:
+        return []
+
+    issues: list[ValidationIssue] = []
+    assigned: list[tuple[int, str]] = []
+    for entry in sorted(
+        plan.entries,
+        key=lambda item: (item.day_index, item.start_time, item.end_time, item.id),
+    ):
+        city = (entry.city or "").strip()
+        key = city.casefold()
+        if key not in normalized:
+            issues.append(
+                ValidationIssue(
+                    code="itinerary_city_missing",
+                    message=f"{entry.place.name} must be associated with a requested route city.",
+                    entry_id=entry.id,
+                )
+            )
+            continue
+        assigned.append((normalized.index(key), city))
+
+    present = {index for index, _ in assigned}
+    for index, city in enumerate(cities):
+        if index not in present:
+            issues.append(
+                ValidationIssue(
+                    code="itinerary_city_missing",
+                    message=f"The itinerary has no grounded stop in {city}.",
+                )
+            )
+    if any(next_index < index for (index, _), (next_index, _) in pairwise(assigned)):
+        issues.append(
+            ValidationIssue(
+                code="itinerary_city_order_mismatch",
+                message="Stops must follow the requested city route order.",
+            )
+        )
+    return issues
 
 
 def _validate_create_trip_day_coverage(
@@ -71,5 +134,6 @@ def validate_candidate(
     issues.extend(validate_schedule(plan))
     issues.extend(validate_sources(plan, candidate.returned_source_urls))
     issues.extend(_validate_create_trip_day_coverage(intent, plan))
+    issues.extend(_validate_route_city_coverage(request, plan))
     issues.extend(validate_requested_change(intent, current_plan, plan))
     return issues
