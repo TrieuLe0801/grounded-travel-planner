@@ -36,6 +36,10 @@ _TEXT: dict[str, dict[Language, str]] = {
         "vi": "Chưa tạo được lịch trình đủ nguồn cho các ngày bên dưới. Lịch trình mới chưa được tạo.",
         "en": "The listed days are missing sourced stops. No new itinerary was created.",
     },
+    "unverified_route_stops": {
+        "vi": "Chưa xác minh được nguồn cho các điểm bên dưới. Lịch trình chưa được áp dụng.",
+        "en": "The listed stops still lack verified sources. The itinerary was not applied.",
+    },
     "turn_pending": {
         "vi": "Một yêu cầu đang được xử lý.",
         "en": "A request is already being processed.",
@@ -98,6 +102,14 @@ def localized_issue_message(code: str, message: str, language: Language) -> str:
             if language == "vi":
                 return f"Ngày {day[1]}: chưa có điểm tham quan có nguồn."
             return f"Day {day[1]}: no sourced sightseeing stop."
+    if code == "route_source_mismatch" and language == "vi":
+        match = re.fullmatch(
+            r"Day ([1-9][0-9]?): (.+) has an unsupported citation for this stop in (.*)\.",
+            message,
+        )
+        if match:
+            city = f" ({match[3]})" if match[3] else ""
+            return f"Ngày {match[1]}: nguồn chưa xác nhận {match[2]}{city}."
     known: dict[str, dict[Language, str]] = {
         "candidate_required": {
             "vi": "Planner chưa tạo được lịch trình đề xuất.",

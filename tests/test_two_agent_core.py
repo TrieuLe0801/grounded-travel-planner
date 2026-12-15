@@ -2697,3 +2697,290 @@ def test_add_landscape_category_accepts_sourced_named_location() -> None:
     assert validate_requested_change(intent, current, wrong_plan)[0].code == (
         "requested_change_not_applied"
     )
+
+
+@pytest.mark.parametrize(
+    ("place_name", "city", "title", "snippet"),
+    [
+        (
+            "Phố đường tàu Hà Nội",
+            "Hà Nội",
+            "Things to do in Hanoi",
+            "A visitor guide to Hanoi’s Train Street.",
+        ),
+        (
+            "Cố đô Hoa Lư",
+            "Ninh Bình",
+            "Visitor attractions in Ninh Binh",
+            "Hoa Lu: The Ancient Capital is a historic site.",
+        ),
+        (
+            "Hang Múa",
+            "Ninh Bình",
+            "Visitor attractions in Ninh Binh",
+            "Mua Cave is near Khe Dau Ha village.",
+        ),
+        (
+            "Hanoi Train Street",
+            "Hanoi",
+            "Điểm đến tại Hà Nội",
+            "Phố đường tàu Hà Nội là một địa điểm tham quan.",
+        ),
+    ],
+)
+def test_route_source_matches_scoped_vietnamese_and_english_place_aliases(
+    place_name, city, title, snippet
+):
+    from grounded_travel_planner.policies.plan_commit import _source_supports_stop
+
+    actual = SourceReference(
+        source_id="fixture-alias",
+        title=title,
+        url="https://travel.example/attraction",
+        snippet=snippet,
+        retrieval_query="sightseeing",
+    )
+    assert _source_supports_stop(actual, city, place_name)
+
+
+@pytest.mark.parametrize(
+    ("place_name", "city", "title", "snippet"),
+    [
+        ("Hang Múa", "Ninh Bình", "Travel in Hue", "Mua Cave visitor information."),
+        (
+            "Hang Múa",
+            "Ninh Bình",
+            "Vietnam highlights",
+            "Ninh Binh is known for scenic valleys. Mua Cave is listed in a different province.",
+        ),
+        (
+            "Cố đô Hoa Lư",
+            "Ninh Bình",
+            "Ninh Binh district guide",
+            "Hoa Lu District bus and lodging information.",
+        ),
+        (
+            "Phố đường tàu Hà Nội",
+            "Hà Nội",
+            "Guide to Hanoi",
+            "Includes Chinatown and live music.",
+        ),
+        (
+            "Hang Múa",
+            "Huế",
+            "Guide to Hue",
+            "Mua Cave is an attraction.",
+        ),
+    ],
+)
+def test_route_source_alias_does_not_accept_a_different_place_or_city(
+    place_name, city, title, snippet
+):
+    from grounded_travel_planner.policies.plan_commit import _source_supports_stop
+
+    actual = SourceReference(
+        source_id="wrong-alias",
+        title=title,
+        url="https://travel.example/attraction",
+        snippet=snippet,
+        retrieval_query="sightseeing",
+    )
+    assert not _source_supports_stop(actual, city, place_name)
+
+
+def test_trace_shaped_seven_day_candidate_keeps_trusted_translated_sources():
+    destination = "Hà Nội, Ninh Bình, Huế, Đà Nẵng"
+    rows = [
+        (1, "Hà Nội", "Phố đường tàu Hà Nội"),
+        (2, "Hà Nội", "Phố đường tàu Hà Nội"),
+        (3, "Ninh Bình", "Cố đô Hoa Lư"),
+        (4, "Ninh Bình", "Hang Múa"),
+        (5, "Huế", "Đại Nội Huế"),
+        (6, "Huế", "Chùa Thiên Mụ"),
+        (7, "Đà Nẵng", "Ngũ Hành Sơn"),
+    ]
+    plan = _route_plan(rows, destination=destination, day_count=7).model_copy(
+        update={"start_date": date(2026, 12, 16)}
+    )
+    returned_text = {
+        "Phố đường tàu Hà Nội": (
+            "Things to do in Hanoi",
+            "Hanoi’s Train Street visitor guide.",
+        ),
+        "Cố đô Hoa Lư": ("Attractions in Ninh Binh", "Hoa Lu: The Ancient Capital."),
+        "Hang Múa": ("Attractions in Ninh Binh", "Mua Cave visitor guide."),
+    }
+    canonical = []
+    entries = []
+    for index, entry in enumerate(plan.entries):
+        data = entry.place.source_references[0].model_dump()
+        source = SourceReference.model_validate(
+            {
+                **data,
+                "url": f"https://travel.example/guide/{0 if index == 1 else index}",
+            }
+        )
+        entries.append(
+            entry.model_copy(
+                update={
+                    "place": entry.place.model_copy(
+                        update={"source_references": [source]}
+                    )
+                }
+            )
+        )
+        if entry.place.name in returned_text:
+            title, snippet = returned_text[entry.place.name]
+            source = source.model_copy(update={"title": title, "snippet": snippet})
+        canonical.append(source)
+    plan = plan.model_copy(update={"entries": entries})
+    candidate = PlanCandidate(
+        plan=plan,
+        returned_source_urls={str(source.url) for source in canonical},
+        returned_sources=canonical,
+    )
+    request = TripRequest(
+        destination=destination, start_date=plan.start_date, day_count=7
+    )
+    intent = PlanChangeIntent(action=IntentAction.CREATE_TRIP)
+    # Use canonical retrieval text, not the more convenient model-written references.
+    assert validate_candidate(candidate, request, intent=intent) == []
+    candidate.returned_sources[3] = canonical[3].model_copy(
+        update={"title": "Visitor guide to Hue", "snippet": "Mua Cave is in Hue."}
+    )
+    rejected = validate_candidate(candidate, request, intent=intent)
+    assert [issue.code for issue in rejected] == ["route_source_mismatch"]
+
+
+@pytest.mark.parametrize(
+    ("hours_on_good_source", "invented_url"),
+    [(False, False), (True, False), (False, True)],
+)
+def test_route_prunes_only_returned_mismatches_and_rechecks_hours(
+    hours_on_good_source, invented_url
+):
+    destination = "Hà Nội → Ninh Bình"
+    trip = _route_plan(
+        [(1, "Hà Nội", "Văn Miếu"), (2, "Ninh Bình", "Tràng An")],
+        destination=destination,
+        day_count=2,
+    )
+    first = trip.entries[0]
+    mismatched = _route_source("Ninh Bình", "Hang Múa", 99).model_copy(
+        update={"supports_opening_hours": True}
+    )
+    good = first.place.source_references[0].model_copy(
+        update={"supports_opening_hours": hours_on_good_source}
+    )
+    changed = first.model_copy(
+        update={
+            "place": first.place.model_copy(
+                update={
+                    "source_references": [mismatched, good],
+                    "opening_hours": "08:00-17:00",
+                    "opening_hours_verified": True,
+                }
+            )
+        }
+    )
+    trip = trip.model_copy(update={"entries": [changed, trip.entries[1]]})
+    trusted = [
+        good,
+        trip.entries[1].place.source_references[0],
+        *([] if invented_url else [mismatched]),
+    ]
+    results = [
+        SearchResult(**s.model_dump(exclude={"retrieval_query"})) for s in trusted
+    ]
+    llm = ScriptedModel(
+        lambda _p, _s: PlannerProposal(plan=trip), model_name=PLANNER_TEST_MODEL
+    )
+    service = TravelPlannerService(
+        CoordinatorAgent(coordinator_model(IntentAction.CREATE_TRIP)),
+        PlannerAgent(llm),
+        ChatAgent(chat_model()),
+        search=FakeSearch(results),
+        config=RuntimeConfig(repair_attempt_limit=0),
+    )
+    response = service.handle_turn(
+        thread_id="retain-grounded-source",
+        message="Tạo lịch Hà Nội → Ninh Bình trong hai ngày.",
+        request=TripRequest(
+            destination=destination, start_date=trip.start_date, day_count=2
+        ),
+    )
+    if invented_url:
+        assert response.status is ResponseStatus.REJECTED
+        assert "source_not_returned" in {i.code for i in response.validation_issues}
+        return
+    assert response.status is ResponseStatus.COMMITTED
+    assert response.repair_attempts == 0
+    place = response.current_plan.entries[0].place
+    assert [str(s.url) for s in place.source_references] == [str(good.url)]
+    assert place.opening_hours_verified is hours_on_good_source
+    assert place.opening_hours == (
+        "08:00-17:00" if hours_on_good_source else "unverified"
+    )
+
+
+@pytest.mark.parametrize("provides_fix", [True, False])
+def test_source_only_repair_keeps_valid_stops_and_never_publishes_an_unverified_draft(
+    provides_fix,
+):
+    destination = "Hà Nội → Ninh Bình"
+    route = _route_plan(
+        [(1, "Hà Nội", "Văn Miếu"), (2, "Ninh Bình", "Tràng An")],
+        destination=destination,
+        day_count=2,
+    )
+    good, target = route.entries
+    bad_ref = _route_source("Huế", "Đại Nội", 99)
+    broken = target.model_copy(
+        update={
+            "place": target.place.model_copy(update={"source_references": [bad_ref]})
+        }
+    )
+    draft = route.model_copy(update={"entries": [good, broken]})
+    attempted_other_change = good.model_copy(update={"start_time": time(13, 0)})
+    patch = route.model_copy(
+        update={"entries": [attempted_other_change, target if provides_fix else broken]}
+    )
+    prompts = []
+
+    def propose(prompt, schema):
+        assert schema is PlannerProposal
+        prompts.append(prompt)
+        return PlannerProposal(plan=draft if len(prompts) == 1 else patch)
+
+    results = _route_search_results(route) + [
+        SearchResult(**bad_ref.model_dump(exclude={"retrieval_query"}))
+    ]
+    service = TravelPlannerService(
+        CoordinatorAgent(coordinator_model(IntentAction.CREATE_TRIP)),
+        PlannerAgent(ScriptedModel(propose, model_name=PLANNER_TEST_MODEL)),
+        ChatAgent(chat_model()),
+        search=FakeSearch(results),
+    )
+    response = service.handle_turn(
+        thread_id="only-repair-missing-evidence",
+        message="Tạo lịch Hà Nội → Ninh Bình trong hai ngày.",
+        request=TripRequest(
+            destination=destination, start_date=route.start_date, day_count=2
+        ),
+    )
+    assert response.repair_attempts == 1
+    assert response.search_calls == 1
+    assert "Repair only the listed source-mismatch entries" in prompts[1]
+    if not provides_fix:
+        assert response.status is ResponseStatus.REJECTED
+        assert response.current_plan is None
+        assert "Chưa xác minh được nguồn" in response.message
+        assert any(
+            "Day 2: Tràng An" in issue.message for issue in response.validation_issues
+        )
+        return
+    assert response.status is ResponseStatus.COMMITTED
+    assert response.current_plan.entries[0].id == good.id
+    assert response.current_plan.entries[0].start_time == good.start_time
+    assert response.current_plan.entries[0].place.name == good.place.name
+    assert response.current_plan.entries[1].place.name == target.place.name

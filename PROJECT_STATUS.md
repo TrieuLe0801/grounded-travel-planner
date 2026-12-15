@@ -8,6 +8,15 @@ Active scope is the city/place sightseeing planner in the [charter](docs/project
 
 ## Recent delivery
 
+- 2026-12-15: Keep matching returned citations and discard unrelated returned
+  links when an attraction has independent support. If no retained source
+  supports hours, mark them unverified. Source-only repairs patch flagged
+  stops without rewriting unaffected schedule entries.
+
+- 2026-12-15: Route checks recognize known Vietnamese/English attraction
+  aliases when trusted source text also supports the assigned city. Source URLs
+  and unrelated places remain rejected.
+
 - 2026-12-15: Three or more comma-separated destinations form an ordered route.
   Incomplete trips target the cities assigned to missing days within the
   existing shared search budget before the single repair. If any day
