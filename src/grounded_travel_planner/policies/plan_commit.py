@@ -78,6 +78,7 @@ def _validate_route_city_coverage(
         key=lambda item: (item.day_index, item.start_time, item.end_time, item.id),
     )
     route_positions: list[list[int]] = [[] for _ in route_parts]
+    city_route_positions: list[list[int]] = [[] for _ in route_parts]
     assigned_city_sequence: list[tuple[int, str]] = []
     current_city_key: str | None = None
     current_city_route_index: int | None = None
@@ -124,6 +125,7 @@ def _validate_route_city_coverage(
         if city_route_index is not None:
             assigned_city_sequence.append((city_route_index, city))
             route_positions[city_route_index].append(position)
+            city_route_positions[city_route_index].append(position)
         if place_route_index is not None:
             route_positions[place_route_index].append(position)
         for reference in entry.place.source_references:
@@ -179,7 +181,7 @@ def _validate_route_city_coverage(
         )
 
     populated_route_indexes = [
-        index for index, positions in enumerate(route_positions) if positions
+        index for index, positions in enumerate(city_route_positions) if positions
     ]
     if (
         intent is not None
@@ -195,7 +197,10 @@ def _validate_route_city_coverage(
             expected_days.append(set(range(next_day, next_day + span)))
             next_day += span
         actual_days = [
-            {ordered_entries[position].day_index for position in route_positions[index]}
+            {
+                ordered_entries[position].day_index
+                for position in city_route_positions[index]
+            }
             for index in populated_route_indexes
         ]
         if actual_days != expected_days:
