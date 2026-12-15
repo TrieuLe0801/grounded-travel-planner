@@ -22,8 +22,7 @@ from grounded_travel_planner.contracts import SightseeingPlan
 # Open-Meteo Forecast API supports up to 16 daily forecast dates, including
 # the provider's current local date.
 _HORIZON = 16
-_MAX_ROUTE_CITIES = 6
-_ROUTE_SEPARATOR = re.compile(r"[,;/→]|->|\s+[-–—]\s+")
+_ROUTE_SEPARATOR = re.compile(r"[;/→]|->|\s+[-–—]\s+")
 _VIETNAM = {"vietnam", "vn"}
 _DAILY_FIELDS = (
     "weather_code",
@@ -96,18 +95,17 @@ def _mention_words(value: str, *, fold: bool = False) -> str:
 def route_weather_destinations(
     plan: SightseeingPlan,
 ) -> dict[int, tuple[str, ...]] | None:
-    """Recognize itinerary city labels rather than guessing a route's day order."""
-    labels = [
-        _city_query(part.strip()) for part in _ROUTE_SEPARATOR.split(plan.destination)
-    ]
+    """Use committed city labels, falling back to mentions for older plans."""
+    parts = _ROUTE_SEPARATOR.split(plan.destination)
+    if len(parts) == 1:
+        parts = plan.destination.split(",")
+    labels = [_city_query(part.strip()) for part in parts]
     cities: dict[str, str] = {}
     for label in labels:
         if label and _place_key(label) not in _VIETNAM:
             cities.setdefault(_place_key(label), label)
     if len(cities) < 2:
         return None
-    if len(cities) > _MAX_ROUTE_CITIES:
-        return {}
 
     def match(value: str) -> list[str]:
         exact = _mention_words(value)
@@ -125,14 +123,24 @@ def route_weather_destinations(
     for entry in sorted(
         plan.entries, key=lambda stop: (stop.day_index, stop.start_time, stop.id)
     ):
-        matches = match(entry.place.name) or match(entry.place.description)
+        if entry.city is not None:
+            # The planner has already assigned the city for this stop. Only
+            # accept an exact normalized route label, not arbitrary model text.
+            city = cities.get(_place_key(_city_query(entry.city) or ""))
+            matches = [city] if city is not None else []
+        else:
+            matches = match(entry.place.name) or match(entry.place.description)
         if len(matches) == 1:
             selected = per_day.setdefault(entry.day_index, [])
             if matches[0] not in selected:
                 selected.append(matches[0])
     # One comma can also mean "Paris, France" or "Portland, Oregon".
     matched = {city for group in per_day.values() for city in group}
-    if len(labels) == 2 and plan.destination.count(",") == 1 and len(matched) != 2:
+    if (
+        len(parts) == 2
+        and not _ROUTE_SEPARATOR.search(plan.destination)
+        and len(matched) != 2
+    ):
         return None
     return {day: tuple(places) for day, places in per_day.items()}
 
@@ -210,13 +218,18 @@ class WeatherService:
                 continue
             label = item.get("name")
             country = item.get("country")
+            expected_name = name
+            if isinstance(label, str) and item.get("country_code") == "VN":
+                # Some GeoNames labels use Latin Eth instead of Vietnamese Đ.
+                label = label.replace("Ð", "Đ").replace("ð", "đ")
+                expected_name = name.replace("Ð", "Đ").replace("ð", "đ")
             code = item.get("feature_code")
             latitude = _number(item.get("latitude"), -90, 90)
             longitude = _number(item.get("longitude"), -180, 180)
             zone = item.get("timezone")
             if (
                 not isinstance(label, str)
-                or _place_key(label) != _place_key(name)
+                or _place_key(label) != _place_key(expected_name)
                 or not isinstance(code, str)
                 or not _CITY_FEATURE.fullmatch(code)
                 or latitude is None
@@ -229,7 +242,10 @@ class WeatherService:
                     continue
                 label = "Hoa Lư (Ninh Bình)"
             point = (round(latitude, 2), round(longitude, 2), zone)
-            exact = ninh_binh or normalize("NFC", label).casefold() == name.casefold()
+            exact = (
+                ninh_binh
+                or normalize("NFC", label).casefold() == expected_name.casefold()
+            )
             if point not in matches or (exact and point not in exact_points):
                 full_label = ", ".join(
                     x for x in (label, country) if isinstance(x, str)
@@ -329,8 +345,14 @@ class WeatherService:
     ) -> dict:
         if not self.enabled:
             return {"status": "disabled", "days": {}}
+        # Try every distinct scheduled city. The worker pool and shared
+        # request budget bound work without cutting the itinerary short.
         cities = list(
-            dict.fromkeys(city for group in destinations.values() for city in group)
+            dict.fromkeys(
+                city
+                for day in range(1, day_count + 1)
+                for city in destinations.get(day, ())
+            )
         )
         with ThreadPoolExecutor(max_workers=3) as executor:
             reports = dict(

@@ -8,7 +8,7 @@ test("route forecasts stay in their own day and identify every stop city", async
     json: {
       language: "vi", pending: false, response: null, conversation: [], visuals_by_entry: {},
       plan: {
-        plan_id: "fixture-route", revision: 1, destination: "Đà Nẵng → Hội An",
+        plan_id: "fixture-route", revision: 1, destination: "Đà Nẵng → Hội An → Huế → Cần Thơ → Nha Trang → Hà Giang → Đà Lạt",
         day_count: 3, start_date: "2026-12-14", entries: [], summary: "",
       },
     },
@@ -24,6 +24,7 @@ test("route forecasts stay in their own day and identify every stop city", async
         "2026-12-15": [
           { location: "Đà Nẵng, Việt Nam", forecast: { status: "forecast", code: 3, low_c: 20, high_c: 26, rain_max: 10 } },
           { location: "Hội An, Việt Nam", forecast: { status: "forecast", code: 53, low_c: 22, high_c: 25, rain_max: 80 } },
+          { location: "Đà Lạt", forecast: { status: "forecast", code: 2, low_c: 15, high_c: 22, rain_max: 35 } },
         ],
       },
     },
@@ -38,5 +39,8 @@ test("route forecasts stay in their own day and identify every stop city", async
   await expect(second.getByText("Đà Nẵng, Việt Nam", { exact: false })).toBeVisible();
   await expect(second.getByText("Hội An, Việt Nam", { exact: false })).toBeVisible();
   await expect(second.getByText("Khả năng mưa cao nhất: 80%")).toBeVisible();
+  await expect(second.getByText("Đà Lạt", { exact: false })).toBeVisible();
+  await expect(second.getByText("Khả năng mưa cao nhất: 35%")).toBeVisible();
+  await expect(first.getByText("Đà Lạt", { exact: false })).toHaveCount(0);
   await expect(third.getByText("Chưa xác định được địa điểm để dự báo thời tiết.")).toBeVisible();
 });
