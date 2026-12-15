@@ -11,6 +11,14 @@ This log summarizes durable decisions and recent delivery. The [charter](../proj
 
 ## Recent decisions and delivery
 
+- **2026-12-15 — Incomplete itinerary recovery:** Use remaining search capacity
+  for route destinations assigned to missing days or absent from evidence.
+  A generic mention does not rule out searching a city with missing days.
+  Three or more comma-separated labels are treated as an ordered route. Keep the same
+  provenance, route, and day checks after repair. If the candidate still fails
+  day coverage, show the missing day numbers and do not generate draft text that
+  could be mistaken for a committed plan.
+
 - **2026-12-15 — Multi-city itinerary validation:** Schedule stops now carry
   an optional explicit city. Route requests with explicit separators require
   exact coverage of entered city/place labels, route order, and an even ordered

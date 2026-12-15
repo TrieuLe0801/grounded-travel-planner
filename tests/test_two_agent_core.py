@@ -1592,8 +1592,11 @@ def _route_search_results(route_plan: SightseeingPlan) -> list[SearchResult]:
     ]
 
 
-def test_multi_city_candidate_requires_every_requested_city_in_route_order() -> None:
-    destination = "Hanoi → Ninh Bình → Huế → Đà Nẵng"
+@pytest.mark.parametrize("separator", [" → ", ", "])
+def test_multi_city_candidate_requires_every_requested_city_in_route_order(
+    separator: str,
+) -> None:
+    destination = separator.join(["Hanoi", "Ninh Bình", "Huế", "Đà Nẵng"])
     request = TripRequest(
         destination=destination,
         start_date=date(2026, 11, 1),

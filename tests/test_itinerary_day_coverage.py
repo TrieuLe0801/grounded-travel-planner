@@ -7,9 +7,11 @@ from collections.abc import Callable, Mapping
 from datetime import date, time
 from typing import TypeVar
 
+import pytest
 from pydantic import BaseModel
 
 from grounded_travel_planner.agents import ChatAgent, CoordinatorAgent, PlannerAgent
+from grounded_travel_planner.config import RuntimeConfig
 from grounded_travel_planner.contracts import (
     ChatResponse,
     ChatSearchDecision,
@@ -583,3 +585,211 @@ def test_fourteen_day_trip_rejects_missing_last_day() -> None:
     assert response.validation_issues[0].message == (
         "Day 14 has no grounded itinerary stop."
     )
+
+
+def test_incomplete_seven_day_trip_explains_failure_with_actual_day_numbers() -> None:
+    from grounded_travel_planner.i18n import localized_issue_message
+
+    service, _ = _service(_plan([1, 2]))
+    response = service.handle_turn(
+        thread_id="seven-day-explanation",
+        message="Tạo lịch Huế 7 ngày",
+        request=_request(),
+    )
+    assert response.status is ResponseStatus.REJECTED
+    assert response.current_plan is None
+    assert "Chưa tạo được lịch trình đủ nguồn" in response.message
+    assert not response.source_references
+    assert not service.chat._model.prompts
+    assert [
+        localized_issue_message(issue.code, issue.message, "vi")
+        for issue in response.validation_issues
+    ] == [f"Ngày {day}: chưa có điểm tham quan có nguồn." for day in range(3, 8)]
+
+
+@pytest.mark.parametrize("separator", [" → ", ", "])
+@pytest.mark.parametrize("search_limit", [1, 2])
+def test_seven_day_multi_city_repair_can_research_missing_cities_once(
+    separator: str, search_limit: int
+) -> None:
+    cities = ["Hà Nội", "Ninh Bình", "Huế", "Đà Nẵng", "Hội An"]
+    route = separator.join(cities)
+    result_labels = ["Ha Noi", "Ninh Binh", "Hue", "Da Nang", "Hoi An"]
+    assigned = [0, 0, 1, 1, 2, 3, 4]
+    queries = []
+    sources = [
+        SearchResult(
+            source_id=f"local_{i}",
+            title=f"Museum {i} in {label}",
+            url=f"https://travel.example/visitor/{i}",
+            snippet=f"Visitor guide for Museum {i}, {label}.",
+        )
+        for i, label in enumerate(result_labels)
+    ]
+
+    class RouteSearch:
+        def search_places(self, query, *, max_results, thread_id):
+            queries.append(query)
+            assert max_results <= 8
+            return sources[:1] if len(queries) == 1 else sources[1:]
+
+    def candidate(days):
+        plan = _plan(days)
+        entries = []
+        for entry in plan.entries:
+            index = assigned[entry.day_index - 1]
+            source = sources[index]
+            reference = SourceReference(
+                **source.model_dump(), retrieval_query="fixture"
+            )
+            place = entry.place.model_copy(
+                update={
+                    "name": f"Museum {index}",
+                    "source_references": [reference],
+                }
+            )
+            entries.append(
+                entry.model_copy(update={"city": cities[index], "place": place})
+            )
+        return plan.model_copy(update={"destination": route, "entries": entries})
+
+    first, repaired = candidate([1, 2]), candidate(list(range(1, 8)))
+
+    def propose(prompt, schema):
+        assert schema is PlannerProposal
+        if "itinerary_day_missing" not in prompt:
+            return PlannerProposal(plan=first)
+        if search_limit == 1:
+            return PlannerProposal(plan=first)
+        # Additional evidence must come from the search tool, not from candidate URLs.
+        assert all(str(source.url) in prompt for source in sources)
+        return PlannerProposal(plan=repaired)
+
+    service, _ = _service(first)
+    service = TravelPlannerService(
+        service.coordinator,
+        PlannerAgent(ScriptedModel(propose)),
+        service.chat,
+        search=RouteSearch(),
+        config=RuntimeConfig(search_call_limit=search_limit),
+    )
+    response = service.handle_turn(
+        thread_id="seven-day-search-repair",
+        message="Tạo lịch 7 ngày",
+        request=_request().model_copy(update={"destination": route}),
+        current_plan=_plan([1, 2], plan_id="previous"),
+    )
+    if search_limit == 1:
+        assert response.status is ResponseStatus.REJECTED
+        assert response.current_plan is not None
+        assert response.current_plan.plan_id == "previous"
+        assert response.search_calls == len(queries) == 1
+        return
+    assert response.status is ResponseStatus.COMMITTED
+    assert response.current_plan is not None
+    assert response.repair_attempts == 1
+    assert response.search_calls == len(queries) == 2
+    assert "Hà Nội" not in queries[1]
+    assert all(city in queries[1] for city in cities[1:])
+    assert {entry.day_index for entry in response.current_plan.entries} == set(
+        range(1, 8)
+    )
+
+
+def test_comma_route_researches_missing_days_even_when_a_generic_source_mentions_cities():
+    cities = ["Hà Nội", "Ninh Bình", "Huế", "Đà Nẵng"]
+    trip = ", ".join(cities)
+    start = date(2026, 12, 16)
+    route = _narrative_route_plan(list(range(1, 8)))
+    places = [
+        ("Hà Nội", "Văn Miếu"),
+        ("Hà Nội", "Hồ Hoàn Kiếm"),
+        ("Ninh Bình", "Tràng An"),
+        ("Ninh Bình", "Tam Cốc"),
+        ("Huế", "Đại Nội"),
+        ("Huế", "Chùa Thiên Mụ"),
+        ("Đà Nẵng", "Ngũ Hành Sơn"),
+    ]
+    entries = []
+    results = []
+    for entry, (city, name) in zip(route.entries, places):
+        result = SearchResult(
+            source_id=f"exact-{entry.day_index}",
+            title=f"{name} — {city}",
+            url=f"https://travel.example/guide/{entry.day_index}",
+            snippet=f"Visitor guide for {name} in {city}.",
+        )
+        results.append(result)
+        source = SourceReference(**result.model_dump(), retrieval_query=city)
+        entries.append(
+            entry.model_copy(
+                update={
+                    "city": city,
+                    "place": entry.place.model_copy(
+                        update={"name": name, "source_references": [source]}
+                    ),
+                }
+            )
+        )
+    full = route.model_copy(
+        update={"destination": trip, "start_date": start, "entries": entries}
+    )
+    partial = full.model_copy(update={"entries": entries[:4]})
+    generic = SearchResult(
+        source_id="generic",
+        title="Vietnam itinerary overview",
+        url="https://travel.example/overview",
+        snippet="Tours may include Hà Nội, Ninh Bình, Huế and Đà Nẵng.",
+    )
+    calls = []
+
+    class SkewedSearch:
+        def search_places(self, query, *, max_results, thread_id):
+            calls.append(query)
+            if len(calls) == 1:
+                return [*results[:4], generic]
+            # The remaining search must target these cities before the planner retry.
+            assert "Huế" in query and "Đà Nẵng" in query
+            assert "Ninh Bình" not in query and "Hà Nội" not in query
+            return results[4:]
+
+    def coordinate(_prompt, schema):
+        assert schema is CoordinatorDecision
+        return CoordinatorDecision(
+            intent=PlanChangeIntent(action=IntentAction.CREATE_TRIP),
+            requires_planner=True,
+            session_summary=f"Lập lịch 7 ngày tại {trip} từ 16/12/2026.",
+        )
+
+    service0, model = _narrative_route_service([partial, full], search_results=[])
+    service = TravelPlannerService(
+        CoordinatorAgent(ScriptedModel(coordinate)),
+        service0.planner,
+        service0.chat,
+        search=SkewedSearch(),
+    )
+    out = service.handle_turn(
+        thread_id="live-route-fixture",
+        message=f"Lập lịch 7 ngày tại {trip} từ 16/12/2026.",
+        request=TripRequest(destination=trip, start_date=start, day_count=7),
+    )
+    assert out.status is ResponseStatus.COMMITTED, out.validation_issues
+    assert out.search_calls == len(calls) == 2
+    assert out.repair_attempts == 1
+    assert out.current_plan is not None and out.current_plan.start_date == start
+    assert [e.city for e in out.current_plan.entries] == [city for city, _ in places]
+    assert out.current_plan.destination == trip
+    assert '"day_index":5,"requested_route_location":"Huế"' in model.prompts[1]
+    assert '"day_index":7,"requested_route_location":"Đà Nẵng"' in model.prompts[1]
+
+
+def test_route_parser_preserves_a_single_city_country_and_supports_explicit_two_stops():
+    from grounded_travel_planner.policies.plan_commit import requested_route_parts
+
+    assert requested_route_parts("Paris, France") == ["Paris, France"]
+    assert requested_route_parts("Paris, France → Rome, Italy") == [
+        "Paris, France",
+        "Rome, Italy",
+    ]
+    assert requested_route_parts("Hà Nội; Huế") == ["Hà Nội", "Huế"]
+    assert requested_route_parts("Paris, Rome, Madrid") == ["Paris", "Rome", "Madrid"]

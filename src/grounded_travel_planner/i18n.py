@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Literal
 
 Language = Literal["vi", "en"]
@@ -26,6 +27,14 @@ _TEXT: dict[str, dict[Language, str]] = {
     "planner_model_failure": {
         "vi": "Chưa thể tạo lịch trình đề xuất; lịch trình trước đó được giữ nguyên.",
         "en": "A candidate itinerary could not be created; the previous itinerary was preserved.",
+    },
+    "incomplete_trip_preserved": {
+        "vi": "Chưa tạo được lịch trình đủ nguồn cho các ngày bên dưới. Lịch trình hiện tại được giữ nguyên.",
+        "en": "The listed days are missing sourced stops. The current itinerary was kept.",
+    },
+    "incomplete_new_trip": {
+        "vi": "Chưa tạo được lịch trình đủ nguồn cho các ngày bên dưới. Lịch trình mới chưa được tạo.",
+        "en": "The listed days are missing sourced stops. No new itinerary was created.",
     },
     "turn_pending": {
         "vi": "Một yêu cầu đang được xử lý.",
@@ -81,6 +90,14 @@ def authored_content_language_instruction(language: Language) -> str:
 
 def localized_issue_message(code: str, message: str, language: Language) -> str:
     """Translate stable codes, while preserving dynamic evidence verbatim."""
+    if code == "itinerary_day_missing":
+        day = re.fullmatch(
+            r"Day ([1-9][0-9]?) has no grounded itinerary stop\.", message
+        )
+        if day:
+            if language == "vi":
+                return f"Ngày {day[1]}: chưa có điểm tham quan có nguồn."
+            return f"Day {day[1]}: no sourced sightseeing stop."
     known: dict[str, dict[Language, str]] = {
         "candidate_required": {
             "vi": "Planner chưa tạo được lịch trình đề xuất.",
