@@ -43,7 +43,14 @@
       checks. Add/replace now use typed single-place Planner patches and preserve
       unaffected entries and enforce requested days/times; 314 offline tests
       and Python quality checks pass. Live
-      Hà Giang behavior and provider latency remain unverified.</p>
+      Hà Giang behavior and provider latency remain unverified. On 2026-12-15,
+      multi-city stops gained explicit city association, complete route coverage,
+      exact entered-place retention, and balanced ordered city-day blocks
+      before commit. Returned sources must support each stop and its assigned
+      city; multiple sourced stops can share a day. Missing coverage enters the
+      bounded Planner repair path. The offline suite passed 391 tests with one
+      optional PostgreSQL skip, and Python quality checks passed. Live model
+      output and source relevance remain unverified.</p>
     </section>
     <section class="card done">
       <span class="badge">Implemented</span>

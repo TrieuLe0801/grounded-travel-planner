@@ -11,6 +11,16 @@ This log summarizes durable decisions and recent delivery. The [charter](../proj
 
 ## Recent decisions and delivery
 
+- **2026-12-15 — Multi-city itinerary validation:** Schedule stops now carry
+  an optional explicit city. Route requests with explicit separators require
+  exact coverage of entered city/place labels, route order, and an even ordered
+  distribution of city day blocks. Multiple stops can share a day. Each
+  returned source must mention both its stop and assigned city; missing or
+  mismatched evidence blocks commit. Coverage failures use the existing bounded
+  Planner repair. Offline verification passed 391 tests with one optional
+  PostgreSQL skip; Python quality checks passed. Live model output and source
+  relevance were not tested.
+
 - **2026-12-11 — Planner UI improvements:** The mobile chat launcher checks
   visible headings and controls as well as form/save actions, and chat close
   restores focus. The itinerary cover distinguishes schedule validation from

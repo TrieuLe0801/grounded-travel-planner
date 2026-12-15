@@ -8,6 +8,14 @@ Active scope is the city/place sightseeing planner in the [charter](docs/project
 
 ## Recent delivery
 
+- 2026-12-15: Multi-city requests now require an explicit city association for
+  stops, exact coverage of entered route places, route order, and an even
+  contiguous city-day distribution before commit. Returned evidence must
+  mention both each stop and its city. Missing coverage enters the existing
+  bounded Planner repair path; multiple sourced stops may share a day. Offline
+  verification passed 391 tests with one optional PostgreSQL skip; Python
+  quality checks passed. Live model and source relevance were not tested.
+
 - 2026-12-14: Added an opt-in GitHub Actions source for production app
   configuration, separate from local development. Deployment validates the
   selected configuration before replacing the app and keeps the last healthy

@@ -1514,6 +1514,343 @@ def test_source_provenance_and_opening_hours_claims_are_rejected() -> None:
     assert "opening_hours_unsubstantiated" in codes
 
 
+def _route_source(city: str, place_name: str, source_index: int) -> SourceReference:
+    slug = place_name.lower().replace(" ", "-")
+    city_slug = city.lower().replace(" ", "-")
+    return SourceReference(
+        source_id=f"route_source_{source_index}",
+        title=f"{place_name} in {city} visitor guide",
+        url=f"https://travel.example/{city_slug}/{slug}",
+        snippet=f"{place_name} is a sightseeing place in {city}.",
+        retrieval_query=f"{place_name} {city} visitor information",
+    )
+
+
+def _route_plan(
+    stops: list[tuple[int, str, str]], *, destination: str, day_count: int
+) -> SightseeingPlan:
+    base = plan()
+    entry = base.entries[0]
+    day_slots: dict[int, int] = {}
+    entries = []
+    for index, (day_index, city, place_name) in enumerate(stops, start=1):
+        slot = day_slots.get(day_index, 0)
+        day_slots[day_index] = slot + 1
+        source_reference = _route_source(city, place_name, index)
+        start_hour = 9 + slot * 2
+        entries.append(
+            entry.model_copy(
+                update={
+                    "id": f"route_{index}",
+                    "day_index": day_index,
+                    "start_time": time(start_hour, 0),
+                    "end_time": time(start_hour + 1, 30),
+                    "city": city,
+                    "place": entry.place.model_copy(
+                        update={
+                            "place_id": f"route_place_{index}",
+                            "name": place_name,
+                            "source_references": [source_reference],
+                        }
+                    ),
+                }
+            )
+        )
+    return base.model_copy(
+        update={
+            "destination": destination,
+            "day_count": day_count,
+            "entries": entries,
+        }
+    )
+
+
+def _route_candidate(route_plan: SightseeingPlan) -> PlanCandidate:
+    returned_sources = list(
+        {
+            str(reference.url): reference
+            for entry in route_plan.entries
+            for reference in entry.place.source_references
+        }.values()
+    )
+    return PlanCandidate(
+        plan=route_plan,
+        returned_source_urls={str(source.url) for source in returned_sources},
+        returned_sources=returned_sources,
+    )
+
+
+def _route_search_results(route_plan: SightseeingPlan) -> list[SearchResult]:
+    return [
+        SearchResult(
+            source_id=source.source_id,
+            title=source.title,
+            url=source.url,
+            snippet=source.snippet,
+        )
+        for source in _route_candidate(route_plan).returned_sources
+    ]
+
+
+def test_multi_city_candidate_requires_every_requested_city_in_route_order() -> None:
+    destination = "Hanoi → Ninh Bình → Huế → Đà Nẵng"
+    request = TripRequest(
+        destination=destination,
+        start_date=date(2026, 11, 1),
+        day_count=7,
+    )
+    complete = _route_plan(
+        [
+            (1, "Hanoi", "Old Quarter"),
+            (2, "Hanoi", "West Lake"),
+            (3, "Ninh Bình", "Trang An"),
+            (4, "Ninh Bình", "Tam Coc"),
+            (5, "Huế", "Imperial City"),
+            (6, "Huế", "Thien Mu Pagoda"),
+            (7, "Đà Nẵng", "Marble Mountains"),
+        ],
+        destination=destination,
+        day_count=7,
+    )
+    valid = _route_candidate(complete)
+    assert (
+        validate_candidate(
+            valid, request, intent=PlanChangeIntent(action=IntentAction.CREATE_TRIP)
+        )
+        == []
+    )
+
+    missing = _route_plan(
+        [(day, "Ninh Bình", f"Ninh Binh place {day}") for day in range(1, 8)],
+        destination=destination,
+        day_count=7,
+    )
+    rejected = validate_candidate(
+        _route_candidate(missing),
+        request,
+        intent=PlanChangeIntent(action=IntentAction.CREATE_TRIP),
+    )
+    assert {issue.code for issue in rejected} == {"itinerary_city_missing"}
+
+    out_of_order = _route_plan(
+        [
+            (1, "Hanoi", "Old Quarter"),
+            (2, "Huế", "Imperial City"),
+            (3, "Ninh Bình", "Trang An"),
+            (4, "Ninh Bình", "Tam Coc"),
+            (5, "Đà Nẵng", "Marble Mountains"),
+            (6, "Đà Nẵng", "My Khe Beach"),
+            (7, "Đà Nẵng", "Dragon Bridge"),
+        ],
+        destination=destination,
+        day_count=7,
+    )
+    reordered = validate_candidate(
+        _route_candidate(out_of_order),
+        request,
+        intent=PlanChangeIntent(action=IntentAction.CREATE_TRIP),
+    )
+    assert "itinerary_city_order_mismatch" in {issue.code for issue in reordered}
+
+
+def test_multi_city_days_are_balanced_and_route_sources_match_city() -> None:
+    destination = "Hanoi → Ninh Bình → Huế → Đà Nẵng"
+    request = TripRequest(
+        destination=destination,
+        start_date=date(2026, 11, 1),
+        day_count=7,
+    )
+    unbalanced = _route_plan(
+        [
+            (1, "Hanoi", "Old Quarter"),
+            (2, "Hanoi", "West Lake"),
+            (3, "Hanoi", "Temple of Literature"),
+            (4, "Hanoi", "Hoan Kiem Lake"),
+            (5, "Ninh Bình", "Trang An"),
+            (6, "Huế", "Imperial City"),
+            (7, "Đà Nẵng", "Marble Mountains"),
+        ],
+        destination=destination,
+        day_count=7,
+    )
+    distribution_issues = validate_candidate(
+        _route_candidate(unbalanced),
+        request,
+        intent=PlanChangeIntent(action=IntentAction.CREATE_TRIP),
+    )
+    assert "itinerary_city_day_distribution_mismatch" in {
+        issue.code for issue in distribution_issues
+    }
+
+    wrong_city_source = _route_plan(
+        [
+            (1, "Hanoi", "Old Quarter"),
+            (2, "Hanoi", "West Lake"),
+            (3, "Ninh Bình", "Trang An"),
+            (4, "Ninh Bình", "Tam Coc"),
+            (5, "Huế", "Imperial City"),
+            (6, "Huế", "Thien Mu Pagoda"),
+            (7, "Đà Nẵng", "Marble Mountains"),
+        ],
+        destination=destination,
+        day_count=7,
+    )
+    wrong_entry = wrong_city_source.entries[2].model_copy(
+        update={
+            "place": wrong_city_source.entries[2].place.model_copy(
+                update={
+                    "source_references": [
+                        wrong_city_source.entries[0].place.source_references[0]
+                    ]
+                }
+            )
+        }
+    )
+    wrong_city_source = wrong_city_source.model_copy(
+        update={
+            "entries": [
+                wrong_entry,
+                *wrong_city_source.entries[1:2],
+                *wrong_city_source.entries[3:],
+            ]
+        }
+    )
+    source_issues = validate_candidate(
+        _route_candidate(wrong_city_source),
+        request,
+        intent=PlanChangeIntent(action=IntentAction.CREATE_TRIP),
+    )
+    assert "route_source_mismatch" in {issue.code for issue in source_issues}
+
+
+def test_exact_requested_places_in_same_city_remain_distinct_and_ordered() -> None:
+    destination = "Hanoi → West Lake → Temple of Literature → Ninh Bình"
+    request = TripRequest(
+        destination=destination,
+        start_date=date(2026, 11, 1),
+        day_count=4,
+    )
+    route_plan = _route_plan(
+        [
+            (1, "Hanoi", "West Lake"),
+            (1, "Hanoi", "Hanoi Museum"),
+            (2, "Hanoi", "Temple of Literature"),
+            (3, "Ninh Bình", "Trang An"),
+            (4, "Ninh Bình", "Tam Coc"),
+        ],
+        destination=destination,
+        day_count=4,
+    )
+    issues = validate_candidate(
+        _route_candidate(route_plan),
+        request,
+        intent=PlanChangeIntent(action=IntentAction.CREATE_TRIP),
+    )
+    assert issues == []
+    hanoi_stops = [
+        entry.place.name for entry in route_plan.entries if entry.city == "Hanoi"
+    ]
+    assert hanoi_stops == ["West Lake", "Hanoi Museum", "Temple of Literature"]
+
+    missing_place_plan = route_plan.model_copy(
+        update={
+            "entries": [
+                route_plan.entries[0],
+                route_plan.entries[2].model_copy(
+                    update={
+                        "place": route_plan.entries[2].place.model_copy(
+                            update={"name": "Unrequested Lake"}
+                        )
+                    }
+                ),
+                *route_plan.entries[3:],
+            ]
+        }
+    )
+    missing_place_issues = validate_candidate(
+        _route_candidate(missing_place_plan),
+        request,
+        intent=PlanChangeIntent(action=IntentAction.CREATE_TRIP),
+    )
+    assert "itinerary_city_missing" in {issue.code for issue in missing_place_issues}
+
+
+def test_missing_multi_city_coverage_is_regenerated_before_commit() -> None:
+    destination = "Hanoi → Ninh Bình → Huế → Đà Nẵng"
+    request = TripRequest(
+        destination=destination, start_date=date(2026, 11, 1), day_count=7
+    )
+    proposals = [
+        _route_plan(
+            [(day, "Ninh Bình", f"Ninh Binh place {day}") for day in range(1, 8)],
+            destination=destination,
+            day_count=7,
+        ),
+        _route_plan(
+            [
+                (1, "Hanoi", "Old Quarter"),
+                (2, "Hanoi", "West Lake"),
+                (3, "Ninh Bình", "Trang An"),
+                (4, "Ninh Bình", "Tam Coc"),
+                (5, "Huế", "Imperial City"),
+                (6, "Huế", "Thien Mu Pagoda"),
+                (7, "Đà Nẵng", "Marble Mountains"),
+            ],
+            destination=destination,
+            day_count=7,
+        ),
+    ]
+    prompts: list[str] = []
+
+    def planner_handler(prompt: str, schema: type[BaseModel]) -> BaseModel:
+        assert schema is PlannerProposal
+        prompts.append(prompt)
+        return PlannerProposal(plan=proposals[min(len(prompts) - 1, 1)])
+
+    search = FakeSearch(_route_search_results(proposals[1]))
+    planner_llm = ScriptedModel(planner_handler, model_name=PLANNER_TEST_MODEL)
+    coordinator_llm = coordinator_model(IntentAction.CREATE_TRIP)
+    chat_llm = chat_model()
+    chat_llm.model_name = CHAT_TEST_MODEL
+    service = TravelPlannerService(
+        CoordinatorAgent(coordinator_llm),
+        PlannerAgent(planner_llm),
+        ChatAgent(chat_llm),
+        search=search,
+        config=RuntimeConfig(),
+    )
+
+    response = service.handle_turn(
+        thread_id="thread-multi-city-repair",
+        message="Plan this route.",
+        request=request,
+    )
+
+    assert response.committed is True
+    assert response.repair_attempts == 1
+    assert len(prompts) == 2
+    assert "itinerary_city_missing" in prompts[1]
+    assert response.current_plan is not None
+    assert [
+        entry.city
+        for entry in sorted(
+            response.current_plan.entries, key=lambda item: item.day_index
+        )
+    ] == ["Hanoi", "Hanoi", "Ninh Bình", "Ninh Bình", "Huế", "Huế", "Đà Nẵng"]
+
+
+def test_single_city_candidate_without_explicit_city_remains_valid() -> None:
+    candidate_plan = plan()
+    candidate = PlanCandidate(
+        plan=candidate_plan,
+        returned_source_urls={
+            str(candidate_plan.entries[0].place.source_references[0].url)
+        },
+    )
+    request = TripRequest(destination="Hue", start_date=date(2026, 11, 1), day_count=2)
+    assert validate_candidate(candidate, request) == []
+
+
 def test_repair_does_not_treat_fabricated_candidate_sources_as_returned() -> None:
     fabricated = source(
         title="Fabricated source",

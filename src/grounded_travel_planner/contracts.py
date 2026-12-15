@@ -115,6 +115,9 @@ class ScheduleEntry(BaseModel):
     start_time: time
     end_time: time
     place: PlaceRecommendation
+    # Explicit itinerary city for multi-city routes. Optional for old snapshots
+    # and single-city trips, where the request supplies an unambiguous city.
+    city: str | None = Field(default=None, min_length=1, max_length=160)
     notes: str | None = Field(default=None, max_length=1000)
 
 
