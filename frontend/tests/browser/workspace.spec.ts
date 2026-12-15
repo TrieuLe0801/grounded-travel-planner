@@ -1441,10 +1441,15 @@ test("shows a source-backed forecast only for the matching itinerary day", async
 });
 
 test("an unavailable forecast does not block review or saving", async ({ page }) => {
-  await mockWorkspace(page, { withPlan: true, language: "en" });
+  await mockWorkspace(page, { withPlan: true, language: "en", dayCount: 2 });
   await page.route("**/api/weather?*", (route) => route.fulfill({ status: 503 }));
   await page.goto("/");
-  await expect(page.getByText("Forecast data is temporarily unavailable.")).toBeVisible();
+  await expect(
+    page.locator("#itinerary-day-1").getByText("Forecast data is temporarily unavailable."),
+  ).toBeVisible();
+  await expect(
+    page.locator("#itinerary-day-2").getByText("Forecast data is temporarily unavailable."),
+  ).toBeVisible();
   await expect(page.getByText("Văn Miếu", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Save tour", exact: true })).toBeEnabled();
 });

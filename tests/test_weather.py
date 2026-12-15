@@ -1,4 +1,5 @@
 from datetime import date, datetime, timezone
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -55,14 +56,87 @@ def test_daily_weather_uses_destination_timezone_and_exact_dates():
     }
     assert calls[0][1]["name"] == "Hanoi, Vietnam"
     assert calls[1][1]["timezone"] == "Asia/Ho_Chi_Minh"
-    assert calls[1][1]["forecast_days"] == 14
+    assert calls[1][1]["forecast_days"] == 16
     assert "apikey" not in calls[1][1]
     late = service.for_itinerary("Hanoi, Vietnam", date(2026, 12, 28), 2)
     assert late["days"] == {
         "2026-12-28": {"status": "unavailable"},
-        "2026-12-29": {"status": "too_far"},
+        "2026-12-29": {"status": "unavailable"},
     }
     assert len(calls) == 2
+
+
+@pytest.mark.parametrize(
+    ("zone", "now"),
+    [
+        ("Asia/Ho_Chi_Minh", datetime(2026, 12, 14, 23, 30, tzinfo=timezone.utc)),
+        ("Pacific/Honolulu", datetime(2026, 12, 15, 0, 30, tzinfo=timezone.utc)),
+    ],
+)
+def test_tomorrow_and_week_forecast_follow_destination_local_dates(zone, now):
+    local_today = now.astimezone(ZoneInfo(zone)).date()
+    first_trip_day = date.fromordinal(local_today.toordinal() + 1)
+    provider_dates = [
+        date.fromordinal(local_today.toordinal() + offset).isoformat()
+        for offset in range(16)
+    ]
+    calls = []
+
+    def fetch(url, params):
+        calls.append(params)
+        if "/search" in url:
+            return {"results": [{**CITY, "timezone": zone}]}
+        return {
+            "daily": {
+                "time": provider_dates,
+                "weather_code": [0] * 16,
+                "temperature_2m_min": [10] * 16,
+                "temperature_2m_max": [20] * 16,
+                "precipitation_probability_max": [0] * 16,
+            }
+        }
+
+    service = WeatherService("noncommercial", fetch_json=fetch, now=lambda: now)
+    tomorrow = service.for_itinerary("Hà Nội", first_trip_day, 1)
+    week = service.for_itinerary("Hà Nội", first_trip_day, 7)
+
+    assert tomorrow["days"][first_trip_day.isoformat()]["status"] == "forecast"
+    assert all(day["status"] == "forecast" for day in week["days"].values())
+    assert calls[1]["forecast_days"] == 16
+
+
+@pytest.mark.parametrize("days_ahead", [7, 14])
+def test_forecast_horizon_keeps_available_later_trip_days(days_ahead):
+    local_today = NOW.astimezone(ZoneInfo("Asia/Ho_Chi_Minh")).date()
+    first_trip_day = date.fromordinal(local_today.toordinal() + days_ahead)
+    provider_dates = [
+        date.fromordinal(local_today.toordinal() + offset).isoformat()
+        for offset in range(16)
+    ]
+
+    def fetch(url, _params):
+        if "/search" in url:
+            return {"results": [CITY]}
+        return {
+            "daily": {
+                "time": provider_dates,
+                "weather_code": [0] * 16,
+                "temperature_2m_min": [10] * 16,
+                "temperature_2m_max": [20] * 16,
+                "precipitation_probability_max": [0] * 16,
+            }
+        }
+
+    service = WeatherService("noncommercial", fetch_json=fetch, now=lambda: NOW)
+    report = service.for_itinerary("Hà Nội", first_trip_day, 7)
+    forecast_days = [
+        day for day in report["days"].values() if day["status"] == "forecast"
+    ]
+    expected = min(7, 16 - days_ahead)
+    assert len(forecast_days) == expected
+    assert all(
+        day["status"] == "too_far" for day in list(report["days"].values())[expected:]
+    )
 
 
 def test_disabled_or_clearly_outside_window_never_calls_provider():
