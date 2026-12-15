@@ -23,7 +23,7 @@ from grounded_travel_planner.contracts import SightseeingPlan
 # the provider's current local date.
 _HORIZON = 16
 _MAX_ROUTE_CITIES = 6
-_ROUTE_SEPARATOR = re.compile(r"[,;/→]|->|\s+[-–—]\s+")
+_ROUTE_SEPARATOR = re.compile(r"[;/→]|->|\s+[-–—]\s+")
 _VIETNAM = {"vietnam", "vn"}
 _DAILY_FIELDS = (
     "weather_code",
@@ -97,9 +97,10 @@ def route_weather_destinations(
     plan: SightseeingPlan,
 ) -> dict[int, tuple[str, ...]] | None:
     """Use committed city labels, falling back to mentions for older plans."""
-    labels = [
-        _city_query(part.strip()) for part in _ROUTE_SEPARATOR.split(plan.destination)
-    ]
+    parts = _ROUTE_SEPARATOR.split(plan.destination)
+    if len(parts) == 1:
+        parts = plan.destination.split(",")
+    labels = [_city_query(part.strip()) for part in parts]
     cities: dict[str, str] = {}
     for label in labels:
         if label and _place_key(label) not in _VIETNAM:
@@ -128,7 +129,7 @@ def route_weather_destinations(
         if entry.city is not None:
             # The planner has already assigned the city for this stop. Only
             # accept an exact normalized route label, not arbitrary model text.
-            city = cities.get(_place_key(entry.city))
+            city = cities.get(_place_key(_city_query(entry.city) or ""))
             matches = [city] if city is not None else []
         else:
             matches = match(entry.place.name) or match(entry.place.description)
@@ -138,7 +139,11 @@ def route_weather_destinations(
                 selected.append(matches[0])
     # One comma can also mean "Paris, France" or "Portland, Oregon".
     matched = {city for group in per_day.values() for city in group}
-    if len(labels) == 2 and plan.destination.count(",") == 1 and len(matched) != 2:
+    if (
+        len(parts) == 2
+        and not _ROUTE_SEPARATOR.search(plan.destination)
+        and len(matched) != 2
+    ):
         return None
     return {day: tuple(places) for day, places in per_day.items()}
 

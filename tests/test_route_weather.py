@@ -404,3 +404,59 @@ def test_committed_route_uses_structured_city_even_when_description_omits_it():
         len(places) == 1 and places[0]["forecast"]["status"] == "forecast"
         for places in dated.values()
     )
+
+
+def test_explicit_route_weather_keeps_city_qualifiers():
+    plan = SightseeingPlan(
+        plan_id="qualified-route",
+        destination="Paris, France → London, United Kingdom",
+        start_date=date(2026, 12, 16),
+        day_count=2,
+        entries=[
+            {
+                "id": "first",
+                "day_index": 1,
+                "city": "Paris, France",
+                "start_time": "09:00",
+                "end_time": "10:00",
+                "place": {
+                    "place_id": "louvre",
+                    "name": "Louvre",
+                    "description": "Louvre museum",
+                    "source_references": [
+                        {
+                            "source_id": "fixture",
+                            "title": "Louvre",
+                            "url": "https://example.test/louvre",
+                        }
+                    ],
+                },
+            },
+            {
+                "id": "second",
+                "day_index": 2,
+                "city": "London, United Kingdom",
+                "start_time": "09:00",
+                "end_time": "10:00",
+                "place": {
+                    "place_id": "tate",
+                    "name": "Tate Modern",
+                    "description": "Tate Modern museum",
+                    "source_references": [
+                        {
+                            "source_id": "fixture",
+                            "title": "Tate Modern",
+                            "url": "https://example.test/tate",
+                        }
+                    ],
+                },
+            },
+        ],
+    )
+    assert route_weather_destinations(plan) == {
+        1: ("Paris, France",),
+        2: ("London, United Kingdom",),
+    }
+    other_city = plan.entries[0].model_copy(update={"city": "Paris, Texas"})
+    plan.entries[0] = other_city
+    assert route_weather_destinations(plan) == {2: ("London, United Kingdom",)}
