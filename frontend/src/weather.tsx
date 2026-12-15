@@ -54,13 +54,12 @@ function condition(code: number | null): TextMessageKey | undefined {
   return undefined;
 }
 
-export function DayWeather({ report, date, language, firstDay }: {
+export function DayWeather({ report, date, language }: {
   report: WeatherReport;
   date: string;
   language: Language;
-  firstDay: boolean;
 }) {
-  if (report.status === "disabled" || (report.status !== "ok" && !firstDay)) return null;
+  if (report.status === "disabled") return null;
   const locations = report.places_by_date?.[date];
   if (locations?.length) {
     return (
@@ -71,7 +70,6 @@ export function DayWeather({ report, date, language, firstDay }: {
             report={{ status: "ok", location, days: { [date]: forecast } }}
             date={date}
             language={language}
-            firstDay={firstDay}
           />
         ))}
       </>

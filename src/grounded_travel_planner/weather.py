@@ -19,7 +19,9 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from grounded_travel_planner.contracts import SightseeingPlan
 
-_HORIZON = 14
+# Open-Meteo Forecast API supports up to 16 daily forecast dates, including
+# the provider's current local date.
+_HORIZON = 16
 _MAX_ROUTE_CITIES = 6
 _ROUTE_SEPARATOR = re.compile(r"[,;/→]|->|\s+[-–—]\s+")
 _VIETNAM = {"vietnam", "vn"}

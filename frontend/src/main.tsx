@@ -898,7 +898,7 @@ function PlanView({
                   <span>{entries.length} {entries.length === 1 ? labels.stopCountSingular : labels.stopCountPlural}</span>
                 </div>
               </header>
-              {weather && <DayWeather report={weather} date={isoDay} language={language} firstDay={day === 1} />}
+              {weather && <DayWeather report={weather} date={isoDay} language={language} />}
               <div className="mt-5 space-y-6 border-t border-blue-100 pt-5">
                 {entries.length ? (
                   entries.map((entry, index) => (
