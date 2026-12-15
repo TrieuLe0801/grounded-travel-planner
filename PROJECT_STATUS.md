@@ -8,6 +8,10 @@ Active scope is the city/place sightseeing planner in the [charter](docs/project
 
 ## Recent delivery
 
+- 2026-12-15: Route checks recognize known Vietnamese/English attraction
+  aliases when trusted source text also supports the assigned city. Source URLs
+  and unrelated places remain rejected.
+
 - 2026-12-15: Three or more comma-separated destinations form an ordered route.
   Incomplete trips target the cities assigned to missing days within the
   existing shared search budget before the single repair. If any day

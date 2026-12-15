@@ -2697,3 +2697,156 @@ def test_add_landscape_category_accepts_sourced_named_location() -> None:
     assert validate_requested_change(intent, current, wrong_plan)[0].code == (
         "requested_change_not_applied"
     )
+
+
+@pytest.mark.parametrize(
+    ("place_name", "city", "title", "snippet"),
+    [
+        (
+            "Phố đường tàu Hà Nội",
+            "Hà Nội",
+            "Things to do in Hanoi",
+            "A visitor guide to Hanoi’s Train Street.",
+        ),
+        (
+            "Cố đô Hoa Lư",
+            "Ninh Bình",
+            "Visitor attractions in Ninh Binh",
+            "Hoa Lu: The Ancient Capital is a historic site.",
+        ),
+        (
+            "Hang Múa",
+            "Ninh Bình",
+            "Visitor attractions in Ninh Binh",
+            "Mua Cave is near Khe Dau Ha village.",
+        ),
+        (
+            "Hanoi Train Street",
+            "Hanoi",
+            "Điểm đến tại Hà Nội",
+            "Phố đường tàu Hà Nội là một địa điểm tham quan.",
+        ),
+    ],
+)
+def test_route_source_matches_scoped_vietnamese_and_english_place_aliases(
+    place_name, city, title, snippet
+):
+    from grounded_travel_planner.policies.plan_commit import _source_supports_stop
+
+    actual = SourceReference(
+        source_id="fixture-alias",
+        title=title,
+        url="https://travel.example/attraction",
+        snippet=snippet,
+        retrieval_query="sightseeing",
+    )
+    assert _source_supports_stop(actual, city, place_name)
+
+
+@pytest.mark.parametrize(
+    ("place_name", "city", "title", "snippet"),
+    [
+        ("Hang Múa", "Ninh Bình", "Travel in Hue", "Mua Cave visitor information."),
+        (
+            "Hang Múa",
+            "Ninh Bình",
+            "Vietnam highlights",
+            "Ninh Binh is known for scenic valleys. Mua Cave is listed in a different province.",
+        ),
+        (
+            "Cố đô Hoa Lư",
+            "Ninh Bình",
+            "Ninh Binh district guide",
+            "Hoa Lu District bus and lodging information.",
+        ),
+        (
+            "Phố đường tàu Hà Nội",
+            "Hà Nội",
+            "Guide to Hanoi",
+            "Includes Chinatown and live music.",
+        ),
+        (
+            "Hang Múa",
+            "Huế",
+            "Guide to Hue",
+            "Mua Cave is an attraction.",
+        ),
+    ],
+)
+def test_route_source_alias_does_not_accept_a_different_place_or_city(
+    place_name, city, title, snippet
+):
+    from grounded_travel_planner.policies.plan_commit import _source_supports_stop
+
+    actual = SourceReference(
+        source_id="wrong-alias",
+        title=title,
+        url="https://travel.example/attraction",
+        snippet=snippet,
+        retrieval_query="sightseeing",
+    )
+    assert not _source_supports_stop(actual, city, place_name)
+
+
+def test_trace_shaped_seven_day_candidate_keeps_trusted_translated_sources():
+    destination = "Hà Nội, Ninh Bình, Huế, Đà Nẵng"
+    rows = [
+        (1, "Hà Nội", "Phố đường tàu Hà Nội"),
+        (2, "Hà Nội", "Phố đường tàu Hà Nội"),
+        (3, "Ninh Bình", "Cố đô Hoa Lư"),
+        (4, "Ninh Bình", "Hang Múa"),
+        (5, "Huế", "Đại Nội Huế"),
+        (6, "Huế", "Chùa Thiên Mụ"),
+        (7, "Đà Nẵng", "Ngũ Hành Sơn"),
+    ]
+    plan = _route_plan(rows, destination=destination, day_count=7).model_copy(
+        update={"start_date": date(2026, 12, 16)}
+    )
+    returned_text = {
+        "Phố đường tàu Hà Nội": (
+            "Things to do in Hanoi",
+            "Hanoi’s Train Street visitor guide.",
+        ),
+        "Cố đô Hoa Lư": ("Attractions in Ninh Binh", "Hoa Lu: The Ancient Capital."),
+        "Hang Múa": ("Attractions in Ninh Binh", "Mua Cave visitor guide."),
+    }
+    canonical = []
+    entries = []
+    for index, entry in enumerate(plan.entries):
+        data = entry.place.source_references[0].model_dump()
+        source = SourceReference.model_validate(
+            {
+                **data,
+                "url": f"https://travel.example/guide/{0 if index == 1 else index}",
+            }
+        )
+        entries.append(
+            entry.model_copy(
+                update={
+                    "place": entry.place.model_copy(
+                        update={"source_references": [source]}
+                    )
+                }
+            )
+        )
+        if entry.place.name in returned_text:
+            title, snippet = returned_text[entry.place.name]
+            source = source.model_copy(update={"title": title, "snippet": snippet})
+        canonical.append(source)
+    plan = plan.model_copy(update={"entries": entries})
+    candidate = PlanCandidate(
+        plan=plan,
+        returned_source_urls={str(source.url) for source in canonical},
+        returned_sources=canonical,
+    )
+    request = TripRequest(
+        destination=destination, start_date=plan.start_date, day_count=7
+    )
+    intent = PlanChangeIntent(action=IntentAction.CREATE_TRIP)
+    # Use canonical retrieval text, not the more convenient model-written references.
+    assert validate_candidate(candidate, request, intent=intent) == []
+    candidate.returned_sources[3] = canonical[3].model_copy(
+        update={"title": "Visitor guide to Hue", "snippet": "Mua Cave is in Hue."}
+    )
+    rejected = validate_candidate(candidate, request, intent=intent)
+    assert [issue.code for issue in rejected] == ["route_source_mismatch"]

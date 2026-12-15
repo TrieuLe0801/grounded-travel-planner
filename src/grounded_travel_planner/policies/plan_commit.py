@@ -93,6 +93,70 @@ def _source_supports_location(source, location: str) -> bool:
     return f" {location_key} " in f" {evidence_key} "
 
 
+# Explicit translation groups, scoped to a city. Never infer aliases from
+# model-authored names, descriptions, or references. Bare "Hoa Lu" can denote
+# a district and is not equivalent to the ancient capital.
+_CITY_NAME_KEYS = {
+    "ha noi": ("ha noi", "hanoi"),
+    "hanoi": ("ha noi", "hanoi"),
+}
+_STOP_ALIASES = {
+    "ha noi": (
+        frozenset(
+            {
+                "pho duong tau ha noi",
+                "pho duong tau",
+                "hanoi train street",
+                "ha noi train street",
+                "train street",
+            }
+        ),
+    ),
+    "ninh binh": (
+        frozenset(
+            {
+                "co do hoa lu",
+                "hoa lu ancient capital",
+                "hoa lu the ancient capital",
+                "ancient capital of hoa lu",
+            }
+        ),
+        frozenset({"hang mua", "mua cave", "mua caves"}),
+    ),
+}
+
+
+def _source_supports_stop(source: SourceReference, city: str, stop: str) -> bool:
+    if _source_supports_location(source, city) and _source_supports_location(
+        source, stop
+    ):
+        return True
+
+    city_key, stop_key = _location_key(city), _location_key(stop)
+    city_names = _CITY_NAME_KEYS.get(city_key, (city_key,))
+    groups = _STOP_ALIASES.get(city_names[0], ())
+    aliases = next((group for group in groups if stop_key in group), ())
+    if not aliases:
+        return False
+
+    def contains(value: str, labels: tuple[str, ...] | frozenset[str]) -> bool:
+        evidence = f" {_location_key(value)} "
+        return any(f" {label} " in evidence for label in labels if label)
+
+    path = unquote(urlparse(str(source.url)).path)
+    heading = f"{source.title} {path}"
+    # A city-specific title/path can anchor aliases used in the excerpt.
+    # Otherwise require both names together, not in disconnected sentences.
+    if contains(heading, city_names) and contains(
+        f"{heading} {source.snippet or ''}", aliases
+    ):
+        return True
+    return any(
+        contains(part, city_names) and contains(part, aliases)
+        for part in re.split(r"[\r\n]+|(?<=[.!?])\s+", source.snippet or "")
+    )
+
+
 def supplemental_route_locations(
     request: TripRequest,
     issues: Sequence[ValidationIssue],
@@ -190,9 +254,8 @@ def _validate_route_city_coverage(
             route_positions[place_route_index].append(position)
         for reference in entry.place.source_references:
             actual = returned_sources.get(str(reference.url).rstrip("/"))
-            if actual is None or not (
-                _source_supports_location(actual, city)
-                and _source_supports_location(actual, entry.place.name)
+            if actual is None or not _source_supports_stop(
+                actual, city, entry.place.name
             ):
                 issues.append(
                     ValidationIssue(
