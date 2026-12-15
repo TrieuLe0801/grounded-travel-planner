@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import re
 from itertools import pairwise
+from unicodedata import combining, normalize
+from urllib.parse import unquote, urlparse
 
 from grounded_travel_planner.contracts import (
     IntentAction,
@@ -25,59 +27,176 @@ from grounded_travel_planner.policies.source_validation import validate_sources
 _ROUTE_SEPARATOR = re.compile(r"[;/→]|->|\s+[-–—]\s+")
 
 
-def _requested_route_cities(destination: str) -> list[str]:
-    """Parse conventional ordered city labels from a route destination."""
+def _requested_route_parts(destination: str) -> list[str]:
+    """Parse ordered city/place labels from an explicitly separated route."""
 
     return [
         part.strip() for part in _ROUTE_SEPARATOR.split(destination) if part.strip()
     ]
 
 
+def _location_key(value: str) -> str:
+    folded = normalize("NFKD", normalize("NFC", value).casefold())
+    folded = "".join(character for character in folded if not combining(character))
+    return " ".join(re.findall(r"[^\W_]+", folded))
+
+
+def _source_supports_location(source, location: str) -> bool:
+    """Require returned page content or path to identify a location phrase."""
+
+    location_key = _location_key(location)
+    if not location_key:
+        return False
+    url_path = unquote(urlparse(str(source.url)).path)
+    evidence = " ".join(
+        value for value in (source.title, source.snippet or "", url_path) if value
+    )
+    evidence_key = _location_key(evidence)
+    return f" {location_key} " in f" {evidence_key} "
+
+
 def _validate_route_city_coverage(
-    request: TripRequest | None, plan: SightseeingPlan
+    request: TripRequest | None,
+    plan: SightseeingPlan,
+    *,
+    intent: PlanChangeIntent | None,
+    candidate: PlanCandidate,
 ) -> list[ValidationIssue]:
     if request is None:
         return []
-    cities = _requested_route_cities(request.destination)
-    normalized = [city.casefold() for city in cities]
-    if len(set(normalized)) < 2:
+    route_parts = _requested_route_parts(request.destination)
+    normalized_parts = [_location_key(part) for part in route_parts]
+    if len(route_parts) < 2:
         return []
 
     issues: list[ValidationIssue] = []
-    assigned: list[tuple[int, str]] = []
-    for entry in sorted(
+    returned_sources = {
+        str(source.url).rstrip("/"): source for source in candidate.returned_sources
+    }
+    ordered_entries = sorted(
         plan.entries,
         key=lambda item: (item.day_index, item.start_time, item.end_time, item.id),
-    ):
+    )
+    route_positions: list[list[int]] = [[] for _ in route_parts]
+    assigned_city_sequence: list[tuple[int, str]] = []
+    for position, entry in enumerate(ordered_entries):
         city = (entry.city or "").strip()
-        key = city.casefold()
-        if key not in normalized:
+        city_key = _location_key(city)
+        place_key = _location_key(entry.place.name)
+        city_route_index = next(
+            (index for index, key in enumerate(normalized_parts) if key == city_key),
+            None,
+        )
+        place_route_index = next(
+            (index for index, key in enumerate(normalized_parts) if key == place_key),
+            None,
+        )
+        if city_route_index is None and place_route_index is None:
             issues.append(
                 ValidationIssue(
                     code="itinerary_city_missing",
-                    message=f"{entry.place.name} must be associated with a requested route city.",
+                    message=(
+                        f"{entry.place.name} must map to a requested route city "
+                        "or exact requested place."
+                    ),
                     entry_id=entry.id,
                 )
             )
-            continue
-        assigned.append((normalized.index(key), city))
+        if city_route_index is not None:
+            assigned_city_sequence.append((city_route_index, city))
+            route_positions[city_route_index].append(position)
+        if place_route_index is not None:
+            route_positions[place_route_index].append(position)
+        for reference in entry.place.source_references:
+            actual = returned_sources.get(str(reference.url).rstrip("/"))
+            if actual is None or not (
+                _source_supports_location(actual, city)
+                and _source_supports_location(actual, entry.place.name)
+            ):
+                issues.append(
+                    ValidationIssue(
+                        code="route_source_mismatch",
+                        message=(
+                            f"Returned source for {entry.place.name} does not support "
+                            f"that place in {city}."
+                        ),
+                        entry_id=entry.id,
+                    )
+                )
 
-    present = {index for index, _ in assigned}
-    for index, city in enumerate(cities):
-        if index not in present:
+    for index, route_part in enumerate(route_parts):
+        if not route_positions[index]:
             issues.append(
                 ValidationIssue(
                     code="itinerary_city_missing",
-                    message=f"The itinerary has no grounded stop in {city}.",
+                    message=(
+                        f"The itinerary does not represent requested "
+                        f"destination/place {route_part}."
+                    ),
                 )
             )
-    if any(next_index < index for (index, _), (next_index, _) in pairwise(assigned)):
+    first_route_positions = [
+        min(positions) for positions in route_positions if positions
+    ]
+    if any(
+        next_position < position
+        for position, next_position in pairwise(first_route_positions)
+    ):
+        issues.append(
+            ValidationIssue(
+                code="itinerary_city_order_mismatch",
+                message="Stops must follow the requested city/place route order.",
+            )
+        )
+    if any(
+        next_index < index
+        for (index, _), (next_index, _) in pairwise(assigned_city_sequence)
+    ):
         issues.append(
             ValidationIssue(
                 code="itinerary_city_order_mismatch",
                 message="Stops must follow the requested city route order.",
             )
         )
+
+    route_city_parts = list(
+        dict.fromkeys(
+            _location_key(entry.city)
+            for entry in ordered_entries
+            if entry.city and _location_key(entry.city) in normalized_parts
+        )
+    )
+    if (
+        intent is not None
+        and intent.action is IntentAction.CREATE_TRIP
+        and route_city_parts
+        and len(route_city_parts) <= plan.day_count
+    ):
+        days_per_city, extra_days = divmod(plan.day_count, len(route_city_parts))
+        expected_days: list[set[int]] = []
+        next_day = 1
+        for index in range(len(route_city_parts)):
+            span = days_per_city + (index < extra_days)
+            expected_days.append(set(range(next_day, next_day + span)))
+            next_day += span
+        actual_days = [
+            {
+                entry.day_index
+                for entry in plan.entries
+                if _location_key(entry.city or "") == city
+            }
+            for city in route_city_parts
+        ]
+        if actual_days != expected_days:
+            issues.append(
+                ValidationIssue(
+                    code="itinerary_city_day_distribution_mismatch",
+                    message=(
+                        "Distribute route cities across trip days in ordered, "
+                        "contiguous blocks with day counts as even as possible."
+                    ),
+                )
+            )
     return issues
 
 
@@ -134,6 +253,8 @@ def validate_candidate(
     issues.extend(validate_schedule(plan))
     issues.extend(validate_sources(plan, candidate.returned_source_urls))
     issues.extend(_validate_create_trip_day_coverage(intent, plan))
-    issues.extend(_validate_route_city_coverage(request, plan))
+    issues.extend(
+        _validate_route_city_coverage(request, plan, intent=intent, candidate=candidate)
+    )
     issues.extend(validate_requested_change(intent, current_plan, plan))
     return issues
