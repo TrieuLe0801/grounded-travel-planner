@@ -1723,6 +1723,34 @@ def test_multi_city_days_are_balanced_and_route_sources_match_city() -> None:
     assert "route_source_mismatch" in {issue.code for issue in source_issues}
 
 
+def test_repeated_route_city_binds_stops_to_each_requested_occurrence() -> None:
+    destination = "Hanoi → Đà Nẵng → Hội An → Đà Nẵng"
+    request = TripRequest(
+        destination=destination,
+        start_date=date(2026, 11, 1),
+        day_count=4,
+    )
+    route_plan = _route_plan(
+        [
+            (1, "Hanoi", "Old Quarter"),
+            (2, "Đà Nẵng", "Marble Mountains"),
+            (3, "Hội An", "Japanese Covered Bridge"),
+            (4, "Đà Nẵng", "My Khe Beach"),
+        ],
+        destination=destination,
+        day_count=4,
+    )
+
+    assert (
+        validate_candidate(
+            _route_candidate(route_plan),
+            request,
+            intent=PlanChangeIntent(action=IntentAction.CREATE_TRIP),
+        )
+        == []
+    )
+
+
 def test_exact_requested_places_in_same_city_remain_distinct_and_ordered() -> None:
     destination = "Hanoi → West Lake → Temple of Literature → Ninh Bình"
     request = TripRequest(
