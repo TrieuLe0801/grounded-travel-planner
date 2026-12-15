@@ -171,6 +171,27 @@ def test_create_trip_rejects_missing_middle_days_and_keeps_previous_plan() -> No
     assert "itinerary_day_missing" in planner.prompts[1]
 
 
+def test_create_trip_rejects_candidate_with_no_structured_stops() -> None:
+    service, planner = _service(_plan([]))
+
+    response = service.handle_turn(
+        thread_id="empty-itinerary-reject",
+        message="Tạo lịch Huế 7 ngày",
+        request=_request(),
+    )
+
+    assert response.status is ResponseStatus.REJECTED
+    assert response.current_plan is None
+    assert response.repair_attempts == 1
+    assert {issue.code for issue in response.validation_issues} == {
+        "itinerary_day_missing"
+    }
+    assert [issue.message for issue in response.validation_issues] == [
+        f"Day {day_index} has no grounded itinerary stop." for day_index in range(1, 8)
+    ]
+    assert "itinerary_day_missing" in planner.prompts[1]
+
+
 def test_create_trip_commits_when_every_day_has_a_grounded_stop() -> None:
     candidate = _plan([1, 2, 3, 4, 5, 6, 7])
     service, _planner = _service(candidate)

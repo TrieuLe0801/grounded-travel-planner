@@ -79,14 +79,33 @@ def _validate_route_city_coverage(
     )
     route_positions: list[list[int]] = [[] for _ in route_parts]
     assigned_city_sequence: list[tuple[int, str]] = []
+    current_city_key: str | None = None
+    current_city_route_index: int | None = None
     for position, entry in enumerate(ordered_entries):
         city = (entry.city or "").strip()
         city_key = _location_key(city)
         place_key = _location_key(entry.place.name)
-        city_route_index = next(
-            (index for index, key in enumerate(normalized_parts) if key == city_key),
-            None,
-        )
+        matching_city_indexes = [
+            index for index, key in enumerate(normalized_parts) if key == city_key
+        ]
+        city_route_index = None
+        if matching_city_indexes:
+            if city_key == current_city_key and current_city_route_index is not None:
+                city_route_index = current_city_route_index
+            else:
+                city_route_index = next(
+                    (
+                        index
+                        for index in matching_city_indexes
+                        if current_city_route_index is None
+                        or index > current_city_route_index
+                    ),
+                    # Keep assigning a route occurrence after an out-of-order
+                    # transition so the existing order issue remains visible.
+                    matching_city_indexes[0],
+                )
+            current_city_key = city_key
+            current_city_route_index = city_route_index
         place_route_index = next(
             (index for index, key in enumerate(normalized_parts) if key == place_key),
             None,
@@ -159,33 +178,25 @@ def _validate_route_city_coverage(
             )
         )
 
-    route_city_parts = list(
-        dict.fromkeys(
-            _location_key(entry.city)
-            for entry in ordered_entries
-            if entry.city and _location_key(entry.city) in normalized_parts
-        )
-    )
+    populated_route_indexes = [
+        index for index, positions in enumerate(route_positions) if positions
+    ]
     if (
         intent is not None
         and intent.action is IntentAction.CREATE_TRIP
-        and route_city_parts
-        and len(route_city_parts) <= plan.day_count
+        and populated_route_indexes
+        and len(populated_route_indexes) <= plan.day_count
     ):
-        days_per_city, extra_days = divmod(plan.day_count, len(route_city_parts))
+        days_per_city, extra_days = divmod(plan.day_count, len(populated_route_indexes))
         expected_days: list[set[int]] = []
         next_day = 1
-        for index in range(len(route_city_parts)):
+        for index in range(len(populated_route_indexes)):
             span = days_per_city + (index < extra_days)
             expected_days.append(set(range(next_day, next_day + span)))
             next_day += span
         actual_days = [
-            {
-                entry.day_index
-                for entry in plan.entries
-                if _location_key(entry.city or "") == city
-            }
-            for city in route_city_parts
+            {ordered_entries[position].day_index for position in route_positions[index]}
+            for index in populated_route_indexes
         ]
         if actual_days != expected_days:
             issues.append(
