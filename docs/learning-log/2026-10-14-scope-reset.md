@@ -11,6 +11,12 @@ This log summarizes durable decisions and recent delivery. The [charter](../proj
 
 ## Recent decisions and delivery
 
+- **2026-12-15 — Targeted evidence repair:** Only returned citations with
+  matching venue and city survive when at least one supports a stop. Unknown
+  URLs still block commit. Use the existing bounded repair for source-only
+  issues, ignore edits outside flagged stops, and report unresolved stop/day
+  pairs without showing an uncommitted draft.
+
 - **2026-12-15 — Bilingual route evidence:** Trusted excerpts for Hanoi Train
   Street, Hoa Lu Ancient Capital, and Mua Cave now match their Vietnamese labels
   in the corresponding city. Do not treat district names, untrusted

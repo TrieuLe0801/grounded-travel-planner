@@ -2850,3 +2850,137 @@ def test_trace_shaped_seven_day_candidate_keeps_trusted_translated_sources():
     )
     rejected = validate_candidate(candidate, request, intent=intent)
     assert [issue.code for issue in rejected] == ["route_source_mismatch"]
+
+
+@pytest.mark.parametrize(
+    ("hours_on_good_source", "invented_url"),
+    [(False, False), (True, False), (False, True)],
+)
+def test_route_prunes_only_returned_mismatches_and_rechecks_hours(
+    hours_on_good_source, invented_url
+):
+    destination = "Hà Nội → Ninh Bình"
+    trip = _route_plan(
+        [(1, "Hà Nội", "Văn Miếu"), (2, "Ninh Bình", "Tràng An")],
+        destination=destination,
+        day_count=2,
+    )
+    first = trip.entries[0]
+    mismatched = _route_source("Ninh Bình", "Hang Múa", 99).model_copy(
+        update={"supports_opening_hours": True}
+    )
+    good = first.place.source_references[0].model_copy(
+        update={"supports_opening_hours": hours_on_good_source}
+    )
+    changed = first.model_copy(
+        update={
+            "place": first.place.model_copy(
+                update={
+                    "source_references": [mismatched, good],
+                    "opening_hours": "08:00-17:00",
+                    "opening_hours_verified": True,
+                }
+            )
+        }
+    )
+    trip = trip.model_copy(update={"entries": [changed, trip.entries[1]]})
+    trusted = [
+        good,
+        trip.entries[1].place.source_references[0],
+        *([] if invented_url else [mismatched]),
+    ]
+    results = [
+        SearchResult(**s.model_dump(exclude={"retrieval_query"})) for s in trusted
+    ]
+    llm = ScriptedModel(
+        lambda _p, _s: PlannerProposal(plan=trip), model_name=PLANNER_TEST_MODEL
+    )
+    service = TravelPlannerService(
+        CoordinatorAgent(coordinator_model(IntentAction.CREATE_TRIP)),
+        PlannerAgent(llm),
+        ChatAgent(chat_model()),
+        search=FakeSearch(results),
+        config=RuntimeConfig(repair_attempt_limit=0),
+    )
+    response = service.handle_turn(
+        thread_id="retain-grounded-source",
+        message="Tạo lịch Hà Nội → Ninh Bình trong hai ngày.",
+        request=TripRequest(
+            destination=destination, start_date=trip.start_date, day_count=2
+        ),
+    )
+    if invented_url:
+        assert response.status is ResponseStatus.REJECTED
+        assert "source_not_returned" in {i.code for i in response.validation_issues}
+        return
+    assert response.status is ResponseStatus.COMMITTED
+    assert response.repair_attempts == 0
+    place = response.current_plan.entries[0].place
+    assert [str(s.url) for s in place.source_references] == [str(good.url)]
+    assert place.opening_hours_verified is hours_on_good_source
+    assert place.opening_hours == (
+        "08:00-17:00" if hours_on_good_source else "unverified"
+    )
+
+
+@pytest.mark.parametrize("provides_fix", [True, False])
+def test_source_only_repair_keeps_valid_stops_and_never_publishes_an_unverified_draft(
+    provides_fix,
+):
+    destination = "Hà Nội → Ninh Bình"
+    route = _route_plan(
+        [(1, "Hà Nội", "Văn Miếu"), (2, "Ninh Bình", "Tràng An")],
+        destination=destination,
+        day_count=2,
+    )
+    good, target = route.entries
+    bad_ref = _route_source("Huế", "Đại Nội", 99)
+    broken = target.model_copy(
+        update={
+            "place": target.place.model_copy(update={"source_references": [bad_ref]})
+        }
+    )
+    draft = route.model_copy(update={"entries": [good, broken]})
+    attempted_other_change = good.model_copy(update={"start_time": time(13, 0)})
+    patch = route.model_copy(
+        update={"entries": [attempted_other_change, target if provides_fix else broken]}
+    )
+    prompts = []
+
+    def propose(prompt, schema):
+        assert schema is PlannerProposal
+        prompts.append(prompt)
+        return PlannerProposal(plan=draft if len(prompts) == 1 else patch)
+
+    results = _route_search_results(route) + [
+        SearchResult(**bad_ref.model_dump(exclude={"retrieval_query"}))
+    ]
+    service = TravelPlannerService(
+        CoordinatorAgent(coordinator_model(IntentAction.CREATE_TRIP)),
+        PlannerAgent(ScriptedModel(propose, model_name=PLANNER_TEST_MODEL)),
+        ChatAgent(chat_model()),
+        search=FakeSearch(results),
+    )
+    response = service.handle_turn(
+        thread_id="only-repair-missing-evidence",
+        message="Tạo lịch Hà Nội → Ninh Bình trong hai ngày.",
+        request=TripRequest(
+            destination=destination, start_date=route.start_date, day_count=2
+        ),
+    )
+    assert response.repair_attempts == 1
+    assert response.search_calls == 1
+    assert "Repair only the listed source-mismatch entries" in prompts[1]
+    if not provides_fix:
+        assert response.status is ResponseStatus.REJECTED
+        assert response.current_plan is None
+        assert "Chưa xác minh được nguồn" in response.message
+        assert any(
+            "Day 2: Tràng An" in issue.message for issue in response.validation_issues
+        )
+        return
+    assert response.status is ResponseStatus.COMMITTED
+    assert response.current_plan.entries[0].id == good.id
+    assert response.current_plan.entries[0].start_time == good.start_time
+    assert response.current_plan.entries[0].place.name == good.place.name
+    assert response.current_plan.entries[1].place.name == target.place.name

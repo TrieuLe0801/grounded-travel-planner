@@ -157,6 +157,62 @@ def _source_supports_stop(source: SourceReference, city: str, stop: str) -> bool
     )
 
 
+def prune_route_sources(
+    candidate: PlanCandidate | None,
+    request: TripRequest | None,
+    current_plan: SightseeingPlan | None = None,
+) -> PlanCandidate | None:
+    """Drop only returned, non-supporting citations when a good one remains."""
+
+    if (
+        candidate is None
+        or request is None
+        or len(requested_route_parts(request.destination)) < 2
+    ):
+        return candidate
+
+    returned = {
+        str(source.url).rstrip("/"): source for source in candidate.returned_sources
+    }
+    allowed = {url.rstrip("/") for url in candidate.returned_source_urls}
+    previous = (
+        {entry.id: entry for entry in current_plan.entries} if current_plan else {}
+    )
+    entries = []
+    for entry in candidate.plan.entries:
+        place = entry.place
+        refs = place.source_references
+        urls = [str(ref.url).rstrip("/") for ref in refs]
+        # Preserve unchanged committed entries, and never mask invented URLs.
+        if previous.get(entry.id) == entry or any(
+            url not in allowed or url not in returned for url in urls
+        ):
+            entries.append(entry)
+            continue
+
+        matched = [
+            returned[url]
+            for url in urls
+            if _source_supports_stop(returned[url], entry.city or "", place.name)
+        ]
+        if not matched or len(matched) == len(refs):
+            entries.append(entry)
+            continue
+
+        updates = {"source_references": matched}
+        if not any(source.supports_opening_hours for source in matched):
+            updates.update(opening_hours="unverified", opening_hours_verified=False)
+        entries.append(
+            entry.model_copy(update={"place": place.model_copy(update=updates)})
+        )
+
+    if entries == candidate.plan.entries:
+        return candidate
+    return candidate.model_copy(
+        update={"plan": candidate.plan.model_copy(update={"entries": entries})}
+    )
+
+
 def supplemental_route_locations(
     request: TripRequest,
     issues: Sequence[ValidationIssue],
@@ -252,21 +308,21 @@ def _validate_route_city_coverage(
             city_route_positions[city_route_index].append(position)
         if place_route_index is not None:
             route_positions[place_route_index].append(position)
-        for reference in entry.place.source_references:
-            actual = returned_sources.get(str(reference.url).rstrip("/"))
-            if actual is None or not _source_supports_stop(
-                actual, city, entry.place.name
-            ):
-                issues.append(
-                    ValidationIssue(
-                        code="route_source_mismatch",
-                        message=(
-                            f"Returned source for {entry.place.name} does not support "
-                            f"that place in {city}."
-                        ),
-                        entry_id=entry.id,
-                    )
+        if any(
+            (actual := returned_sources.get(str(reference.url).rstrip("/"))) is None
+            or not _source_supports_stop(actual, city, entry.place.name)
+            for reference in entry.place.source_references
+        ):
+            issues.append(
+                ValidationIssue(
+                    code="route_source_mismatch",
+                    message=(
+                        f"Day {entry.day_index}: {entry.place.name} has an unsupported "
+                        f"citation for this stop in {city}."
+                    ),
+                    entry_id=entry.id,
                 )
+            )
 
     for index, route_part in enumerate(route_parts):
         if not route_positions[index]:
