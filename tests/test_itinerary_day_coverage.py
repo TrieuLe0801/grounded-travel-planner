@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable, Mapping
 from datetime import date, time
 from typing import TypeVar
@@ -50,14 +51,14 @@ class ScriptedModel:
 
 
 class FakeSearch:
-    def __init__(self, result: SearchResult) -> None:
-        self.result = result
+    def __init__(self, result: SearchResult | list[SearchResult]) -> None:
+        self.results = result if isinstance(result, list) else [result]
 
     def search_places(
         self, query: str, *, max_results: int, thread_id: str
     ) -> list[SearchResult]:
         del query, max_results, thread_id
-        return [self.result]
+        return self.results
 
 
 def _source() -> SourceReference:
@@ -146,6 +147,106 @@ def _request() -> TripRequest:
     return TripRequest(destination="Hue", start_date=date(2026, 11, 1), day_count=7)
 
 
+def _narrative_route_plan(days: list[int]) -> SightseeingPlan:
+    destination = "Hà Nội → Ninh Bình → Huế → Đà Nẵng → Hội An"
+    route = [
+        ("Hà Nội", "Văn Miếu"),
+        ("Hà Nội", "Hồ Hoàn Kiếm"),
+        ("Ninh Bình", "Tràng An"),
+        ("Ninh Bình", "Tam Cốc"),
+        ("Huế", "Đại Nội Huế"),
+        ("Đà Nẵng", "Ngũ Hành Sơn"),
+        ("Hội An", "Chùa Cầu"),
+    ]
+    source_by_day = {
+        day: SourceReference(
+            source_id=f"route-source-{day}",
+            title=f"{place} in {city} visitor guide",
+            url=f"https://travel.example/{day}",
+            snippet=f"{place} is a sightseeing attraction in {city}.",
+            retrieval_query=f"{place} {city} sightseeing",
+        )
+        for day, (city, place) in enumerate(route, start=1)
+    }
+    return SightseeingPlan(
+        plan_id="narrative-route",
+        destination=destination,
+        start_date=date(2026, 11, 1),
+        day_count=7,
+        entries=[
+            ScheduleEntry(
+                id=f"route-entry-{day}",
+                day_index=day,
+                start_time=time(9, 0),
+                end_time=time(10, 0),
+                city=route[day - 1][0],
+                place=PlaceRecommendation(
+                    place_id=f"route-place-{day}",
+                    name=route[day - 1][1],
+                    description="A source-supported attraction.",
+                    source_references=[source_by_day[day]],
+                ),
+            )
+            for day in days
+        ],
+        summary="A source-supported route itinerary.",
+    )
+
+
+def _narrative_route_service(
+    proposals: list[SightseeingPlan], *, search_results: list[SearchResult]
+) -> tuple[TravelPlannerService, ScriptedModel]:
+    def coordinate(_prompt: str, schema: type[BaseModel]) -> BaseModel:
+        assert schema is CoordinatorDecision
+        return CoordinatorDecision(
+            intent=PlanChangeIntent(action=IntentAction.CREATE_TRIP),
+            requires_planner=True,
+            session_summary=(
+                "Requested day-place mapping: day 1 Văn Miếu (Hà Nội); day 2 Hồ Hoàn Kiếm "
+                "(Hà Nội); day 3 Tràng An and day 4 Tam Cốc (Ninh Bình); day 5 Đại Nội "
+                "Huế; day 6 Ngũ Hành Sơn (Đà Nẵng); day 7 Chùa Cầu (Hội An)."
+            ),
+        )
+
+    proposal_index = 0
+
+    def propose(_prompt: str, schema: type[BaseModel]) -> BaseModel:
+        nonlocal proposal_index
+        assert schema is PlannerProposal
+        plan = proposals[min(proposal_index, len(proposals) - 1)]
+        proposal_index += 1
+        return PlannerProposal(plan=plan, summary=plan.summary)
+
+    def answer(_prompt: str, schema: type[BaseModel]) -> BaseModel:
+        if schema is ChatSearchDecision:
+            return ChatSearchDecision(should_search=False, message="Đã xử lý yêu cầu.")
+        assert schema is ChatResponse
+        return ChatResponse(message="Đã xử lý yêu cầu.")
+
+    planner = ScriptedModel(propose)
+    service = TravelPlannerService(
+        CoordinatorAgent(ScriptedModel(coordinate)),
+        PlannerAgent(planner),
+        ChatAgent(ScriptedModel(answer)),
+        search=FakeSearch(search_results),
+    )
+    return service, planner
+
+
+def _narrative_route_sources() -> list[SearchResult]:
+    route_plan = _narrative_route_plan(list(range(1, 8)))
+    return [
+        SearchResult(
+            source_id=source.source_id,
+            title=source.title,
+            url=source.url,
+            snippet=source.snippet,
+        )
+        for entry in route_plan.entries
+        for source in entry.place.source_references
+    ]
+
+
 def test_create_trip_rejects_missing_middle_days_and_keeps_previous_plan() -> None:
     service, planner = _service(_plan([1, 4, 5, 6, 7]))
     previous = _plan([1, 2, 3, 4, 5, 6, 7], plan_id="previous").model_copy(
@@ -192,6 +293,117 @@ def test_create_trip_rejects_candidate_with_no_structured_stops() -> None:
         f"Day {day_index} has no grounded itinerary stop." for day_index in range(1, 8)
     ]
     assert "itinerary_day_missing" in planner.prompts[1]
+
+
+def test_narrative_mentions_do_not_replace_missing_structured_day_stops() -> None:
+    route = _narrative_route_plan(list(range(1, 8)))
+    message = (
+        "Ngày 1 tham quan Văn Miếu, ngày 2 Hồ Hoàn Kiếm, ngày 3 Tràng An, "
+        "ngày 4 Tam Cốc, ngày 5 Đại Nội Huế, ngày 6 Ngũ Hành Sơn, "
+        "ngày 7 Chùa Cầu."
+    )
+    service, planner = _narrative_route_service(
+        [_narrative_route_plan([]), _narrative_route_plan([])],
+        search_results=_narrative_route_sources(),
+    )
+
+    response = service.handle_turn(
+        thread_id="narrative-without-structured-stops",
+        message=message,
+        request=TripRequest(
+            destination=route.destination,
+            start_date=date(2026, 11, 1),
+            day_count=7,
+        ),
+    )
+
+    assert response.status is ResponseStatus.REJECTED
+    assert response.current_plan is None
+    assert [
+        issue.message
+        for issue in response.validation_issues
+        if issue.code == "itinerary_day_missing"
+    ] == [f"Day {day} has no grounded itinerary stop." for day in range(1, 8)]
+    assert response.repair_attempts == 1
+    repair_prompt = planner.prompts[1]
+    assert "Coordinator handoff summary:" in repair_prompt
+    assert "day 3 Tràng An and day 4 Tam Cốc (Ninh Bình)" in repair_prompt
+    assert '"day_index":1,"requested_route_location":"Hà Nội"' in repair_prompt
+    assert '"day_index":7,"requested_route_location":"Hội An"' in repair_prompt
+
+
+def test_missing_route_days_repair_from_returned_sources_only() -> None:
+    route = _narrative_route_plan(list(range(1, 8)))
+    message = (
+        "Ngày 1 Văn Miếu, ngày 2 Hồ Hoàn Kiếm, ngày 3 Tràng An, ngày 4 Tam Cốc, "
+        "ngày 5 Đại Nội Huế, ngày 6 Ngũ Hành Sơn, ngày 7 Chùa Cầu."
+    )
+    service, planner = _narrative_route_service(
+        [_narrative_route_plan([1, 2]), route],
+        search_results=_narrative_route_sources(),
+    )
+
+    response = service.handle_turn(
+        thread_id="targeted-route-day-repair",
+        message=message,
+        request=TripRequest(
+            destination=route.destination,
+            start_date=date(2026, 11, 1),
+            day_count=7,
+        ),
+    )
+
+    assert response.status is ResponseStatus.COMMITTED, response.validation_issues
+    assert response.repair_attempts == 1
+    assert response.current_plan is not None
+    assert {entry.day_index for entry in response.current_plan.entries} == set(
+        range(1, 8)
+    )
+    expected_targets = [
+        {"day_index": day, "requested_route_location": city}
+        for day, city in [
+            (3, "Ninh Bình"),
+            (4, "Ninh Bình"),
+            (5, "Huế"),
+            (6, "Đà Nẵng"),
+            (7, "Hội An"),
+        ]
+    ]
+    prompt = planner.prompts[1]
+    targets = prompt.split("Missing-day repair targets", 1)[1].split("\n", 1)[0]
+    assert json.loads(targets.split(": ", 1)[1]) == expected_targets
+    returned_urls = {str(result.url) for result in _narrative_route_sources()}
+    for entry in response.current_plan.entries:
+        assert entry.place.source_references
+        assert all(
+            str(source.url) in returned_urls for source in entry.place.source_references
+        )
+
+
+def test_missing_days_stay_rejected_when_search_returns_no_sources() -> None:
+    route = _narrative_route_plan(list(range(1, 8)))
+    service, _planner = _narrative_route_service(
+        [_narrative_route_plan([]), _narrative_route_plan([])], search_results=[]
+    )
+
+    response = service.handle_turn(
+        thread_id="route-repair-without-sources",
+        message="Tạo lịch bảy ngày theo tuyến, có điểm tham quan mỗi ngày.",
+        request=TripRequest(
+            destination=route.destination,
+            start_date=date(2026, 11, 1),
+            day_count=7,
+        ),
+    )
+
+    assert response.status is ResponseStatus.REJECTED
+    assert response.current_plan is None
+    assert response.repair_attempts == 1
+    assert [
+        issue.message
+        for issue in response.validation_issues
+        if issue.code == "itinerary_day_missing"
+    ] == [f"Day {day} has no grounded itinerary stop." for day in range(1, 8)]
 
 
 def test_create_trip_commits_when_every_day_has_a_grounded_stop() -> None:

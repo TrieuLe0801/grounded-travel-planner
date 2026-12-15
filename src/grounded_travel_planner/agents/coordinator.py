@@ -76,6 +76,8 @@ class CoordinatorAgent:
             "user-facing Stop N, set its internal index to N - 1 using the "
             "current visible itinerary. Return durable user constraints and the "
             "current request in a session_summary of at most two concise sentences. "
+            "Preserve exact user-requested place names and any explicit day-to-place "
+            "or place-to-route-city mapping in that bounded summary. "
             "Keep response_hint to one short sentence for the next roles. Do not "
             "include a verbatim transcript or unsupported facts.\n"
             f"User message: {message[:4000]}\n"
