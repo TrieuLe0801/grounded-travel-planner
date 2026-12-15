@@ -20,7 +20,10 @@ from grounded_travel_planner.contracts import (
 from grounded_travel_planner.graph.state import PlannerState
 from grounded_travel_planner.i18n import localized
 from grounded_travel_planner.policies.input_validation import validate_trip_request
-from grounded_travel_planner.policies.plan_commit import validate_candidate
+from grounded_travel_planner.policies.plan_commit import (
+    missing_route_evidence,
+    validate_candidate,
+)
 from grounded_travel_planner.providers import (
     PlaceSearchProvider,
     TraceSink,
@@ -399,6 +402,7 @@ class GraphNodes:
             current_plan=state.get("current_plan"),
         )
         repair_attempts = state.get("repair_attempts", 0)
+        search_calls = state.get("search_calls", 0)
         candidate = state.get("candidate")
         if (
             issues
@@ -406,6 +410,33 @@ class GraphNodes:
             and candidate is not None
         ):
             repair_attempts += 1
+            sources = _candidate_sources(state)
+            request = state["request"]
+            intent = state["decision"].intent
+            if (
+                request is not None
+                and intent.action is IntentAction.CREATE_TRIP
+                and any(issue.code == "itinerary_day_missing" for issue in issues)
+                and search_calls < self.config.search_call_limit
+                and step + 2 <= self.config.graph_step_limit
+            ):
+                missing = missing_route_evidence(request.destination, sources)
+                if missing:
+                    research = self.search_tools(
+                        {
+                            **state,
+                            "graph_steps": step,
+                            "search_request": TavilyToolRequest(
+                                owner="planner",
+                                query="Official visitor guides and named sightseeing attractions for: "
+                                + "; ".join(missing),
+                                max_results=8,
+                            ),
+                        }
+                    )
+                    step = research["graph_steps"]
+                    search_calls = research.get("search_calls", search_calls)
+                    sources.extend(research.get("planner_search_sources", []))
             try:
                 candidate = self.planner.propose(
                     intent=state["decision"].intent,
@@ -414,7 +445,7 @@ class GraphNodes:
                     metadata=_metadata(state, self.planner.role),
                     session_summary=state.get("session_summary", ""),
                     repair_issues=issues,
-                    retained_sources=_candidate_sources(state),
+                    retained_sources=sources,
                     language=state.get("language", "vi"),
                 )
                 issues = validate_candidate(
@@ -442,6 +473,7 @@ class GraphNodes:
             "candidate": candidate,
             "validation_issues": issues,
             "repair_attempts": repair_attempts,
+            "search_calls": search_calls,
             "graph_steps": step,
         }
 
@@ -466,7 +498,8 @@ class GraphNodes:
                     "model_authentication_failure", state.get("language", "vi")
                 ),
             )
-        if chat_decision is None and not planner_failed:
+        incomplete_trip = any(issue.code == "itinerary_day_missing" for issue in issues)
+        if chat_decision is None and not planner_failed and not incomplete_trip:
             try:
                 chat_decision = self.chat.decide_search(
                     message=state["message"],
@@ -497,12 +530,18 @@ class GraphNodes:
                     )
             except Exception:  # noqa: BLE001 - stable user-safe fallback
                 chat_decision = None
-        if chat_decision is None:
+        if incomplete_trip:
+            message = localized(
+                "incomplete_trip_preserved" if current_plan else "incomplete_new_trip",
+                state.get("language", "vi"),
+            )
+            sources: list[SourceReference] = []
+        elif chat_decision is None:
             failure_key = (
                 "planner_model_failure" if planner_failed else "background_failure"
             )
             message = localized(failure_key, state.get("language", "vi"))
-            sources: list[SourceReference] = []
+            sources = []
         else:
             try:
                 response_message = self.chat.respond(

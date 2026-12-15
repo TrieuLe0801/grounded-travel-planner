@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 from itertools import pairwise
 from unicodedata import combining, normalize
 from urllib.parse import unquote, urlparse
@@ -12,6 +13,7 @@ from grounded_travel_planner.contracts import (
     PlanCandidate,
     PlanChangeIntent,
     SightseeingPlan,
+    SourceReference,
     TripRequest,
     ValidationIssue,
 )
@@ -37,7 +39,9 @@ def _requested_route_parts(destination: str) -> list[str]:
 
 def _location_key(value: str) -> str:
     folded = normalize("NFKD", normalize("NFC", value).casefold())
-    folded = "".join(character for character in folded if not combining(character))
+    folded = "".join(
+        character for character in folded if not combining(character)
+    ).replace("đ", "d")
     return " ".join(re.findall(r"[^\W_]+", folded))
 
 
@@ -53,6 +57,24 @@ def _source_supports_location(source, location: str) -> bool:
     )
     evidence_key = _location_key(evidence)
     return f" {location_key} " in f" {evidence_key} "
+
+
+def missing_route_evidence(
+    destination: str, sources: Sequence[SourceReference]
+) -> list[str]:
+    """Pick labels for supplemental research without changing route validation."""
+
+    parts = _requested_route_parts(destination)
+    if len(parts) < 2:
+        # Long comma lists are useful search hints, not a validated route.
+        parts = [part.strip() for part in destination.split(",") if part.strip()]
+        if len(parts) < 4:
+            return []
+    return [
+        part
+        for part in dict.fromkeys(parts)
+        if not any(_source_supports_location(source, part) for source in sources)
+    ]
 
 
 def _validate_route_city_coverage(

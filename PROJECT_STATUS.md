@@ -8,6 +8,11 @@ Active scope is the city/place sightseeing planner in the [charter](docs/project
 
 ## Recent delivery
 
+- 2026-12-15: Incomplete multi-city creation can research missing destinations
+  within the existing shared search budget before its single repair. If any day
+  still lacks a sourced stop, report those day numbers and preserve the current
+  itinerary rather than printing an uncommitted draft.
+
 - 2026-12-15: Multi-city requests now require an explicit city association for
   stops, exact coverage of entered route places, route order, and an even
   contiguous city-day distribution before commit. Returned evidence must

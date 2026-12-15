@@ -6,9 +6,11 @@ from collections.abc import Callable, Mapping
 from datetime import date, time
 from typing import TypeVar
 
+import pytest
 from pydantic import BaseModel
 
 from grounded_travel_planner.agents import ChatAgent, CoordinatorAgent, PlannerAgent
+from grounded_travel_planner.config import RuntimeConfig
 from grounded_travel_planner.contracts import (
     ChatResponse,
     ChatSearchDecision,
@@ -370,4 +372,113 @@ def test_fourteen_day_trip_rejects_missing_last_day() -> None:
     }
     assert response.validation_issues[0].message == (
         "Day 14 has no grounded itinerary stop."
+    )
+
+
+def test_incomplete_seven_day_trip_explains_failure_with_actual_day_numbers() -> None:
+    from grounded_travel_planner.i18n import localized_issue_message
+
+    service, _ = _service(_plan([1, 2]))
+    response = service.handle_turn(
+        thread_id="seven-day-explanation",
+        message="Tạo lịch Huế 7 ngày",
+        request=_request(),
+    )
+    assert response.status is ResponseStatus.REJECTED
+    assert response.current_plan is None
+    assert "Chưa tạo được lịch trình đủ nguồn" in response.message
+    assert not response.source_references
+    assert not service.chat._model.prompts
+    assert [
+        localized_issue_message(issue.code, issue.message, "vi")
+        for issue in response.validation_issues
+    ] == [f"Ngày {day}: chưa có điểm tham quan có nguồn." for day in range(3, 8)]
+
+
+@pytest.mark.parametrize("separator", [" → ", ", "])
+@pytest.mark.parametrize("search_limit", [1, 2])
+def test_seven_day_multi_city_repair_can_research_missing_cities_once(
+    separator: str, search_limit: int
+) -> None:
+    cities = ["Hà Nội", "Ninh Bình", "Huế", "Đà Nẵng", "Hội An"]
+    route = separator.join(cities)
+    result_labels = ["Ha Noi", "Ninh Binh", "Hue", "Da Nang", "Hoi An"]
+    assigned = [0, 0, 1, 1, 2, 3, 4]
+    queries = []
+    sources = [
+        SearchResult(
+            source_id=f"local_{i}",
+            title=f"Museum {i} in {label}",
+            url=f"https://travel.example/visitor/{i}",
+            snippet=f"Visitor guide for Museum {i}, {label}.",
+        )
+        for i, label in enumerate(result_labels)
+    ]
+
+    class RouteSearch:
+        def search_places(self, query, *, max_results, thread_id):
+            queries.append(query)
+            assert max_results <= 8
+            return sources[:1] if len(queries) == 1 else sources[1:]
+
+    def candidate(days):
+        plan = _plan(days)
+        entries = []
+        for entry in plan.entries:
+            index = assigned[entry.day_index - 1]
+            source = sources[index]
+            reference = SourceReference(
+                **source.model_dump(), retrieval_query="fixture"
+            )
+            place = entry.place.model_copy(
+                update={
+                    "name": f"Museum {index}",
+                    "source_references": [reference],
+                }
+            )
+            entries.append(
+                entry.model_copy(update={"city": cities[index], "place": place})
+            )
+        return plan.model_copy(update={"destination": route, "entries": entries})
+
+    first, repaired = candidate([1, 2]), candidate(list(range(1, 8)))
+
+    def propose(prompt, schema):
+        assert schema is PlannerProposal
+        if "itinerary_day_missing" not in prompt:
+            return PlannerProposal(plan=first)
+        if search_limit == 1:
+            return PlannerProposal(plan=first)
+        # Additional evidence must come from the search tool, not from candidate URLs.
+        assert all(str(source.url) in prompt for source in sources)
+        return PlannerProposal(plan=repaired)
+
+    service, _ = _service(first)
+    service = TravelPlannerService(
+        service.coordinator,
+        PlannerAgent(ScriptedModel(propose)),
+        service.chat,
+        search=RouteSearch(),
+        config=RuntimeConfig(search_call_limit=search_limit),
+    )
+    response = service.handle_turn(
+        thread_id="seven-day-search-repair",
+        message="Tạo lịch 7 ngày",
+        request=_request().model_copy(update={"destination": route}),
+        current_plan=_plan([1, 2], plan_id="previous"),
+    )
+    if search_limit == 1:
+        assert response.status is ResponseStatus.REJECTED
+        assert response.current_plan is not None
+        assert response.current_plan.plan_id == "previous"
+        assert response.search_calls == len(queries) == 1
+        return
+    assert response.status is ResponseStatus.COMMITTED
+    assert response.current_plan is not None
+    assert response.repair_attempts == 1
+    assert response.search_calls == len(queries) == 2
+    assert "Hà Nội" not in queries[1]
+    assert all(city in queries[1] for city in cities[1:])
+    assert {entry.day_index for entry in response.current_plan.entries} == set(
+        range(1, 8)
     )
