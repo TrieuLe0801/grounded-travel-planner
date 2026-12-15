@@ -139,3 +139,150 @@ def test_five_day_route_keeps_city_forecasts_and_dates_separate():
     )
     assert fallback["days"]["2026-12-18"]["status"] == "unresolved"
     assert "2026-12-18" not in fallback["places_by_date"]
+
+
+def test_seven_day_route_maps_each_stop_date_to_city_forecast_or_unavailable():
+    def stop(day, name, description):
+        return {
+            "id": f"day-{day}-{name}",
+            "day_index": day,
+            "start_time": "09:00",
+            "end_time": "10:00",
+            "place": {
+                "place_id": f"place-{name}",
+                "name": name,
+                "description": description,
+                "source_references": [
+                    {
+                        "source_id": "fixture",
+                        "title": name,
+                        "url": "https://example.test/source",
+                    }
+                ],
+            },
+        }
+
+    plan = SightseeingPlan(
+        plan_id="seven-day-weather-route",
+        destination="Hà Nội → Ninh Bình → Đà Nẵng",
+        start_date=date(2026, 12, 16),
+        day_count=7,
+        entries=[
+            stop(1, "Hồ Hoàn Kiếm", "Hồ nằm tại trung tâm Hà Nội."),
+            stop(2, "Văn Miếu", "Di tích lịch sử ở Hà Nội."),
+            stop(3, "Tràng An", "Quần thể danh thắng ở Ninh Bình."),
+            stop(4, "Tam Cốc", "Khu du lịch ở Ninh Bình."),
+            stop(5, "Cầu Rồng", "Cây cầu nổi tiếng ở Đà Nẵng."),
+            stop(6, "Bảo tàng Chăm", "Bảo tàng tại Đà Nẵng."),
+            stop(7, "Bãi biển Mỹ Khê", "Bãi biển ở Đà Nẵng."),
+        ],
+    )
+    route_by_day = route_weather_destinations(plan)
+    assert route_by_day == {
+        1: ("Hà Nội",),
+        2: ("Hà Nội",),
+        3: ("Ninh Bình",),
+        4: ("Ninh Bình",),
+        5: ("Đà Nẵng",),
+        6: ("Đà Nẵng",),
+        7: ("Đà Nẵng",),
+    }
+
+    now = datetime(2026, 12, 15, 12, tzinfo=timezone.utc)
+    cities = {
+        "Hà Nội": {
+            "name": "Hà Nội",
+            "latitude": 21.0245,
+            "longitude": 105.8412,
+            "feature_code": "PPLC",
+            "population": 8_000_000,
+        },
+        "Hoa Lư": {
+            "id": 1571968,
+            "name": "Hoa Lư",
+            "latitude": 20.25,
+            "longitude": 105.97,
+            "feature_code": "PPLA",
+            "population": 319_125,
+            "country_code": "VN",
+        },
+        "Đà Nẵng": {
+            "name": "Đà Nẵng",
+            "latitude": 16.06778,
+            "longitude": 108.22083,
+            "feature_code": "PPLA",
+            "population": 1_276_000,
+        },
+    }
+    forecast_by_latitude = {
+        21.02: (["2026-12-16", "2026-12-17"], [25, 26]),
+        20.25: (["2026-12-18"], [27]),
+        16.07: (["2026-12-20"], [30]),
+    }
+    calls = []
+
+    def fetch(url, params):
+        calls.append((url, params))
+        if "/search" in url:
+            city = cities[params["name"]]
+            return {
+                "results": [
+                    {
+                        **city,
+                        "timezone": "Asia/Ho_Chi_Minh",
+                        "country": "Việt Nam",
+                        "country_code": "VN",
+                    }
+                ]
+            }
+        dates, highs = forecast_by_latitude[round(params["latitude"], 2)]
+        return {
+            "daily": {
+                "time": dates,
+                "weather_code": [0] * len(dates),
+                "temperature_2m_min": [high - 8 for high in highs],
+                "temperature_2m_max": highs,
+                "precipitation_probability_max": [0] * len(dates),
+            }
+        }
+
+    weather = WeatherService("noncommercial", fetch_json=fetch, now=lambda: now)
+    sessions = SessionStore()
+    app = create_app(
+        service=SimpleNamespace(create_session=lambda: "seven-day-weather-thread"),
+        visual_service=object(),
+        session_store=sessions,
+        weather_service=weather,
+        require_auth=False,
+    )
+    client = TestClient(app, base_url="https://localhost")
+    assert client.post("/api/session").status_code == 201
+    sessions.get(client.cookies.get(COOKIE_NAME)).current_plan = plan
+    response = client.get(
+        "/api/weather", params={"plan_id": plan.plan_id, "revision": 1}
+    )
+    assert response.status_code == 200
+    report = response.json()
+    expected = {
+        "2026-12-16": ("Hà Nội, Việt Nam", "forecast", 25),
+        "2026-12-17": ("Hà Nội, Việt Nam", "forecast", 26),
+        "2026-12-18": ("Hoa Lư (Ninh Bình), Việt Nam", "forecast", 27),
+        "2026-12-19": ("Hoa Lư (Ninh Bình), Việt Nam", "unavailable", None),
+        "2026-12-20": ("Đà Nẵng, Việt Nam", "forecast", 30),
+        "2026-12-21": ("Đà Nẵng, Việt Nam", "unavailable", None),
+        "2026-12-22": ("Đà Nẵng, Việt Nam", "unavailable", None),
+    }
+    actual = {
+        day: (
+            places[0]["location"],
+            places[0]["forecast"]["status"],
+            places[0]["forecast"].get("high_c"),
+        )
+        for day, places in report["places_by_date"].items()
+    }
+    assert actual == expected
+    assert report["days"] == {}
+    assert len(calls) == 6
+    assert all(
+        params["forecast_days"] == 16 for url, params in calls if "/forecast" in url
+    )
