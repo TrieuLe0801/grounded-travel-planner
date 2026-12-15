@@ -22,7 +22,6 @@ from grounded_travel_planner.contracts import SightseeingPlan
 # Open-Meteo Forecast API supports up to 16 daily forecast dates, including
 # the provider's current local date.
 _HORIZON = 16
-_MAX_ROUTE_CITIES = 6
 _ROUTE_SEPARATOR = re.compile(r"[;/→]|->|\s+[-–—]\s+")
 _VIETNAM = {"vietnam", "vn"}
 _DAILY_FIELDS = (
@@ -219,13 +218,18 @@ class WeatherService:
                 continue
             label = item.get("name")
             country = item.get("country")
+            expected_name = name
+            if isinstance(label, str) and item.get("country_code") == "VN":
+                # Some GeoNames labels use Latin Eth instead of Vietnamese Đ.
+                label = label.replace("Ð", "Đ").replace("ð", "đ")
+                expected_name = name.replace("Ð", "Đ").replace("ð", "đ")
             code = item.get("feature_code")
             latitude = _number(item.get("latitude"), -90, 90)
             longitude = _number(item.get("longitude"), -180, 180)
             zone = item.get("timezone")
             if (
                 not isinstance(label, str)
-                or _place_key(label) != _place_key(name)
+                or _place_key(label) != _place_key(expected_name)
                 or not isinstance(code, str)
                 or not _CITY_FEATURE.fullmatch(code)
                 or latitude is None
@@ -238,7 +242,10 @@ class WeatherService:
                     continue
                 label = "Hoa Lư (Ninh Bình)"
             point = (round(latitude, 2), round(longitude, 2), zone)
-            exact = ninh_binh or normalize("NFC", label).casefold() == name.casefold()
+            exact = (
+                ninh_binh
+                or normalize("NFC", label).casefold() == expected_name.casefold()
+            )
             if point not in matches or (exact and point not in exact_points):
                 full_label = ", ".join(
                     x for x in (label, country) if isinstance(x, str)
@@ -338,15 +345,15 @@ class WeatherService:
     ) -> dict:
         if not self.enabled:
             return {"status": "disabled", "days": {}}
-        # Spend the lookup budget on the first distinct cities visited. Keep
-        # later cities in the report rather than discarding the whole route.
+        # Try every distinct scheduled city. The worker pool and shared
+        # request budget bound work without cutting the itinerary short.
         cities = list(
             dict.fromkeys(
                 city
                 for day in range(1, day_count + 1)
                 for city in destinations.get(day, ())
             )
-        )[:_MAX_ROUTE_CITIES]
+        )
         with ThreadPoolExecutor(max_workers=3) as executor:
             reports = dict(
                 zip(
@@ -365,12 +372,7 @@ class WeatherService:
             iso = date.fromordinal(start_date.toordinal() + offset).isoformat()
             daily = []
             for city in destinations.get(offset + 1, ()):
-                report = reports.get(city)
-                if report is None:
-                    daily.append(
-                        {"location": city, "forecast": {"status": "route_limit"}}
-                    )
-                    continue
+                report = reports[city]
                 daily.append(
                     {
                         "location": report.get("location", city),

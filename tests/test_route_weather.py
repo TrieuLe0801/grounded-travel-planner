@@ -1,6 +1,7 @@
 from datetime import date, datetime, timezone
 from types import SimpleNamespace
 
+import pytest
 from fastapi.testclient import TestClient
 
 from grounded_travel_planner.contracts import SightseeingPlan
@@ -462,16 +463,33 @@ def test_explicit_route_weather_keeps_city_qualifiers():
     assert route_weather_destinations(plan) == {2: ("London, United Kingdom",)}
 
 
-def test_long_route_keeps_supported_forecasts_and_explains_city_cap():
-    cities = ("Hà Nội", "Ninh Bình", "Huế", "Đà Nẵng", "Hội An", "Cần Thơ", "Đà Lạt")
+@pytest.mark.parametrize("city_count", [7, 14])
+def test_long_route_forecasts_every_scheduled_city_and_date(city_count):
+    cities = (
+        "Hà Nội",
+        "Ninh Bình",
+        "Huế",
+        "Đà Nẵng",
+        "Hội An",
+        "Cần Thơ",
+        "Đà Lạt",
+        "Nha Trang",
+        "Quy Nhơn",
+        "Hạ Long",
+        "Hải Phòng",
+        "Cao Bằng",
+        "Hà Giang",
+        "Cà Mau",
+    )[:city_count]
     start = date(2026, 12, 16)
+    per_city = 14 // city_count
     visits = [
         (day, city, "09:00")
         for index, city in enumerate(cities)
-        for day in (2 * index + 1, 2 * index + 2)
+        for day in range(per_city * index + 1, per_city * (index + 1) + 1)
     ]
-    # The transfer day still includes the last supported city.
-    visits.append((13, "Cần Thơ", "07:00"))
+    # Include two cities on the transfer day, with the last city newly visited.
+    visits.append(((city_count - 1) * per_city + 1, cities[-2], "07:00"))
     plan = SightseeingPlan(
         plan_id="long-route",
         destination=" → ".join(cities),
@@ -512,7 +530,7 @@ def test_long_route_keeps_supported_forecasts_and_explains_city_cap():
                 "results": [
                     {
                         "id": 1571968 if city == "Hoa Lư" else 1,
-                        "name": city,
+                        "name": "Ðà Lạt" if city == "Đà Lạt" else city,
                         "feature_code": "PPLA",
                         "country_code": "VN",
                         "latitude": latitudes[city],
@@ -525,7 +543,7 @@ def test_long_route_keeps_supported_forecasts_and_explains_city_cap():
         return {
             "daily": {
                 "time": [f"2026-12-{day}" for day in range(16, 30)],
-                "temperature_2m_max": [params["latitude"]] * 14,
+                "temperature_2m_max": [params["latitude"] + i for i in range(14)],
             }
         }
 
@@ -553,16 +571,31 @@ def test_long_route_keeps_supported_forecasts_and_explains_city_cap():
     assert response.status_code == 200
     report = response.json()
     assert report["days"] == {}
-    by_day = list(report["places_by_date"].values())
-    assert len(by_day) == 14
-    assert [day[0]["forecast"]["high_c"] for day in by_day[:12]] == [
-        value for value in range(10, 16) for _ in range(2)
-    ]
-    assert [
-        (entry["location"], entry["forecast"]["status"]) for entry in by_day[12]
-    ] == [("Cần Thơ", "forecast"), ("Đà Lạt", "route_limit")]
-    assert by_day[13] == [{"location": "Đà Lạt", "forecast": {"status": "route_limit"}}]
-    assert sorted(city for kind, city in queries if kind == "geo") == sorted(labels[:6])
+    by_date = report["places_by_date"]
+    assert list(by_date) == [f"2026-12-{day}" for day in range(16, 30)]
+    expected = {}
+    for day, city, _ in sorted(visits, key=lambda stop: (stop[0], stop[2])):
+        label = "Hoa Lư" if city == "Ninh Bình" else city
+        expected.setdefault(f"2026-12-{15 + day}", []).append(
+            (label, latitudes[label] + day - 1)
+        )
+    actual = {
+        day: [(p["location"], p["forecast"]["high_c"]) for p in stops]
+        for day, stops in by_date.items()
+    }
+    assert all(
+        p["forecast"]["status"] == "forecast"
+        for stops in by_date.values()
+        for p in stops
+    )
+    assert actual == {
+        day: [
+            (location if location != "Hoa Lư" else "Hoa Lư (Ninh Bình)", high)
+            for location, high in stops
+        ]
+        for day, stops in expected.items()
+    }
+    assert sorted(city for kind, city in queries if kind == "geo") == sorted(labels)
     assert sorted(lat for kind, lat in queries if kind == "forecast") == list(
-        range(10, 16)
+        range(10, 10 + city_count)
     )

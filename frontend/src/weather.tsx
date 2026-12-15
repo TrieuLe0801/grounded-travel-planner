@@ -3,7 +3,7 @@ import { CloudSun } from "lucide-react";
 import { text, type Language, type TextMessageKey } from "./i18n";
 
 type WeatherDay =
-  | { status: "past" | "too_far" | "unavailable" | "unresolved" | "route_limit" }
+  | { status: "past" | "too_far" | "unavailable" | "unresolved" }
   | {
       status: "forecast";
       code: number | null;
@@ -84,9 +84,7 @@ export function DayWeather({ report, date, language }: {
         ? labels.weatherPast
         : forecast?.status === "too_far"
           ? labels.weatherTooFar
-          : forecast?.status === "route_limit"
-            ? labels.weatherRouteLimit
-            : labels.weatherUnknown;
+          : labels.weatherUnknown;
   const number = new Intl.NumberFormat(language, { maximumFractionDigits: 0 });
   const conditionKey = forecast?.status === "forecast" ? condition(forecast.code) : undefined;
 
