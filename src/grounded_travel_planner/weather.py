@@ -195,19 +195,19 @@ class WeatherService:
         return self._fetch(url, params)
 
     def _resolve(self, query: str) -> tuple:
-        name, separator, qualifier = query.partition(",")
-        ninh_binh = _place_key(name) == "ninhbinh" and (
-            not qualifier or _place_key(qualifier) in _VIETNAM
-        )
+        name, _, qualifier = query.partition(",")
+        key = _place_key(name)
+        vietnam_context = not qualifier or _place_key(qualifier) in _VIETNAM
+        ninh_binh = key == "ninhbinh" and vietnam_context
+        ho_chi_minh = key == "hochiminhcity" and vietnam_context
         if ninh_binh:
             # GeoNames now indexes the former Ninh Bình city centre as Hoa Lư.
-            name = "Hoa Lư"
-            query = "Hoa Lư"
-        else:
-            alias = _ALIASES.get("".join(normalize("NFKD", name.casefold()).split()))
-            if alias:
-                query = alias + separator + qualifier
-        filters = {"countryCode": "VN"} if ninh_binh else {}
+            name = query = "Hoa Lư"
+        elif ho_chi_minh:
+            # The localized name “Sài Gòn” also exists in Hong Kong. Resolve
+            # the Vietnamese alias to the canonical city before geocoding.
+            name = query = "Ho Chi Minh City"
+        filters = {"countryCode": "VN"} if ninh_binh or ho_chi_minh else {}
         candidates = self._request(
             self._geo, name=query, count=20, language="vi", **filters
         )
@@ -215,6 +215,8 @@ class WeatherService:
         exact_points = set()
         for item in candidates.get("results", []):
             if not isinstance(item, dict):
+                continue
+            if ho_chi_minh and item.get("country_code") != "VN":
                 continue
             label = item.get("name")
             country = item.get("country")

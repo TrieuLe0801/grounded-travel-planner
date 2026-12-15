@@ -270,3 +270,71 @@ def test_unaccented_search_does_not_guess_between_comparable_places(other_code):
     assert weather.for_itinerary("Ha Noi", date(2026, 12, 15), 1)["status"] == (
         "unresolved"
     )
+
+
+@pytest.mark.parametrize(
+    "destination,country,query,latitude",
+    [
+        ("Sài Gòn", "VN", "Ho Chi Minh City", 10.82302),
+        ("Sai Gon", "VN", "Ho Chi Minh City", 10.82302),
+        ("Sài Gòn, Việt Nam", "VN", "Ho Chi Minh City", 10.82302),
+        ("TP. Hồ Chí Minh", "VN", "Ho Chi Minh City", 10.82302),
+        ("Ho Chi Minh City", "VN", "Ho Chi Minh City", 10.82302),
+        ("Sài Gòn, Hong Kong", "HK", "Sài Gòn, Hong Kong", 22.38333),
+    ],
+)
+def test_saigon_weather_uses_the_intended_country(
+    destination, country, query, latitude
+):
+    vietnam = {
+        "id": 1566083,
+        "name": "Thành phố Hồ Chí Minh",
+        "country": "Việt Nam",
+        "country_code": "VN",
+        "feature_code": "PPL",
+        "latitude": 10.82302,
+        "longitude": 106.62965,
+        "timezone": "Asia/Ho_Chi_Minh",
+    }
+    hong_kong = {
+        "id": 1819050,
+        "name": "Sài Gòn",
+        "country": "Hong Kong",
+        "country_code": "HK",
+        "feature_code": "PPLA",
+        "latitude": 22.38333,
+        "longitude": 114.26667,
+        "timezone": "Asia/Hong_Kong",
+    }
+
+    def fetch(url, params):
+        if "/search" in url:
+            assert params["name"] == query
+            if country == "HK":
+                assert "countryCode" not in params
+                return {"results": [hong_kong]}
+            assert params["countryCode"] == "VN"
+            # Discard the exact-looking result even if the provider ignores the filter.
+            return {"results": [hong_kong, vietnam]}
+        assert params["latitude"] == latitude
+        return {
+            "daily": {
+                "time": ["2026-12-16"],
+                "temperature_2m_min": [25.6 if country == "VN" else 13.4],
+                "temperature_2m_max": [35.3 if country == "VN" else 20.2],
+            }
+        }
+
+    service = WeatherService(
+        "noncommercial",
+        fetch_json=fetch,
+        now=lambda: datetime(2026, 12, 15, 14, tzinfo=timezone.utc),
+    )
+    day = date(2026, 12, 16)
+    report = service.for_itinerary(destination, day, 1)
+    assert report["location"].endswith(
+        vietnam["country"] if country == "VN" else hong_kong["country"]
+    )
+    assert report["days"][day.isoformat()]["low_c"] == (
+        25.6 if country == "VN" else 13.4
+    )
