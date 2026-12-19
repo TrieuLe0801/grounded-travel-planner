@@ -2984,3 +2984,143 @@ def test_source_only_repair_keeps_valid_stops_and_never_publishes_an_unverified_
     assert response.current_plan.entries[0].start_time == good.start_time
     assert response.current_plan.entries[0].place.name == good.place.name
     assert response.current_plan.entries[1].place.name == target.place.name
+
+
+@pytest.mark.parametrize(
+    ("search_limit", "correct_city"), [(2, True), (2, False), (1, True)]
+)
+def test_confirmed_route_can_research_only_unverified_stops(search_limit, correct_city):
+    destination = "Hà Nội → Ninh Bình → Đà Nẵng → Nha Trang"
+    route = _route_plan(
+        [
+            (1, "Hà Nội", "Hồ Hoàn Kiếm"),
+            (2, "Ninh Bình", "Khu du lịch Tràng An"),
+            (3, "Ninh Bình", "Hang Múa"),
+            (4, "Đà Nẵng", "Cầu Rồng"),
+            (5, "Đà Nẵng", "Ngũ Hành Sơn"),
+            (6, "Đà Nẵng", "Bảo tàng Chăm"),
+            (7, "Nha Trang", "Hòn Chồng"),
+            (8, "Nha Trang", "Tháp Bà Po Nagar"),
+        ],
+        destination=destination,
+        day_count=8,
+    )
+    target_days = {1, 2, 4, 8}
+    bad = {
+        entry.day_index: _route_source(
+            entry.city if entry.day_index != 8 else "Huế",
+            "Trung tâm thông tin du lịch",
+            entry.day_index + 100,
+        )
+        for entry in route.entries
+        if entry.day_index in target_days
+    }
+    draft = route.model_copy(
+        update={
+            "entries": [
+                (
+                    entry.model_copy(
+                        update={
+                            "place": entry.place.model_copy(
+                                update={"source_references": [bad[entry.day_index]]}
+                            )
+                        }
+                    )
+                    if entry.day_index in bad
+                    else entry
+                )
+                for entry in route.entries
+            ]
+        }
+    )
+    patch = route
+    if not correct_city:
+        entry = route.entries[-1]
+        wrong = _route_source("Huế", entry.place.name, 200)
+        patch = route.model_copy(
+            update={
+                "entries": route.entries[:-1]
+                + [
+                    entry.model_copy(
+                        update={
+                            "place": entry.place.model_copy(
+                                update={"source_references": [wrong]}
+                            )
+                        }
+                    )
+                ]
+            }
+        )
+
+    class TwoSearches(FakeSearch):
+        def search_places(self, query, *, max_results, thread_id):
+            self.calls.append((query, max_results, thread_id))
+            return (
+                _route_search_results(draft)
+                if len(self.calls) == 1
+                else [
+                    result
+                    for entry, result in zip(
+                        patch.entries, _route_search_results(patch)
+                    )
+                    if entry.day_index in target_days
+                ]
+            )
+
+    search = TwoSearches([])
+    prompts = []
+
+    def propose(prompt, schema):
+        assert schema is PlannerProposal
+        prompts.append(prompt)
+        return PlannerProposal(plan=draft if len(prompts) == 1 else patch)
+
+    service = TravelPlannerService(
+        CoordinatorAgent(coordinator_model(IntentAction.CREATE_TRIP)),
+        PlannerAgent(ScriptedModel(propose, model_name=PLANNER_TEST_MODEL)),
+        ChatAgent(chat_model()),
+        search=search,
+        config=RuntimeConfig(search_call_limit=search_limit),
+    )
+    response = service.handle_turn(
+        thread_id="confirmed-route-targeted-source-research",
+        message="Tạo lịch trình tham quan theo phân bổ đã xác nhận.",
+        request=TripRequest(
+            destination=destination,
+            start_date=date(2026, 12, 19),
+            day_count=8,
+            route_stops=[
+                {"location": "Hà Nội", "days": 1},
+                {"location": "Ninh Bình", "days": 2},
+                {"location": "Đà Nẵng", "days": 3},
+                {"location": "Nha Trang", "days": 2},
+            ],
+        ),
+    )
+    assert response.search_calls == len(search.calls) == search_limit
+    assert response.repair_attempts == 1
+    if search_limit == 2:
+        repair_query = search.calls[1][0]
+        for entry in route.entries:
+            assert (entry.place.name in repair_query) == (
+                entry.day_index in target_days
+            )
+            if entry.day_index in target_days:
+                assert f"{entry.place.name} ({entry.city})" in repair_query
+    if search_limit == 1 or not correct_city:
+        assert response.status is ResponseStatus.REJECTED
+        assert response.current_plan is None
+        return
+    assert response.status is ResponseStatus.COMMITTED
+    for actual, original in zip(response.current_plan.entries, route.entries):
+        assert (actual.id, actual.city, actual.day_index, actual.start_time) == (
+            original.id,
+            original.city,
+            original.day_index,
+            original.start_time,
+        )
+        assert actual.place.name == original.place.name
+        assert (
+            actual.place.source_references[0].url
+            == original.place.source_references[0].url
+        )

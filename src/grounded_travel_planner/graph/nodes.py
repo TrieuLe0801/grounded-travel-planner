@@ -23,6 +23,7 @@ from grounded_travel_planner.policies.input_validation import validate_trip_requ
 from grounded_travel_planner.policies.plan_commit import (
     prune_route_sources,
     supplemental_route_locations,
+    supplemental_route_source_query,
     validate_candidate,
 )
 from grounded_travel_planner.providers import (
@@ -470,6 +471,37 @@ class GraphNodes:
                     issue.code == "route_source_mismatch" and issue.entry_id
                     for issue in issues
                 ):
+                    if (
+                        intent.action is IntentAction.CREATE_TRIP
+                        and search_calls < self.config.search_call_limit
+                        and step + 2 <= self.config.graph_step_limit
+                        and (
+                            query := supplemental_route_source_query(candidate, issues)
+                        )
+                    ):
+                        research = self.search_tools(
+                            {
+                                **state,
+                                "graph_steps": step,
+                                "search_request": TavilyToolRequest(
+                                    owner="planner", query=query, max_results=8
+                                ),
+                            }
+                        )
+                        step = research["graph_steps"]
+                        search_calls = research.get("search_calls", search_calls)
+                        returned = {
+                            str(source.url).rstrip("/"): source for source in sources
+                        }
+                        for source in research.get("planner_search_sources", []):
+                            # Keep original provenance for previously returned URLs.
+                            returned.setdefault(str(source.url).rstrip("/"), source)
+                        candidate = candidate.model_copy(
+                            update={
+                                "returned_sources": list(returned.values()),
+                                "returned_source_urls": set(returned),
+                            }
+                        )
                     candidate = self.planner.repair_route_sources(
                         candidate,
                         request,

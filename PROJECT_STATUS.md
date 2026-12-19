@@ -1,12 +1,17 @@
 # Project Status
 
-Last updated: 2026-12-14
+Last updated: 2026-12-19
 
 ## Current product
 
 Active scope is the city/place sightseeing planner in the [charter](docs/project-charter.md) and [implementation plan](docs/implementation-plan.md). React frontend and Python HTTP adapter are supported UI. Streamlit was removed on 2026-11-30. Visitors can create a limited session-only preview before sign-in; saved tours and account-owned features require verified access. Live plans and conversations remain session-only; explicitly saved validated tours use owner-scoped storage (ADRs 0014–0016, 0021, 0025).
 
 ## Recent delivery
+
+- 2026-12-19: If a new multi-city itinerary fails only source verification,
+  use the remaining shared search call for named stops and cities lacking
+  evidence. Keep the existing source requirements, itinerary allocation and
+  single repair limit. If evidence is still insufficient, do not apply the plan.
 
 - 2026-12-15: Keep matching returned citations and discard unrelated returned
   links when an attraction has independent support. If no retained source

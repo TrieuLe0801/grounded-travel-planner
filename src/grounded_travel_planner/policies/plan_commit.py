@@ -242,6 +242,32 @@ def supplemental_route_locations(
     ]
 
 
+def supplemental_route_source_query(
+    candidate: PlanCandidate, issues: Sequence[ValidationIssue]
+) -> str | None:
+    """Search only for unverified stops with no usable evidence already returned."""
+
+    target_ids = {issue.entry_id for issue in issues}
+    places = dict.fromkeys(
+        (entry.place.name, entry.city)
+        for entry in candidate.plan.entries
+        if entry.id in target_ids
+        and entry.city
+        and not any(
+            _source_supports_stop(source, entry.city, entry.place.name)
+            for source in candidate.returned_sources
+        )
+    )
+    prefix = "Official visitor information: "
+    query = prefix
+    for name, city in places:
+        item = f"{name} ({city})"
+        addition = ("; " if query != prefix else "") + item
+        if len(query) + len(addition) <= 400:
+            query += addition
+    return query if query != prefix else None
+
+
 def _validate_route_city_coverage(
     request: TripRequest | None,
     plan: SightseeingPlan,
