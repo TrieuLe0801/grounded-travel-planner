@@ -2726,6 +2726,18 @@ def test_add_landscape_category_accepts_sourced_named_location() -> None:
             "Điểm đến tại Hà Nội",
             "Phố đường tàu Hà Nội là một địa điểm tham quan.",
         ),
+        (
+            "Chùa Long Sơn",
+            "Nha Trang",
+            "Nha Trang | Vietnam Tourism",
+            "Long Sơn Pagoda is a sight to see.",
+        ),
+        (
+            "Chùa Long Sơn",
+            "Nha Trang",
+            "Long Son Pagoda, Nha Trang",
+            "",
+        ),
     ],
 )
 def test_route_source_matches_scoped_vietnamese_and_english_place_aliases(
@@ -2771,6 +2783,9 @@ def test_route_source_matches_scoped_vietnamese_and_english_place_aliases(
             "Guide to Hue",
             "Mua Cave is an attraction.",
         ),
+        ("Chùa Long Sơn", "Nha Trang", "Other city guide", "Long Son Pagoda."),
+        ("Chùa Long Sơn", "Nha Trang", "Nha Trang guide", "Long Son is a district."),
+        ("Chùa Long Sơn", "Huế", "Guide to Hue", "Long Son Pagoda."),
     ],
 )
 def test_route_source_alias_does_not_accept_a_different_place_or_city(
@@ -3179,12 +3194,30 @@ def test_nine_day_confirmed_route_prioritizes_the_empty_day_and_keeps_verified_s
             (5, "Đà Nẵng", "Ngũ Hành Sơn"),
             (6, "Đà Nẵng", "Bảo tàng Chăm"),
             (7, "Nha Trang", "Hòn Chồng"),
-            (8, "Nha Trang", "Chùa Long Sơn"),
-            (9, "Nha Trang", "Viện Hải dương học"),
+            (8, "Nha Trang", "Viện Hải dương học"),
+            (9, "Nha Trang", "Chùa Long Sơn"),
         ],
         destination=destination,
         day_count=9,
     )
+    # Replay the real source returned for day 9. The source uses the English
+    # attraction name and identifies the city in the title, not the excerpt.
+    last = route.entries[-1]
+    long_son = SourceReference.model_validate(
+        {
+            **last.place.source_references[0].model_dump(),
+            "provider": "brave",
+            "title": "Nha Trang | Vietnam Tourism",
+            "snippet": "Long Sơn Pagoda is a sight to see.",
+            "url": "https://vietnam.travel/places-to-go/central-vietnam/nha-trang",
+        }
+    )
+    last = last.model_copy(
+        update={
+            "place": last.place.model_copy(update={"source_references": [long_son]})
+        }
+    )
+    route = route.model_copy(update={"entries": [*route.entries[:-1], last]})
     hanoi, *verified = route.entries
     if hanoi_source == "wrong-city":
         wrong = _route_source("Huế", hanoi.place.name, 100)
@@ -3280,6 +3313,9 @@ def test_nine_day_confirmed_route_prioritizes_the_empty_day_and_keeps_verified_s
             (e.day_index, e.id, e.city, e.start_time, e.place.name)
             for e in route.entries
         ]
+        day_nine = response.current_plan.entries[-1]
+        assert day_nine.day_index == 9
+        assert str(day_nine.place.source_references[0].url) == str(long_son.url)
     else:
         assert response.status is ResponseStatus.REJECTED
         assert response.current_plan is None

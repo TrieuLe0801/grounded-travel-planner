@@ -148,6 +148,7 @@ _STOP_ALIASES = {
     ),
     "da nang": (frozenset({"cau rong", "dragon bridge"}),),
     "nha trang": (
+        frozenset({"chua long son", "long son pagoda"}),
         frozenset(
             {
                 "thap ba po nagar",
