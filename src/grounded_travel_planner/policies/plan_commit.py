@@ -11,6 +11,7 @@ from grounded_travel_planner.contracts import (
     IntentAction,
     PlanCandidate,
     PlanChangeIntent,
+    ScheduleEntry,
     SightseeingPlan,
     SourceReference,
     TripRequest,
@@ -266,12 +267,104 @@ def supplemental_route_locations(
     ]
 
 
+def missing_confirmed_route_locations(
+    request: TripRequest, issues: Sequence[ValidationIssue]
+) -> list[str]:
+    """Search the confirmed cities for empty days before optional stops."""
+
+    by_day = confirmed_day_locations(request)
+    return list(
+        dict.fromkeys(
+            by_day[day] for day in missing_itinerary_days(issues) if day in by_day
+        )
+    )
+
+
+def preserve_grounded_days(
+    draft: PlanCandidate,
+    repaired: PlanCandidate,
+    issues: Sequence[ValidationIssue],
+    request: TripRequest,
+    intent: PlanChangeIntent,
+) -> PlanCandidate:
+    """Keep grounded draft stops; let the repair fill gaps, not rewrite them."""
+
+    if any(
+        issue.code
+        not in {
+            "itinerary_day_missing",
+            "itinerary_city_missing",
+            "confirmed_route_day_mismatch",
+            "route_source_mismatch",
+        }
+        or (issue.code == "itinerary_city_missing" and issue.entry_id is not None)
+        for issue in issues
+    ):
+        return repaired
+
+    invalid = {
+        issue.entry_id for issue in issues if issue.code == "route_source_mismatch"
+    }
+    by_day = confirmed_day_locations(request)
+    kept = [
+        entry
+        for entry in draft.plan.entries
+        if entry.id not in invalid
+        and location_key(entry.city or "")
+        == location_key(by_day.get(entry.day_index, ""))
+        and entry.day_index in by_day
+    ]
+    covered = {entry.day_index for entry in kept}
+    patches = {entry.id: entry for entry in repaired.plan.entries}
+
+    def explicitly_requested(entry: ScheduleEntry) -> bool:
+        label = location_key(entry.place.name)
+        return bool(label) and (
+            f" {label} " in f" {location_key(intent.user_message)} "
+            or label in {location_key(part) for part in route_request_parts(request)}
+        )
+
+    for original in draft.plan.entries:
+        if original.id not in invalid or not explicitly_requested(original):
+            continue
+        # Never silently remove or rename a named requirement to make a day pass.
+        patch = patches.get(original.id)
+        if (
+            patch is not None
+            and patch.day_index == original.day_index
+            and patch.city == original.city
+            and location_key(patch.place.name) == location_key(original.place.name)
+        ):
+            kept.append(original.model_copy(update={"place": patch.place}))
+        else:
+            kept.append(original)
+
+    required_ids = {entry.id for entry in kept}
+    additions = [
+        entry
+        for entry in repaired.plan.entries
+        if entry.day_index not in covered and entry.id not in required_ids
+    ]
+    plan = SightseeingPlan.model_validate(
+        {
+            **repaired.plan.model_dump(),
+            "entries": sorted(
+                [*kept, *additions],
+                key=lambda entry: (entry.day_index, entry.start_time, entry.id),
+            ),
+        }
+    )
+    return repaired.model_copy(update={"plan": plan})
+
+
 def supplemental_route_source_query(
     candidate: PlanCandidate,
     issues: Sequence[ValidationIssue],
     missing_locations: Sequence[str] = (),
+    *,
+    coverage_only: bool = False,
 ) -> str | None:
-    """Build one bounded query for missing days and stops lacking evidence."""
+    """Build one bounded query, without mixing stops into a coverage search."""
 
     target_ids = {
         issue.entry_id for issue in issues if issue.code == "route_source_mismatch"
@@ -286,9 +379,15 @@ def supplemental_route_source_query(
             for source in candidate.returned_sources
         )
     )
-    prefix = "Official visitor information: "
+    prefix = (
+        "Official visitor guides and named sightseeing attractions: "
+        if coverage_only
+        else "Official visitor information: "
+    )
     query = prefix
-    targets = [*missing_locations, *(f"{name} ({city})" for name, city in places)]
+    targets = list(missing_locations)
+    if not coverage_only:
+        targets.extend(f"{name} ({city})" for name, city in places)
     for item in targets:
         addition = ("; " if query != prefix else "") + item
         if len(query) + len(addition) <= 400:

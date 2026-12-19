@@ -7,6 +7,7 @@ import hmac
 import json
 import logging
 import os
+import re
 import secrets
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
@@ -416,12 +417,46 @@ def _response_payload(
     if response is None:
         return None
     payload = response.model_dump(mode="json")
+    missing_days = {
+        match[1]
+        for issue in response.validation_issues
+        if issue.code == "itinerary_day_missing"
+        if (
+            match := re.fullmatch(
+                r"Day (\d+) has no grounded itinerary stop\.", issue.message
+            )
+        )
+    }
+    located_missing_days = {
+        match[1]: match[2]
+        for issue in response.validation_issues
+        if issue.code == "confirmed_route_day_mismatch"
+        if (
+            match := re.fullmatch(
+                r"Day (\d+) must contain sourced stops in (.+)\.", issue.message
+            )
+        )
+        and match[1] in missing_days
+    }
+    # Present one actionable, city-specific warning for a missing day. Keep
+    # the complete issue list on the domain response and in production traces.
+    redundant = {
+        ("itinerary_day_missing", f"Day {day} has no grounded itinerary stop.")
+        for day in located_missing_days
+    } | {
+        (
+            "itinerary_city_missing",
+            f"The itinerary does not represent requested destination/place {city}.",
+        )
+        for city in located_missing_days.values()
+    }
     payload["validation_issues"] = [
         {
             **issue.model_dump(mode="json"),
             "message": localized_issue_message(issue.code, issue.message, language),
         }
         for issue in response.validation_issues
+        if (issue.code, issue.message) not in redundant
     ]
     return payload
 

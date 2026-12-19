@@ -94,6 +94,19 @@ def authored_content_language_instruction(language: Language) -> str:
 
 def localized_issue_message(code: str, message: str, language: Language) -> str:
     """Translate stable codes, while preserving dynamic evidence verbatim."""
+    if language == "vi" and code == "itinerary_city_missing":
+        destination = re.fullmatch(
+            r"The itinerary does not represent requested destination/place (.+)\.",
+            message,
+        )
+        if destination:
+            return f"Lịch trình chưa có điểm tại {destination[1]}."
+        stop = re.fullmatch(
+            r"(.+) must map to a requested route city or exact requested place\.",
+            message,
+        )
+        if stop:
+            return f"{stop[1]} không thuộc thành phố hoặc địa điểm đã yêu cầu."
     if language == "vi" and code == "confirmed_route_day_mismatch":
         day = re.fullmatch(r"Day (\d+) must contain sourced stops in (.+)\.", message)
         if day:
