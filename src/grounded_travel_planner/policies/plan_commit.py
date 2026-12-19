@@ -11,7 +11,6 @@ from grounded_travel_planner.contracts import (
     IntentAction,
     PlanCandidate,
     PlanChangeIntent,
-    ScheduleEntry,
     SightseeingPlan,
     SourceReference,
     TripRequest,
@@ -171,24 +170,6 @@ _FEATURE_TYPES = (
     (("ho",), "lake"),
     (("thac",), "waterfall"),
 )
-_CITY_CLAIM = re.compile(
-    r" (?:is (?:located |situated )?in|stands in|nam o|toa lac tai) "
-)
-_DIRECT_CITY = re.compile(r"^(?:in|o|tai) (.+)$")
-_AMBIGUOUS_EVIDENCE = re.compile(
-    r" (?:not in|may refer to|can refer to|co the chi|khong (?:nam |toa lac )?(?:o|tai)) "
-)
-_BUSINESS_TYPES = (
-    "khach san",
-    "nha hang",
-    "hotel",
-    "resort",
-    "restaurant",
-    "cafe",
-    "spa",
-    "gift shop",
-    "homestay",
-)
 
 
 def _stop_labels(stop: str, city_names: tuple[str, ...]) -> tuple[str, ...]:
@@ -229,177 +210,89 @@ def _stop_labels(stop: str, city_names: tuple[str, ...]) -> tuple[str, ...]:
             word.isalpha() and len(word) >= 2 for word in words
         ):
             labels.update((f"{core} {en}", *(f"{vi} {core}" for vi in vi_names)))
-    # Try whole, longest phrases first. The user's normalized label wins a
-    # tie within the same kind of evidence.
     return (label, *sorted(labels - {label}, key=lambda item: (-len(item), item)))
 
 
-def _route_source_rank(
-    source: SourceReference, city: str, stop: str
-) -> tuple[int, bool]:
-    """Rank evidence already returned by search; zero means unverified."""
-    city_key = location_key(city)
-    if not city_key:
-        return (0, False)
-    city_names = _CITY_NAME_KEYS.get(city_key, (city_key,))
-    labels = _stop_labels(stop, city_names)
+def _lexical_source_score(
+    source: SourceReference, city_names: tuple[str, ...], labels: tuple[str, ...]
+) -> tuple[bool, bool, bool, bool, int]:
+    """Prefer whole-name matches, then city context, title and token overlap."""
     if not labels:
-        return (0, False)
-
-    def leads_with(value: str, phrase: str) -> bool:
-        return value == phrase or value.startswith(f"{phrase} ")
-
-    def mentions_city(value: str) -> bool:
-        return any(f" {name} " in f" {value} " for name in city_names)
-
-    def check_claim(value: str) -> bool:
-        return any(leads_with(value, name) for name in city_names)
-
-    def excerpt_rank(value: str, strength: int, *, city_guide: bool = False):
-        if _AMBIGUOUS_EVIDENCE.search(f" {value} "):
-            return (0, False)
-        best = (0, False)
-        for label in labels:
-            for occurrence in re.finditer(rf"(?<!\w){re.escape(label)}(?!\w)", value):
-                before = value[: occurrence.start()].strip()
-                after = value[occurrence.end() :].strip()
-                if any(
-                    before == kind
-                    or before.endswith(f" {kind}")
-                    or leads_with(after, kind)
-                    for kind in _BUSINESS_TYPES
-                ):
-                    continue
-                direct = _DIRECT_CITY.match(after)
-                claims = _CITY_CLAIM.split(f" {after} ")[1:]
-                if direct:
-                    claims.append(direct[1])
-                if any(not check_claim(claim.strip()) for claim in claims):
-                    continue
-                if mentions_city(value):
-                    best = max(best, (strength, label == labels[0]))
-                elif before in ("", "the") and (
-                    city_guide
-                    or (
-                        scoped_guide
-                        and any(
-                            label in group
-                            for group in _STOP_ALIASES.get(city_names[0], ())
-                        )
-                    )
-                ):
-                    best = max(best, (1, label == labels[0]))
-        return best
-
-    def normalize_excerpt(value: str) -> str:
-        return location_key(re.sub(r"[’']s\b", "", value, flags=re.IGNORECASE))
-
-    title = normalize_excerpt(source.title)
-    heading = location_key(re.split(r"[|:–—]", source.title, maxsplit=1)[0])
-    city_guide = heading in city_names
-    scoped_guide = any(
-        any(
-            heading == f"{prefix} {name}"
-            for prefix in (
-                "guide to",
-                "travel in",
-                "attractions in",
-                "visitor attractions in",
-                "things to do in",
-                "diem den tai",
+        return (False, False, False, False, 0)
+    parts = [
+        (True, source.title),
+        *(
+            (False, part)
+            for part in re.split(r"[\r\n]+|(?<=[.!?])\s+", source.snippet or "")
+        ),
+    ]
+    label_tokens = [set(label.split()) for label in labels]
+    city_header = location_key(re.split(r"[|:–—]", source.title, maxsplit=1)[0])
+    city_led = bool(city_header) and city_header in city_names
+    scores = []
+    for title, part in parts:
+        text = location_key(re.sub(r"[’']s\b", "", part, flags=re.IGNORECASE))
+        spaced = f" {text} "
+        full_match = any(f" {label} " in spaced for label in labels)
+        city_match = any(name and f" {name} " in spaced for name in city_names)
+        words = set(text.split())
+        overlap = max(len(tokens & words) for tokens in label_tokens)
+        scores.append(
+            (
+                full_match,
+                city_match and overlap > 0,
+                city_led and full_match,
+                title and overlap > 0,
+                overlap,
             )
         )
-        for name in city_names
-    )
-    best = excerpt_rank(title, 3)
-    for part in re.split(r"[\r\n]+|(?<=[.!?])\s+", source.snippet or ""):
-        best = max(
-            best, excerpt_rank(normalize_excerpt(part), 2, city_guide=city_guide)
-        )
-    return best
+    return max(scores)
 
 
-def _source_supports_stop(source: SourceReference, city: str, stop: str) -> bool:
-    return _route_source_rank(source, city, stop)[0] > 0
-
-
-def prune_route_sources(
+def rank_route_sources(
     candidate: PlanCandidate | None,
     request: TripRequest | None,
     current_plan: SightseeingPlan | None = None,
-    *,
-    rebind_missing: bool = False,
 ) -> PlanCandidate | None:
-    """Repair returned citations without weakening the route commit gate."""
-
+    """Reorder existing citations only; lexical scores never reject a stop."""
     if candidate is None or request is None or len(route_request_parts(request)) < 2:
         return candidate
 
     returned = {
         str(source.url).rstrip("/"): source for source in candidate.returned_sources
     }
-    allowed = {url.rstrip("/") for url in candidate.returned_source_urls}
     previous = (
         {entry.id: entry for entry in current_plan.entries} if current_plan else {}
     )
     entries = []
     for entry in candidate.plan.entries:
-        place = entry.place
-        refs = place.source_references
+        refs = entry.place.source_references
         urls = [str(ref.url).rstrip("/") for ref in refs]
-        # Preserve unchanged committed entries, and never mask invented URLs.
-        if previous.get(entry.id) == entry or any(
-            url not in allowed or url not in returned for url in urls
+        # Use provider evidence for ranking, not model-authored reference text.
+        # Leave missing provenance visible to the existing URL validator.
+        if (
+            len(refs) < 2
+            or previous.get(entry.id) == entry
+            or any(url not in returned for url in urls)
         ):
             entries.append(entry)
             continue
 
-        city = entry.city or ""
+        city = location_key(entry.city or "")
+        city_names = _CITY_NAME_KEYS.get(city, (city,))
+        labels = _stop_labels(entry.place.name, city_names)
         scores = {
-            url: _route_source_rank(returned[url], city, place.name) for url in urls
+            url: _lexical_source_score(returned[url], city_names, labels)
+            for url in urls
         }
-        # Stable sort retains the caller's order for equally supported refs.
-        kept_urls = sorted(
-            (url for url in urls if scores[url][0]),
-            key=scores.__getitem__,
-            reverse=True,
+        ranked = sorted(
+            refs, key=lambda ref: scores[str(ref.url).rstrip("/")], reverse=True
         )
-        rebound = False
-        if not kept_urls and rebind_missing and urls:
-            candidates = [
-                (_route_source_rank(source, city, place.name), url)
-                for url, source in returned.items()
-                if url in allowed
-            ]
-            eligible = [(score, url) for score, url in candidates if score[0]]
-            if eligible:
-                # Use the strongest verified alternative; leave tied evidence
-                # to the existing bounded repair rather than guessing.
-                best_score = max(score for score, _ in eligible)
-                best = [url for score, url in eligible if score == best_score]
-                if len(best) == 1:
-                    kept_urls = best
-                    rebound = True
-        if not kept_urls or (not rebound and kept_urls == urls):
+        if refs == ranked:
             entries.append(entry)
             continue
-
-        if not rebound and len(kept_urls) == len(urls):
-            # Reordering should not rewrite citation metadata or opening hours.
-            ordered_refs = sorted(
-                refs, key=lambda ref: scores[str(ref.url).rstrip("/")], reverse=True
-            )
-            place = place.model_copy(update={"source_references": ordered_refs})
-            entries.append(entry.model_copy(update={"place": place}))
-            continue
-
-        matched = [returned[url] for url in kept_urls]
-        updates = {"source_references": matched}
-        if rebound or not any(source.supports_opening_hours for source in matched):
-            updates.update(opening_hours="unverified", opening_hours_verified=False)
-        entries.append(
-            entry.model_copy(update={"place": place.model_copy(update=updates)})
-        )
+        place = entry.place.model_copy(update={"source_references": ranked})
+        entries.append(entry.model_copy(update={"place": place}))
 
     if entries == candidate.plan.entries:
         return candidate
@@ -448,7 +341,6 @@ def preserve_grounded_days(
     repaired: PlanCandidate,
     issues: Sequence[ValidationIssue],
     request: TripRequest,
-    intent: PlanChangeIntent,
 ) -> PlanCandidate:
     """Keep grounded draft stops; let the repair fill gaps, not rewrite them."""
 
@@ -458,50 +350,21 @@ def preserve_grounded_days(
             "itinerary_day_missing",
             "itinerary_city_missing",
             "confirmed_route_day_mismatch",
-            "route_source_mismatch",
         }
         or (issue.code == "itinerary_city_missing" and issue.entry_id is not None)
         for issue in issues
     ):
         return repaired
 
-    invalid = {
-        issue.entry_id for issue in issues if issue.code == "route_source_mismatch"
-    }
     by_day = confirmed_day_locations(request)
     kept = [
         entry
         for entry in draft.plan.entries
-        if entry.id not in invalid
-        and location_key(entry.city or "")
+        if location_key(entry.city or "")
         == location_key(by_day.get(entry.day_index, ""))
         and entry.day_index in by_day
     ]
     covered = {entry.day_index for entry in kept}
-    patches = {entry.id: entry for entry in repaired.plan.entries}
-
-    def explicitly_requested(entry: ScheduleEntry) -> bool:
-        label = location_key(entry.place.name)
-        return bool(label) and (
-            f" {label} " in f" {location_key(intent.user_message)} "
-            or label in {location_key(part) for part in route_request_parts(request)}
-        )
-
-    for original in draft.plan.entries:
-        if original.id not in invalid or not explicitly_requested(original):
-            continue
-        # Never silently remove or rename a named requirement to make a day pass.
-        patch = patches.get(original.id)
-        if (
-            patch is not None
-            and patch.day_index == original.day_index
-            and patch.city == original.city
-            and location_key(patch.place.name) == location_key(original.place.name)
-        ):
-            kept.append(original.model_copy(update={"place": patch.place}))
-        else:
-            kept.append(original)
-
     required_ids = {entry.id for entry in kept}
     additions = [
         entry
@@ -521,37 +384,19 @@ def preserve_grounded_days(
 
 
 def supplemental_route_source_query(
-    candidate: PlanCandidate,
-    issues: Sequence[ValidationIssue],
     missing_locations: Sequence[str] = (),
     *,
     coverage_only: bool = False,
 ) -> str | None:
-    """Build one bounded query, without mixing stops into a coverage search."""
+    """Build one bounded query for cities with missing itinerary coverage."""
 
-    target_ids = {
-        issue.entry_id for issue in issues if issue.code == "route_source_mismatch"
-    }
-    places = dict.fromkeys(
-        (entry.place.name, entry.city)
-        for entry in candidate.plan.entries
-        if entry.id in target_ids
-        and entry.city
-        and not any(
-            _source_supports_stop(source, entry.city, entry.place.name)
-            for source in candidate.returned_sources
-        )
-    )
     prefix = (
         "Official visitor guides and named sightseeing attractions: "
         if coverage_only
         else "Official visitor information: "
     )
     query = prefix
-    targets = list(missing_locations)
-    if not coverage_only:
-        targets.extend(f"{name} ({city})" for name, city in places)
-    for item in targets:
+    for item in missing_locations:
         addition = ("; " if query != prefix else "") + item
         if len(query) + len(addition) <= 400:
             query += addition
@@ -563,7 +408,6 @@ def _validate_route_city_coverage(
     plan: SightseeingPlan,
     *,
     intent: PlanChangeIntent | None,
-    candidate: PlanCandidate,
 ) -> list[ValidationIssue]:
     if request is None:
         return []
@@ -573,9 +417,6 @@ def _validate_route_city_coverage(
         return []
 
     issues: list[ValidationIssue] = []
-    returned_sources = {
-        str(source.url).rstrip("/"): source for source in candidate.returned_sources
-    }
     ordered_entries = sorted(
         plan.entries,
         key=lambda item: (item.day_index, item.start_time, item.end_time, item.id),
@@ -631,21 +472,6 @@ def _validate_route_city_coverage(
             city_route_positions[city_route_index].append(position)
         if place_route_index is not None:
             route_positions[place_route_index].append(position)
-        if any(
-            (actual := returned_sources.get(str(reference.url).rstrip("/"))) is None
-            or not _source_supports_stop(actual, city, entry.place.name)
-            for reference in entry.place.source_references
-        ):
-            issues.append(
-                ValidationIssue(
-                    code="route_source_mismatch",
-                    message=(
-                        f"Day {entry.day_index}: {entry.place.name} has an unsupported "
-                        f"citation for this stop in {city}."
-                    ),
-                    entry_id=entry.id,
-                )
-            )
 
     for index, route_part in enumerate(route_parts):
         if not route_positions[index]:
@@ -787,8 +613,6 @@ def validate_candidate(
     issues.extend(validate_schedule(plan))
     issues.extend(validate_sources(plan, candidate.returned_source_urls))
     issues.extend(_validate_create_trip_day_coverage(intent, plan))
-    issues.extend(
-        _validate_route_city_coverage(request, plan, intent=intent, candidate=candidate)
-    )
+    issues.extend(_validate_route_city_coverage(request, plan, intent=intent))
     issues.extend(validate_requested_change(intent, current_plan, plan))
     return issues
