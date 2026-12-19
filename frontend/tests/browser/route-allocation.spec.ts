@@ -100,11 +100,10 @@ const previousPlan = {
 };
 const failedDays = [1, 2, 4, 8];
 const sourceIssues = failedDays.map((day) => ({
-  code: "route_source_mismatch",
-  entry_id: `fixture-stop-${day}`,
-  message: `Ngày ${day}: nguồn chưa xác nhận ${stops[day - 1][1]} (${stops[day - 1][0]}).`,
+  code: "itinerary_day_missing",
+  message: `Ngày ${day}: chưa có điểm tham quan có nguồn.`,
 }));
-const rejection = "Chưa xác minh được nguồn cho các điểm bên dưới. Lịch trình chưa được áp dụng.";
+const rejection = "Chưa tạo được lịch trình đủ nguồn cho các ngày bên dưới. Lịch trình hiện tại được giữ nguyên.";
 
 for (const [dayCount, rejected] of [[8, false], [8, true], [9, false], [9, true]] as const) {
   const longRoute = dayCount === 9;
@@ -114,7 +113,7 @@ for (const [dayCount, rejected] of [[8, false], [8, true], [9, false], [9, true]
     ...fixturePlan,
     day_count: dayCount,
     route_stops: routeStops,
-    entries: longRoute ? [...fixturePlan.entries, {
+    entries: (longRoute ? [...fixturePlan.entries, {
       ...fixturePlan.entries[7],
       id: "fixture-stop-9",
       day_index: 9,
@@ -123,7 +122,16 @@ for (const [dayCount, rejected] of [[8, false], [8, true], [9, false], [9, true]
         name: tripStops[8][1],
         source_references: [{ title: tripStops[8][2], url: "https://citedtrip-fixture.example/9" }],
       },
-    }] : fixturePlan.entries,
+    }] : fixturePlan.entries).map((entry) => entry.day_index === 4 ? {
+      ...entry,
+      place: {
+        ...entry.place,
+        source_references: [...entry.place.source_references, {
+          title: "Hướng dẫn du lịch chung",
+          url: "https://citedtrip-fixture.example/general",
+        }],
+      },
+    } : entry),
   };
   const issues = longRoute ? [{
     code: "confirmed_route_day_mismatch",
@@ -136,7 +144,7 @@ for (const [dayCount, rejected] of [[8, false], [8, true], [9, false], [9, true]
     await page.clock.setFixedTime(new Date("2026-12-19T12:00:00Z"));
     const duplicateKeys: string[] = [];
     page.on("console", (message) => {
-      if (/same key.*route_source_mismatch/.test(message.text())) duplicateKeys.push(message.text());
+      if (/same key.*itinerary_day_missing/.test(message.text())) duplicateKeys.push(message.text());
     });
 
     let phase: "idle" | "queued" | "done" = "idle";
@@ -215,6 +223,10 @@ for (const [dayCount, rejected] of [[8, false], [8, true], [9, false], [9, true]
         await expect(day.getByRole("link", { name: title, exact: true })).toHaveAttribute(
           "href", `https://citedtrip-fixture.example/${index + 1}`,
         );
+        if (index === 3) {
+          await expect(day.getByRole("link", { name: new RegExp(`${title}|Hướng dẫn du lịch chung`) }))
+            .toHaveText([title, "Hướng dẫn du lịch chung"]);
+        }
       }
     }
   });

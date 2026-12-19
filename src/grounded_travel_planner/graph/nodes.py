@@ -23,7 +23,7 @@ from grounded_travel_planner.policies.input_validation import validate_trip_requ
 from grounded_travel_planner.policies.plan_commit import (
     missing_confirmed_route_locations,
     preserve_grounded_days,
-    prune_route_sources,
+    rank_route_sources,
     supplemental_route_locations,
     supplemental_route_source_query,
     validate_candidate,
@@ -428,12 +428,7 @@ class GraphNodes:
         intent = decision.intent if decision else None
         request = state.get("request")
         current_plan = state.get("current_plan")
-        rebind_missing = (
-            intent is not None and intent.action is IntentAction.CREATE_TRIP
-        )
-        candidate = prune_route_sources(
-            state.get("candidate"), request, current_plan, rebind_missing=rebind_missing
-        )
+        candidate = rank_route_sources(state.get("candidate"), request, current_plan)
         issues = validate_candidate(
             candidate, request, intent=intent, current_plan=current_plan
         )
@@ -465,7 +460,7 @@ class GraphNodes:
                 ):
                     locations = supplemental_route_locations(request, issues, sources)
                 query = supplemental_route_source_query(
-                    candidate, issues, locations, coverage_only=bool(priority)
+                    locations, coverage_only=bool(priority)
                 )
                 if query:
                     research = self.search_tools(
@@ -493,37 +488,22 @@ class GraphNodes:
                         }
                     )
             try:
-                if request is not None and all(
-                    issue.code == "route_source_mismatch" and issue.entry_id
-                    for issue in issues
-                ):
-                    candidate = self.planner.repair_route_sources(
-                        candidate,
-                        request,
-                        intent=intent,
-                        issues=issues,
-                        metadata=_metadata(state, self.planner.role),
-                        language=state.get("language", "vi"),
-                    )
-                else:
-                    draft = candidate
-                    candidate = self.planner.propose(
-                        intent=intent,
-                        request=request,
-                        current_plan=current_plan,
-                        metadata=_metadata(state, self.planner.role),
-                        session_summary=state.get("session_summary", ""),
-                        repair_issues=issues,
-                        retained_sources=sources,
-                        language=state.get("language", "vi"),
-                    )
-                    if priority and request is not None:
-                        candidate = preserve_grounded_days(
-                            draft, candidate, issues, request, intent
-                        )
-                candidate = prune_route_sources(
-                    candidate, request, current_plan, rebind_missing=rebind_missing
+                draft = candidate
+                candidate = self.planner.propose(
+                    intent=intent,
+                    request=request,
+                    current_plan=current_plan,
+                    metadata=_metadata(state, self.planner.role),
+                    session_summary=state.get("session_summary", ""),
+                    repair_issues=issues,
+                    retained_sources=sources,
+                    language=state.get("language", "vi"),
                 )
+                if priority and request is not None:
+                    candidate = preserve_grounded_days(
+                        draft, candidate, issues, request
+                    )
+                candidate = rank_route_sources(candidate, request, current_plan)
                 issues = validate_candidate(
                     candidate, request, intent=intent, current_plan=current_plan
                 )
@@ -572,12 +552,7 @@ class GraphNodes:
                 ),
             )
         incomplete_trip = any(issue.code == "itinerary_day_missing" for issue in issues)
-        unverified_stops = bool(issues) and all(
-            issue.code == "route_source_mismatch" for issue in issues
-        )
-        if chat_decision is None and not (
-            planner_failed or incomplete_trip or unverified_stops
-        ):
+        if chat_decision is None and not (planner_failed or incomplete_trip):
             try:
                 chat_decision = self.chat.decide_search(
                     message=state["message"],
@@ -614,9 +589,6 @@ class GraphNodes:
                 state.get("language", "vi"),
             )
             sources: list[SourceReference] = []
-        elif unverified_stops:
-            message = localized("unverified_route_stops", state.get("language", "vi"))
-            sources = []
         elif chat_decision is None:
             failure_key = (
                 "planner_model_failure" if planner_failed else "background_failure"

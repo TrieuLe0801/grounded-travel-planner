@@ -1,7 +1,5 @@
 from datetime import date, time
 
-import pytest
-
 from grounded_travel_planner.contracts import (
     PlanCandidate,
     ScheduleEntry,
@@ -10,12 +8,14 @@ from grounded_travel_planner.contracts import (
     TripRequest,
 )
 from grounded_travel_planner.policies.plan_commit import (
-    _source_supports_stop,
-    prune_route_sources,
+    _lexical_source_score,
+    _stop_labels,
+    rank_route_sources,
+    validate_candidate,
 )
 
 
-def source(title, slug="#none", snippet=None):
+def source(title, slug, snippet=None):
     return SourceReference(
         source_id=slug,
         url=f"https://example.test/{slug}",
@@ -24,220 +24,106 @@ def source(title, slug="#none", snippet=None):
     )
 
 
-@pytest.mark.parametrize(
-    ("name", "city", "title", "snippet"),
-    [
-        (
-            "Chùa Thiên Mụ",
-            "Huế",
-            "Hue | Visitor guide",
-            "Thien Mu Pagoda is a landmark.",
-        ),
-        ("Bãi biển Mỹ Khê", "Đà Nẵng", "My Khe Beach, Danang", None),
-        (
-            "Cầu Trần Thị Lý",
-            "Đà Nẵng",
-            "Travel highlights",
-            "Tran Thi Ly Bridge crosses the river in Da Nang.",
-        ),
-        ("Cua Dai Beach", "Hội An", "Bãi biển Cửa Đại, Hội An", None),
-    ],
-)
-def test_route_evidence_matches_qualified_names_without_a_place_dictionary(
-    name, city, title, snippet
-):
-    assert _source_supports_stop(source(title, snippet=snippet), city, name)
-
-
-@pytest.mark.parametrize(
-    ("name", "city", "title", "snippet"),
-    [
-        (
-            "Chùa Thiên Mụ",
-            "Huế",
-            "Da Nang | Visitor guide",
-            "Thien Mu Pagoda is a landmark.",
-        ),
-        ("Chùa Thiên Mụ", "Huế", "Hue | Visitor guide", "Thien Mu District is nearby."),
-        (
-            "Chùa Thiên Mụ",
-            "Huế",
-            "Vietnam guide",
-            "Hue has a river. Thien Mu Pagoda is elsewhere.",
-        ),
-        ("Chùa Thiên Mụ", "Huế", "Hue | Visitor guide", "Thien Mu Pagoda is in Hanoi."),
-        (
-            "Chùa Thiên Mụ",
-            "Huế",
-            "Hue | Visitor guide",
-            "Thien Mu Pagoda is located in Da Nang.",
-        ),
-        (
-            "Chùa Thiên Mụ",
-            "Huế",
-            "Hue | Visitor guide",
-            "Thien Mu Pagoda is not in Hue.",
-        ),
-        (
-            "Chùa Thiên Mụ",
-            "Huế",
-            "Hue | Visitor guide",
-            "Take a day trip to Da Nang to visit Thien Mu Pagoda.",
-        ),
-        (
-            "Chùa Thiên Mụ",
-            "Huế",
-            "Hue | Visitor guide",
-            "Thien Mu Pagoda may refer to several places.",
-        ),
-        ("Chùa Một", "Huế", "Mot Pagoda, Hue", None),
-        ("Chùa Thiên Mụ", "Huế", "Thien Mu History Museum, Hue", None),
-    ],
-)
-def test_route_evidence_does_not_accept_ambiguous_names_or_cities(
-    name, city, title, snippet
-):
-    assert not _source_supports_stop(source(title, snippet=snippet), city, name)
-
-
-@pytest.mark.parametrize("invented", [False, True])
-def test_rebinds_verified_returned_reference_and_clears_hours(invented):
-    wrong = source("Tourism information in Hue", "wrong")
-    good = source("Thien Mu Pagoda, Hue", "good")
-    bad_ref = source("Model supplied", "invented") if invented else wrong
+def candidate_with_sources(attached, returned):
     request = TripRequest(
-        destination="Hà Nội → Huế", day_count=2, start_date=date(2026, 12, 19)
+        destination="Đà Nẵng → Huế", day_count=2, start_date=date(2026, 12, 19)
     )
     stop = ScheduleEntry(
+        id="day-1-stop",
+        day_index=1,
+        city="Đà Nẵng",
+        start_time=time(9),
+        end_time=time(10),
+        place={
+            "place_id": "my-khe",
+            "name": "Biển Mỹ Khê (Đà Nẵng)",
+            "description": "Điểm tham quan.",
+            "source_references": attached,
+        },
+    )
+    second = ScheduleEntry(
         id="day-2-stop",
         day_index=2,
         city="Huế",
         start_time=time(9),
         end_time=time(10),
         place={
-            "place_id": "thien-mu",
-            "name": "Chùa Thiên Mụ",
+            "place_id": "imperial-city",
+            "name": "Đại Nội",
             "description": "Điểm tham quan.",
-            "opening_hours": "08:00-17:00",
-            "opening_hours_verified": True,
-            "source_references": [bad_ref],
+            "source_references": [source("Đại Nội, Huế", "citadel")],
         },
     )
-    draft = PlanCandidate(
+    returned = [*returned, second.place.source_references[0]]
+    candidate = PlanCandidate(
         plan=SightseeingPlan(
             plan_id="plan",
             destination=request.destination,
             day_count=2,
             start_date=request.start_date,
-            entries=[stop],
+            entries=[stop, second],
         ),
-        returned_sources=[wrong, good],
-        returned_source_urls={str(s.url) for s in (wrong, good)},
+        returned_sources=returned,
+        returned_source_urls={str(ref.url) for ref in returned},
     )
-    fixed = prune_route_sources(draft, request, rebind_missing=True)
-    if invented:
-        assert fixed == draft
-    else:
-        actual = fixed.plan.entries[0]
-        assert actual.place.source_references == [good]
-        assert (actual.id, actual.city, actual.day_index, actual.start_time) == (
-            stop.id,
-            stop.city,
-            stop.day_index,
-            stop.start_time,
-        )
-        assert actual.place.opening_hours == "unverified"
-        assert not actual.place.opening_hours_verified
-
-    weak = source("Hue | Visitor guide", "a-guide", "Thien Mu Pagoda is a landmark.")
-    mutually_valid = draft.model_copy(
-        update={
-            "returned_sources": [weak, wrong, good],
-            "returned_source_urls": {str(s.url) for s in (wrong, good, weak)},
-        }
-    )
-    ranked = prune_route_sources(mutually_valid, request, rebind_missing=True)
-    assert ranked.plan.entries[0].place.source_references == (
-        [bad_ref] if invented else [good]
-    )
-    assert prune_route_sources(draft, request, draft.plan, rebind_missing=True) == draft
+    return request, candidate
 
 
-def test_url_and_retrieval_query_cannot_supply_translated_evidence():
-    only_slug = SourceReference(
-        source_id="url-only",
-        url="https://example.test/hue/thien-mu-pagoda",
-        title="Tourism information",
-        retrieval_query="Thien Mu Pagoda in Hue",
-    )
-    assert not _source_supports_stop(only_slug, "Huế", "Chùa Thiên Mụ")
+def test_lexical_order_only_keeps_unrelated_attached_source_and_display_name():
+    weak = source("Guide to Vietnam", "weak")
+    strong = source("MY KHE Beach, Danang", "strong")
+    unused = source("Biển Mỹ Khê tại Đà Nẵng", "unused")
+    request, draft = candidate_with_sources([weak, strong], [weak, strong, unused])
+    ranked = rank_route_sources(draft, request)
+    stop = ranked.plan.entries[0]
+    assert stop.place.source_references == [strong, weak]
+    assert stop.place.name == "Biển Mỹ Khê (Đà Nẵng)"
+    assert validate_candidate(ranked, request) == []
 
 
-@pytest.mark.parametrize(
-    ("name", "title", "snippet", "expected"),
-    [
-        (
-            "Biển Mỹ Khê (Đà Nẵng)",
-            "Top Da Nang tourist attractions",
-            "My Khe Beach is one of Da Nang’s best-known coastal attractions.",
-            True,
-        ),
-        ("My Khe Beach", "Biển Mỹ Khê, Đà Nẵng", None, True),
-        ("Biển Mỹ Khê", "Khách sạn Biển Mỹ Khê, Đà Nẵng", None, False),
-        ("My Khe Beach", "My Khe Beach Resort, Da Nang", None, False),
-        (
-            "Biển Mỹ Khê",
-            "Trip notes",
-            "Đà Nẵng có nhiều cây cầu. Biển Mỹ Khê nằm ở Quảng Ngãi.",
-            False,
-        ),
-        (
-            "Biển Mỹ Khê",
-            "Da Nang | Visitor guide",
-            "My Khe Beach in Quang Ngai is popular with Da Nang visitors.",
-            False,
-        ),
-    ],
-)
-def test_lexical_place_names_verify_place_type_and_city(name, title, snippet, expected):
-    assert (
-        _source_supports_stop(source(title, snippet=snippet), "Đà Nẵng", name)
-        is expected
-    )
+def test_single_low_match_commits_without_searching_for_a_replacement():
+    weak = source("Guide to Vietnam", "weak")
+    strong = source("MY KHE Beach, Danang", "strong")
+    request, draft = candidate_with_sources([weak], [weak, strong])
+    assert rank_route_sources(draft, request) == draft
+    assert validate_candidate(draft, request) == []
 
 
-def test_lexical_source_order_prefers_explicit_title_over_city_guide():
-    guide = source("Hue | Visitor guide", "guide", "Thien Mu Pagoda is a landmark.")
-    direct = source("Thien Mu Pagoda, Hue", "direct")
-    wrong = source("Thien Mu Pagoda Hotel, Hue", "hotel")
-    request = TripRequest(
-        destination="Hà Nội → Huế", day_count=2, start_date=date(2026, 12, 19)
+def test_ranking_preserves_ties_and_does_not_hide_unreturned_url():
+    weak = source("Guide to Vietnam", "weak")
+    another = source("Another guide to Vietnam", "another")
+    request, draft = candidate_with_sources([another, weak], [weak, another])
+    assert rank_route_sources(draft, request) == draft
+    request, broken = candidate_with_sources([another, weak], [weak])
+    assert rank_route_sources(broken, request) == broken
+    assert {issue.code for issue in validate_candidate(broken, request)} == {
+        "source_not_returned"
+    }
+
+
+def test_lexical_uses_returned_text_instead_of_model_citation_title():
+    weak = source("Guide to Vietnam", "weak")
+    spoofed = weak.model_copy(update={"title": "Bãi biển Mỹ Khê Đà Nẵng"})
+    strong = source("My Khe Beach in Da Nang", "strong")
+    request, draft = candidate_with_sources([spoofed, strong], [weak, strong])
+    ranked = rank_route_sources(draft, request)
+    assert ranked.plan.entries[0].place.source_references == [strong, spoofed]
+    assert rank_route_sources(draft, request, draft.plan) == draft
+
+
+def test_lexical_whole_name_aliases_and_no_url_or_query_bonus():
+    cities = ("da nang", "danang")
+    assert "my khe beach" in _stop_labels("Biển Mỹ Khê, Đà Nẵng", cities)
+    assert "bien my khe" in _stop_labels("My Khe Beach", cities)
+    assert "dragon bridge" in _stop_labels("Cầu Rồng", cities)
+    assert "dragon bridge" not in _stop_labels("Cầu Rồng", ("hue",))
+    slug = source("Travel advice", "da-nang-my-khe-beach").model_copy(
+        update={"retrieval_query": "My Khe Beach Da Nang"}
     )
-    stop = ScheduleEntry(
-        id="day-2-stop",
-        day_index=2,
-        city="Huế",
-        start_time=time(9),
-        end_time=time(10),
-        place={
-            "place_id": "thien-mu",
-            "name": "Chùa Thiên Mụ",
-            "description": "Điểm tham quan.",
-            "source_references": [guide, direct, wrong],
-        },
+    assert _lexical_source_score(slug, cities, _stop_labels("Biển Mỹ Khê", cities)) == (
+        False,
+        False,
+        False,
+        False,
+        0,
     )
-    plan = SightseeingPlan(
-        plan_id="plan",
-        destination=request.destination,
-        day_count=2,
-        start_date=request.start_date,
-        entries=[stop],
-    )
-    draft = PlanCandidate(
-        plan=plan,
-        returned_sources=[guide, wrong, direct],
-        returned_source_urls={str(ref.url) for ref in (guide, wrong, direct)},
-    )
-    result = prune_route_sources(draft, request, rebind_missing=True)
-    assert result.plan.entries[0].place.source_references == [direct, guide]
-    assert result.plan.entries[0].place.name == stop.place.name
