@@ -162,6 +162,86 @@ _STOP_ALIASES = {
 }
 
 
+# Translate the feature type, not the distinctive name. Keep this list
+# deliberately narrow: "pagoda" and "temple", for example, are not identical.
+_FEATURE_TYPES = (
+    ("bai bien", "beach"),
+    ("bao tang", "museum"),
+    ("chua", "pagoda"),
+    ("cau", "bridge"),
+    ("ho", "lake"),
+    ("thac", "waterfall"),
+)
+_CITY_CLAIM = re.compile(
+    r" (?:is (?:located |situated )?in|stands in|nam o|toa lac tai) "
+)
+_AMBIGUOUS_EVIDENCE = re.compile(
+    r" (?:not in|may refer to|can refer to|co the chi|khong (?:nam |toa lac )?(?:o|tai)) "
+)
+
+
+def _qualified_name_variant(label: str) -> str:
+    def distinctive(core: str) -> bool:
+        parts = core.split()
+        return 2 <= len(parts) <= 6 and all(
+            len(word) >= 2 and word.isalpha() for word in parts
+        )
+
+    for vi, en in _FEATURE_TYPES:
+        if label.startswith(f"{vi} "):
+            core = label.removeprefix(f"{vi} ")
+            if distinctive(core):
+                return f"{core} {en}"
+        if label.endswith(f" {en}"):
+            core = label.removesuffix(f" {en}")
+            if distinctive(core):
+                return f"{vi} {core}"
+    return ""
+
+
+def _has_scoped_stop_evidence(
+    source: SourceReference, city_names: tuple[str, ...], labels: tuple[str, ...]
+) -> bool:
+    """Require an intact name and explicit city evidence, never query terms."""
+
+    def contains(value: str, candidates: tuple[str, ...]) -> bool:
+        return any(token and f" {token} " in f" {value} " for token in candidates)
+
+    def supports_city_claim(value: str) -> bool:
+        if _AMBIGUOUS_EVIDENCE.search(f" {value} "):
+            return False
+        claims = _CITY_CLAIM.split(value)[1:]
+        return all(
+            any(claim == city or claim.startswith(f"{city} ") for city in city_names)
+            for claim in claims
+        )
+
+    title = location_key(source.title)
+    if (
+        contains(title, labels)
+        and contains(title, city_names)
+        and supports_city_claim(title)
+    ):
+        return True
+
+    heading = location_key(re.split(r"[|:–—]", source.title, maxsplit=1)[0])
+    city_led_guide = heading in city_names
+    for excerpt in re.split(r"[\r\n]+|(?<=[.!?])\s+", source.snippet or ""):
+        sentence = location_key(excerpt)
+        if not contains(sentence, labels) or not supports_city_claim(sentence):
+            continue
+        if contains(sentence, city_names):
+            return True
+        # A city-led article can anchor a named attraction heading or a
+        # sentence about that attraction, but not a random itinerary mention.
+        prefix = sentence.removeprefix("the ")
+        if city_led_guide and any(
+            prefix == label or prefix.startswith(f"{label} ") for label in labels
+        ):
+            return True
+    return False
+
+
 def _source_supports_stop(source: SourceReference, city: str, stop: str) -> bool:
     if _source_supports_location(source, city) and _source_supports_location(
         source, stop
@@ -172,6 +252,9 @@ def _source_supports_stop(source: SourceReference, city: str, stop: str) -> bool
     city_names = _CITY_NAME_KEYS.get(city_key, (city_key,))
     groups = _STOP_ALIASES.get(city_names[0], ())
     aliases = next((group for group in groups if stop_key in group), ())
+    variant = _qualified_name_variant(stop_key)
+    if variant and _has_scoped_stop_evidence(source, city_names, (variant,)):
+        return True
     if not aliases:
         return False
 
@@ -197,8 +280,10 @@ def prune_route_sources(
     candidate: PlanCandidate | None,
     request: TripRequest | None,
     current_plan: SightseeingPlan | None = None,
+    *,
+    rebind_missing: bool = False,
 ) -> PlanCandidate | None:
-    """Drop only returned, non-supporting citations when a good one remains."""
+    """Repair returned citations without weakening the route commit gate."""
 
     if candidate is None or request is None or len(route_request_parts(request)) < 2:
         return candidate
@@ -227,12 +312,30 @@ def prune_route_sources(
             for url in urls
             if _source_supports_stop(returned[url], entry.city or "", place.name)
         ]
-        if not matched or len(matched) == len(refs):
+        rebound = False
+        if not matched and rebind_missing and urls:
+            city = location_key(entry.city or "")
+            city_names = _CITY_NAME_KEYS.get(city, (city,)) if city else ()
+            name = location_key(place.name)
+            labels = (name, _qualified_name_variant(name))
+            alternatives = [
+                source
+                for url, source in returned.items()
+                if url in allowed
+                and city_names
+                and _has_scoped_stop_evidence(source, city_names, labels)
+            ]
+            # When multiple alternatives qualify, leave the choice to the
+            # existing bounded repair path. Do not invent or fetch URLs here.
+            if len(alternatives) == 1:
+                matched = alternatives
+                rebound = True
+        if not matched or (not rebound and len(matched) == len(refs)):
             entries.append(entry)
             continue
 
         updates = {"source_references": matched}
-        if not any(source.supports_opening_hours for source in matched):
+        if rebound or not any(source.supports_opening_hours for source in matched):
             updates.update(opening_hours="unverified", opening_hours_verified=False)
         entries.append(
             entry.model_copy(update={"place": place.model_copy(update=updates)})
