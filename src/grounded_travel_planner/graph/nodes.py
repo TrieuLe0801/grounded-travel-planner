@@ -428,7 +428,12 @@ class GraphNodes:
         intent = decision.intent if decision else None
         request = state.get("request")
         current_plan = state.get("current_plan")
-        candidate = prune_route_sources(state.get("candidate"), request, current_plan)
+        rebind_missing = (
+            intent is not None and intent.action is IntentAction.CREATE_TRIP
+        )
+        candidate = prune_route_sources(
+            state.get("candidate"), request, current_plan, rebind_missing=rebind_missing
+        )
         issues = validate_candidate(
             candidate, request, intent=intent, current_plan=current_plan
         )
@@ -516,7 +521,9 @@ class GraphNodes:
                         candidate = preserve_grounded_days(
                             draft, candidate, issues, request, intent
                         )
-                candidate = prune_route_sources(candidate, request, current_plan)
+                candidate = prune_route_sources(
+                    candidate, request, current_plan, rebind_missing=rebind_missing
+                )
                 issues = validate_candidate(
                     candidate, request, intent=intent, current_plan=current_plan
                 )

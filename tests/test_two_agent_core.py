@@ -2967,8 +2967,17 @@ def test_source_only_repair_keeps_valid_stops_and_never_publishes_an_unverified_
         prompts.append(prompt)
         return PlannerProposal(plan=draft if len(prompts) == 1 else patch)
 
+    # Two eligible alternatives exercise the existing model repair path,
+    # not the new deterministic single-alternative citation repair.
+    another = SourceReference.model_validate(
+        {
+            **_route_source("Ninh Bình", "Tràng An", 100).model_dump(),
+            "url": "https://another.example/ninh-binh/trang-an",
+        }
+    )
     results = _route_search_results(route) + [
-        SearchResult(**bad_ref.model_dump(exclude={"retrieval_query"}))
+        SearchResult(**source.model_dump(exclude={"retrieval_query"}))
+        for source in (bad_ref, another)
     ]
     service = TravelPlannerService(
         CoordinatorAgent(coordinator_model(IntentAction.CREATE_TRIP)),
