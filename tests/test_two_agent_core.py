@@ -3337,3 +3337,102 @@ def test_nine_day_confirmed_route_prioritizes_the_empty_day_and_keeps_verified_s
                 else "Ngày 1: nguồn chưa xác nhận Hồ Hoàn Kiếm (Hà Nội)."
             )
         ]
+
+
+def test_confirmed_nine_day_route_ranks_returned_my_khe_sources_after_bounded_repair():
+    destination = "Hà Nội → Ninh Bình → Đà Nẵng → Nha Trang"
+    route = _route_plan(
+        [
+            (1, "Hà Nội", "Hồ Hoàn Kiếm"),
+            (2, "Ninh Bình", "Tràng An"),
+            (3, "Ninh Bình", "Hang Múa"),
+            (4, "Đà Nẵng", "Biển Mỹ Khê"),
+            (5, "Đà Nẵng", "Ngũ Hành Sơn"),
+            (6, "Đà Nẵng", "Cầu Rồng"),
+            (7, "Nha Trang", "Hòn Chồng"),
+            (8, "Nha Trang", "Viện Hải dương học"),
+            (9, "Nha Trang", "Chùa Long Sơn"),
+        ],
+        destination=destination,
+        day_count=9,
+    )
+    route = route.model_copy(update={"start_date": date(2026, 12, 19)})
+    beach = route.entries[3]
+    wrong = _route_source("Quảng Ngãi", "Biển Mỹ Khê", 50)
+    hotel = _route_source("Đà Nẵng", "Khách sạn Biển Mỹ Khê", 51)
+    weak = _route_source("Đà Nẵng", "My Khe Beach", 52).model_copy(
+        update={
+            "title": "Đà Nẵng | Visitor guide",
+            "url": _route_source("Đà Nẵng", "Guide", 52).url,
+            "snippet": "My Khe Beach is a popular coastal attraction.",
+        }
+    )
+    strong = _route_source("Đà Nẵng", "My Khe Beach", 53).model_copy(
+        update={
+            "title": "Top Da Nang Tourist Attractions & Must-See Places",
+            "snippet": "My Khe Beach is one of Da Nang’s best-known coastal attractions.",
+        }
+    )
+    bad = beach.model_copy(
+        update={"place": beach.place.model_copy(update={"source_references": [wrong]})}
+    )
+    draft = route.model_copy(
+        update={"entries": [*route.entries[:3], bad, *route.entries[4:]]}
+    )
+    other_stops = route.model_copy(
+        update={"entries": [*route.entries[:3], *route.entries[4:]]}
+    )
+    supplemental = [
+        SearchResult(**ref.model_dump(exclude={"retrieval_query"}))
+        for ref in (wrong, weak, hotel, strong)
+    ]
+
+    class StagedSearch(FakeSearch):
+        def search_places(self, query, *, max_results, thread_id):
+            self.calls.append((query, max_results, thread_id))
+            return (
+                _route_search_results(other_stops)
+                if len(self.calls) == 1
+                else supplemental
+            )
+
+    search = StagedSearch([])
+    proposals = iter((other_stops, draft))
+
+    def propose(prompt, schema):
+        return PlannerProposal(plan=next(proposals))
+
+    service = TravelPlannerService(
+        CoordinatorAgent(coordinator_model(IntentAction.CREATE_TRIP)),
+        PlannerAgent(ScriptedModel(propose, model_name=PLANNER_TEST_MODEL)),
+        ChatAgent(chat_model()),
+        search=search,
+    )
+    response = service.handle_turn(
+        thread_id="nine-day-route-ranked-lexical-source",
+        message="Tạo lịch trình 9 ngày như đã chia.",
+        language="vi",
+        request=TripRequest(
+            destination=destination,
+            start_date=date(2026, 12, 19),
+            day_count=9,
+            route_stops=[
+                {"location": "Hà Nội", "days": 1},
+                {"location": "Ninh Bình", "days": 2},
+                {"location": "Đà Nẵng", "days": 3},
+                {"location": "Nha Trang", "days": 3},
+            ],
+        ),
+    )
+    assert response.status is ResponseStatus.COMMITTED, response.validation_issues
+    assert response.search_calls == 2
+    assert response.repair_attempts == 1
+    assert search.calls[1][0].endswith(": Đà Nẵng")
+    assert response.current_plan is not None
+    assert [entry.day_index for entry in response.current_plan.entries] == list(
+        range(1, 10)
+    )
+    applied = response.current_plan.entries[3]
+    assert applied.place.name == "Biển Mỹ Khê"
+    assert [source.url for source in applied.place.source_references] == [strong.url]
+    assert not applied.place.opening_hours_verified
