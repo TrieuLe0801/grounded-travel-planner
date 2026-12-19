@@ -106,8 +106,33 @@ const sourceIssues = failedDays.map((day) => ({
 }));
 const rejection = "Chưa xác minh được nguồn cho các điểm bên dưới. Lịch trình chưa được áp dụng.";
 
-for (const rejected of [false, true]) {
-  test(`8-day 1/2/3/2 route ${rejected ? "reports all source issues without replacing the current trip" : "commits the itinerary with eight sourced days"}`, async ({ page }) => {
+for (const [dayCount, rejected] of [[8, false], [8, true], [9, false], [9, true]] as const) {
+  const longRoute = dayCount === 9;
+  const routeStops = longRoute ? eightDayRoute.map((stop, index) => index === 3 ? { ...stop, days: 3 } : stop) : eightDayRoute;
+  const tripStops = longRoute ? [...stops, ["Nha Trang", "Viện Hải dương học", "National Oceanographic Museum"]] : stops;
+  const tripPlan = {
+    ...fixturePlan,
+    day_count: dayCount,
+    route_stops: routeStops,
+    entries: longRoute ? [...fixturePlan.entries, {
+      ...fixturePlan.entries[7],
+      id: "fixture-stop-9",
+      day_index: 9,
+      place: {
+        ...fixturePlan.entries[7].place,
+        name: tripStops[8][1],
+        source_references: [{ title: tripStops[8][2], url: "https://citedtrip-fixture.example/9" }],
+      },
+    }] : fixturePlan.entries,
+  };
+  const issues = longRoute ? [{
+    code: "confirmed_route_day_mismatch",
+    message: "Ngày 1: cần điểm tham quan có nguồn tại Hà Nội.",
+  }] : sourceIssues;
+  const failure = longRoute
+    ? "Chưa tạo được lịch trình đủ nguồn cho các ngày bên dưới. Lịch trình hiện tại được giữ nguyên."
+    : rejection;
+  test(`${dayCount}-day route ${rejected ? "reports all source issues without replacing the current trip" : "commits the itinerary with every day sourced"}`, async ({ page }) => {
     await page.clock.setFixedTime(new Date("2026-12-19T12:00:00Z"));
     const duplicateKeys: string[] = [];
     page.on("console", (message) => {
@@ -122,13 +147,13 @@ for (const rejected of [false, true]) {
     await page.route("**/api/session", (route) => route.fulfill({
       json: {
         language: "vi", conversation: [], visuals_by_entry: {},
-        plan: rejected ? previousPlan : phase === "done" ? fixturePlan : null,
+        plan: rejected ? previousPlan : phase === "done" ? tripPlan : null,
         pending: phase === "queued",
         progress: phase === "queued" ? { stage: "queued", percent: 10 } : null,
         response: phase !== "done" ? null : rejected ? {
-          status: "rejected", message: rejection, validation_issues: sourceIssues,
+          status: "rejected", message: failure, validation_issues: issues,
         } : {
-          status: "committed", message: "Đã áp dụng lịch trình tám ngày.", validation_issues: [],
+          status: "committed", message: "Đã áp dụng lịch trình.", validation_issues: [],
         },
       },
     }));
@@ -149,7 +174,7 @@ for (const rejected of [false, true]) {
     await page.goto("/");
     const form = page.locator("form.departure-form");
     if (rejected) await expect(page.getByRole("heading", { name: "Đại Nội Huế" })).toBeVisible();
-    await form.locator("#day-count").selectOption("8");
+    await form.locator("#day-count").selectOption(String(dayCount));
     await form.locator("#destination").fill(eightDayRoute.map(({ location }) => location).join(", "));
     await form.getByRole("button", { name: "Xem phân bổ ngày" }).click();
 
@@ -159,12 +184,13 @@ for (const rejected of [false, true]) {
     await allocation.getByRole("combobox", { name: "Số ngày 1", exact: true }).selectOption("1");
     await expect(submit).toBeDisabled();
     await allocation.getByRole("combobox", { name: "Số ngày 3", exact: true }).selectOption("3");
-    await expect(allocation.getByText("8/8 ngày", { exact: true })).toBeVisible();
+    if (longRoute) await allocation.getByRole("combobox", { name: "Số ngày 4", exact: true }).selectOption("3");
+    await expect(allocation.getByText(`${dayCount}/${dayCount} ngày`, { exact: true })).toBeVisible();
     if (rejected) page.once("dialog", (dialog) => dialog.accept());
     await submit.click();
 
     await expect(page.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "10");
-    expect(sends).toEqual([{ destination: reviewedDestination, start_date: startDate, day_count: 8, route_stops: eightDayRoute }]);
+    expect(sends).toEqual([{ destination: reviewedDestination, start_date: startDate, day_count: dayCount, route_stops: routeStops }]);
     expect(csrfHeaders).toEqual(["fixture-csrf"]);
     expect(resets).toBe(0);
     phase = "done";
@@ -172,14 +198,18 @@ for (const rejected of [false, true]) {
     const result = page.locator(".planner-turn-status").first();
     if (rejected) {
       await expect(result.getByText("Chưa áp dụng thay đổi", { exact: true })).toBeVisible();
-      await expect(result.getByText(rejection, { exact: true })).toBeVisible();
-      for (const { message } of sourceIssues) await expect(result.getByText(message, { exact: true })).toHaveCount(1);
+      await expect(result.getByText(failure, { exact: true })).toBeVisible();
+      for (const { message } of issues) await expect(result.getByText(message, { exact: true })).toHaveCount(1);
       await expect(page.getByRole("heading", { name: "Đại Nội Huế" })).toBeVisible();
       await expect(page.locator("#itinerary-day-8")).toHaveCount(0);
       expect(duplicateKeys).toEqual([]);
+      if (longRoute) {
+        await expect(result.getByText(/The itinerary does not represent/)).toHaveCount(0);
+        await expect(result.getByText(/Ngày 1:/)).toHaveCount(1);
+      }
     } else {
       await expect(result.getByText("Đã cập nhật lịch trình", { exact: true })).toBeVisible();
-      for (const [index, [, name, title]] of stops.entries()) {
+      for (const [index, [, name, title]] of tripStops.entries()) {
         const day = page.locator(`#itinerary-day-${index + 1}`);
         await expect(day.getByRole("heading", { name, exact: true })).toBeVisible();
         await expect(day.getByRole("link", { name: title, exact: true })).toHaveAttribute(

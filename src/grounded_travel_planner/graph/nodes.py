@@ -21,6 +21,8 @@ from grounded_travel_planner.graph.state import PlannerState
 from grounded_travel_planner.i18n import localized
 from grounded_travel_planner.policies.input_validation import validate_trip_request
 from grounded_travel_planner.policies.plan_commit import (
+    missing_confirmed_route_locations,
+    preserve_grounded_days,
     prune_route_sources,
     supplemental_route_locations,
     supplemental_route_source_query,
@@ -206,8 +208,7 @@ class GraphNodes:
                             else "trip_shortening_target_required"
                         ),
                         message=(
-                            "Trip length change needs a target day count or "
-                            "increment."
+                            "Trip length change needs a target day count or increment."
                         ),
                     )
                 ]
@@ -442,18 +443,25 @@ class GraphNodes:
             sources = _candidate_sources(state)
             request = state["request"]
             intent = state["decision"].intent
+            priority = (
+                missing_confirmed_route_locations(request, issues)
+                if request is not None and intent.action is IntentAction.CREATE_TRIP
+                else []
+            )
             if (
                 request is not None
                 and intent.action is IntentAction.CREATE_TRIP
                 and search_calls < self.config.search_call_limit
                 and step + 2 <= self.config.graph_step_limit
             ):
-                missing = (
-                    supplemental_route_locations(request, issues, sources)
-                    if any(issue.code == "itinerary_day_missing" for issue in issues)
-                    else []
+                locations = priority
+                if not locations and any(
+                    issue.code == "itinerary_day_missing" for issue in issues
+                ):
+                    locations = supplemental_route_locations(request, issues, sources)
+                query = supplemental_route_source_query(
+                    candidate, issues, locations, coverage_only=bool(priority)
                 )
-                query = supplemental_route_source_query(candidate, issues, missing)
                 if query:
                     research = self.search_tools(
                         {
@@ -493,6 +501,7 @@ class GraphNodes:
                         language=state.get("language", "vi"),
                     )
                 else:
+                    draft = candidate
                     candidate = self.planner.propose(
                         intent=intent,
                         request=request,
@@ -503,6 +512,10 @@ class GraphNodes:
                         retained_sources=sources,
                         language=state.get("language", "vi"),
                     )
+                    if priority and request is not None:
+                        candidate = preserve_grounded_days(
+                            draft, candidate, issues, request, intent
+                        )
                 candidate = prune_route_sources(candidate, request, current_plan)
                 issues = validate_candidate(
                     candidate, request, intent=intent, current_plan=current_plan

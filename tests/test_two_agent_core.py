@@ -3140,9 +3140,9 @@ def test_confirmed_route_can_research_only_unverified_stops(
             assert "Hà Nội" in repair_query and "Đà Nẵng" in repair_query
         for entry in route.entries:
             assert (entry.place.name in repair_query) == (
-                entry.day_index in target_days
+                entry.day_index in target_days and not missing_days
             )
-            if entry.day_index in target_days:
+            if entry.day_index in target_days and not missing_days:
                 assert f"{entry.place.name} ({entry.city})" in repair_query
     if search_limit == 1 or not correct_city:
         assert response.status is ResponseStatus.REJECTED
@@ -3161,3 +3161,134 @@ def test_confirmed_route_can_research_only_unverified_stops(
             actual.place.source_references[0].url
             == original.place.source_references[0].url
         )
+
+
+@pytest.mark.parametrize("hanoi_source", ["correct", "missing", "wrong-city"])
+def test_nine_day_confirmed_route_prioritizes_the_empty_day_and_keeps_verified_stops(
+    hanoi_source,
+):
+    from grounded_travel_planner.web.api import _response_payload
+
+    destination = "Hà Nội → Ninh Bình → Đà Nẵng → Nha Trang"
+    route = _route_plan(
+        [
+            (1, "Hà Nội", "Hồ Hoàn Kiếm"),
+            (2, "Ninh Bình", "Tràng An"),
+            (3, "Ninh Bình", "Hang Múa"),
+            (4, "Đà Nẵng", "Cầu Rồng"),
+            (5, "Đà Nẵng", "Ngũ Hành Sơn"),
+            (6, "Đà Nẵng", "Bảo tàng Chăm"),
+            (7, "Nha Trang", "Hòn Chồng"),
+            (8, "Nha Trang", "Chùa Long Sơn"),
+            (9, "Nha Trang", "Viện Hải dương học"),
+        ],
+        destination=destination,
+        day_count=9,
+    )
+    hanoi, *verified = route.entries
+    if hanoi_source == "wrong-city":
+        wrong = _route_source("Huế", hanoi.place.name, 100)
+        hanoi = hanoi.model_copy(
+            update={
+                "place": hanoi.place.model_copy(update={"source_references": [wrong]})
+            }
+        )
+    unsupported = []
+    for day_index, place in [(3, "Chùa Bái Đính"), (8, "Tháp Bà Ponagar")]:
+        original = route.entries[day_index - 1]
+        unsupported.append(
+            original.model_copy(
+                update={
+                    "id": f"unverified-{day_index}",
+                    "start_time": time(14),
+                    "end_time": time(15, 30),
+                    "place": original.place.model_copy(
+                        update={"name": place, "place_id": f"unverified-{day_index}"}
+                    ),
+                }
+            )
+        )
+    draft = route.model_copy(update={"entries": verified + unsupported})
+    moved = verified[0].model_copy(update={"start_time": time(8)})
+    repaired = route.model_copy(
+        update={
+            "entries": ([hanoi] if hanoi_source != "missing" else [])
+            + [moved]
+            + verified[1:]
+            + unsupported
+        }
+    )
+
+    class SkewedSearch(FakeSearch):
+        def search_places(self, query, *, max_results, thread_id):
+            self.calls.append((query, max_results, thread_id))
+            if len(self.calls) == 1:
+                return _route_search_results(route)[1:]
+            if hanoi_source != "missing" and query.endswith(": Hà Nội"):
+                return _route_search_results(
+                    route.model_copy(update={"entries": [hanoi]})
+                )
+            return _route_search_results(route)[4:5] + _route_search_results(route)[7:8]
+
+    search = SkewedSearch([])
+    prompts = []
+
+    def propose(prompt, schema):
+        assert schema is PlannerProposal
+        prompts.append(prompt)
+        repaired_plan = repaired
+        if len(prompts) == 1:
+            return PlannerProposal(plan=draft)
+        if not search.calls[1][0].endswith(": Hà Nội"):
+            repaired_plan = repaired.model_copy(
+                update={"entries": [e for e in repaired.entries if e.day_index != 1]}
+            )
+        return PlannerProposal(plan=repaired_plan)
+
+    service = TravelPlannerService(
+        CoordinatorAgent(coordinator_model(IntentAction.CREATE_TRIP)),
+        PlannerAgent(ScriptedModel(propose, model_name=PLANNER_TEST_MODEL)),
+        ChatAgent(chat_model()),
+        search=search,
+    )
+    response = service.handle_turn(
+        thread_id="confirmed-nine-day-route",
+        message="Tạo lịch trình 9 ngày theo phân bổ đã xác nhận.",
+        language="vi",
+        request=TripRequest(
+            destination=destination,
+            start_date=date(2026, 12, 19),
+            day_count=9,
+            route_stops=[
+                {"location": "Hà Nội", "days": 1},
+                {"location": "Ninh Bình", "days": 2},
+                {"location": "Đà Nẵng", "days": 3},
+                {"location": "Nha Trang", "days": 3},
+            ],
+        ),
+    )
+    assert response.search_calls == 2
+    assert response.repair_attempts == 1
+    assert search.calls[1][0].endswith(": Hà Nội")
+    if hanoi_source == "correct":
+        assert response.status is ResponseStatus.COMMITTED
+        assert response.current_plan is not None
+        assert [
+            (e.day_index, e.id, e.city, e.start_time, e.place.name)
+            for e in response.current_plan.entries
+        ] == [
+            (e.day_index, e.id, e.city, e.start_time, e.place.name)
+            for e in route.entries
+        ]
+    else:
+        assert response.status is ResponseStatus.REJECTED
+        assert response.current_plan is None
+        payload = _response_payload(response, "vi")
+        messages = [i["message"] for i in payload["validation_issues"]]
+        assert messages == [
+            (
+                "Ngày 1: cần điểm tham quan có nguồn tại Hà Nội."
+                if hanoi_source == "missing"
+                else "Ngày 1: nguồn chưa xác nhận Hồ Hoàn Kiếm (Hà Nội)."
+            )
+        ]
