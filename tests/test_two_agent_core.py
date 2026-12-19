@@ -2987,9 +2987,12 @@ def test_source_only_repair_keeps_valid_stops_and_never_publishes_an_unverified_
 
 
 @pytest.mark.parametrize(
-    ("search_limit", "correct_city"), [(2, True), (2, False), (1, True)]
+    ("search_limit", "correct_city", "missing_days"),
+    [(2, True, False), (2, False, False), (1, True, False), (2, True, True)],
 )
-def test_confirmed_route_can_research_only_unverified_stops(search_limit, correct_city):
+def test_confirmed_route_can_research_only_unverified_stops(
+    search_limit, correct_city, missing_days
+):
     destination = "Hà Nội → Ninh Bình → Đà Nẵng → Nha Trang"
     route = _route_plan(
         [
@@ -3005,7 +3008,38 @@ def test_confirmed_route_can_research_only_unverified_stops(search_limit, correc
         destination=destination,
         day_count=8,
     )
-    target_days = {1, 2, 4, 8}
+    if missing_days:
+        # The production-shaped draft leaves days 1 and 4–6 empty. Vietnam
+        # Tourism identifies the Nha Trang stop by its English name.
+        pois = {
+            1: "Hoan Kiem Lake",
+            2: "Trang An Landscape Complex",
+            4: "Dragon Bridge",
+            8: "Po Nagar Cham Towers",
+        }
+        entries = []
+        for entry in route.entries:
+            alias = pois.get(entry.day_index)
+            if alias:
+                evidence = _route_source(entry.city, alias, entry.day_index)
+                evidence = evidence.model_copy(
+                    update={
+                        "title": {1: "Hanoi", 4: "Da Nang"}.get(
+                            entry.day_index, entry.city
+                        )
+                    }
+                )
+                entry = entry.model_copy(
+                    update={
+                        "place": entry.place.model_copy(
+                            update={"source_references": [evidence]}
+                        )
+                    }
+                )
+            entries.append(entry)
+        route = route.model_copy(update={"entries": entries})
+    target_days = {1, 2, 4, 8} if not missing_days else {2}
+    empty_days = {1, 4, 5, 6} if missing_days else set()
     bad = {
         entry.day_index: _route_source(
             entry.city if entry.day_index != 8 else "Huế",
@@ -3030,6 +3064,7 @@ def test_confirmed_route_can_research_only_unverified_stops(search_limit, correc
                     else entry
                 )
                 for entry in route.entries
+                if entry.day_index not in empty_days
             ]
         }
     )
@@ -3063,7 +3098,7 @@ def test_confirmed_route_can_research_only_unverified_stops(search_limit, correc
                     for entry, result in zip(
                         patch.entries, _route_search_results(patch)
                     )
-                    if entry.day_index in target_days
+                    if entry.day_index in target_days | empty_days
                 ]
             )
 
@@ -3101,6 +3136,8 @@ def test_confirmed_route_can_research_only_unverified_stops(search_limit, correc
     assert response.repair_attempts == 1
     if search_limit == 2:
         repair_query = search.calls[1][0]
+        if missing_days:
+            assert "Hà Nội" in repair_query and "Đà Nẵng" in repair_query
         for entry in route.entries:
             assert (entry.place.name in repair_query) == (
                 entry.day_index in target_days

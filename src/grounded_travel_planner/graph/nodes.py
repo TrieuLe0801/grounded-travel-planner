@@ -445,63 +445,45 @@ class GraphNodes:
             if (
                 request is not None
                 and intent.action is IntentAction.CREATE_TRIP
-                and any(issue.code == "itinerary_day_missing" for issue in issues)
                 and search_calls < self.config.search_call_limit
                 and step + 2 <= self.config.graph_step_limit
             ):
-                missing = supplemental_route_locations(request, issues, sources)
-                if missing:
+                missing = (
+                    supplemental_route_locations(request, issues, sources)
+                    if any(issue.code == "itinerary_day_missing" for issue in issues)
+                    else []
+                )
+                query = supplemental_route_source_query(candidate, issues, missing)
+                if query:
                     research = self.search_tools(
                         {
                             **state,
                             "graph_steps": step,
                             "search_request": TavilyToolRequest(
-                                owner="planner",
-                                query="Official visitor guides and named sightseeing attractions for: "
-                                + "; ".join(missing),
-                                max_results=8,
+                                owner="planner", query=query, max_results=8
                             ),
                         }
                     )
                     step = research["graph_steps"]
                     search_calls = research.get("search_calls", search_calls)
-                    sources.extend(research.get("planner_search_sources", []))
+                    returned = {
+                        str(source.url).rstrip("/"): source for source in sources
+                    }
+                    for source in research.get("planner_search_sources", []):
+                        # Keep original provenance for previously returned URLs.
+                        returned.setdefault(str(source.url).rstrip("/"), source)
+                    sources = list(returned.values())
+                    candidate = candidate.model_copy(
+                        update={
+                            "returned_sources": sources,
+                            "returned_source_urls": set(returned),
+                        }
+                    )
             try:
                 if request is not None and all(
                     issue.code == "route_source_mismatch" and issue.entry_id
                     for issue in issues
                 ):
-                    if (
-                        intent.action is IntentAction.CREATE_TRIP
-                        and search_calls < self.config.search_call_limit
-                        and step + 2 <= self.config.graph_step_limit
-                        and (
-                            query := supplemental_route_source_query(candidate, issues)
-                        )
-                    ):
-                        research = self.search_tools(
-                            {
-                                **state,
-                                "graph_steps": step,
-                                "search_request": TavilyToolRequest(
-                                    owner="planner", query=query, max_results=8
-                                ),
-                            }
-                        )
-                        step = research["graph_steps"]
-                        search_calls = research.get("search_calls", search_calls)
-                        returned = {
-                            str(source.url).rstrip("/"): source for source in sources
-                        }
-                        for source in research.get("planner_search_sources", []):
-                            # Keep original provenance for previously returned URLs.
-                            returned.setdefault(str(source.url).rstrip("/"), source)
-                        candidate = candidate.model_copy(
-                            update={
-                                "returned_sources": list(returned.values()),
-                                "returned_source_urls": set(returned),
-                            }
-                        )
                     candidate = self.planner.repair_route_sources(
                         candidate,
                         request,

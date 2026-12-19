@@ -110,9 +110,12 @@ def _source_supports_location(source, location: str) -> bool:
 _CITY_NAME_KEYS = {
     "ha noi": ("ha noi", "hanoi"),
     "hanoi": ("ha noi", "hanoi"),
+    "da nang": ("da nang", "danang"),
+    "danang": ("da nang", "danang"),
 }
 _STOP_ALIASES = {
     "ha noi": (
+        frozenset({"ho hoan kiem", "hoan kiem lake"}),
         frozenset(
             {
                 "pho duong tau ha noi",
@@ -133,6 +136,27 @@ _STOP_ALIASES = {
             }
         ),
         frozenset({"hang mua", "mua cave", "mua caves"}),
+        frozenset(
+            {
+                "khu du lich trang an",
+                "trang an landscape complex",
+                "trang an scenic landscape complex",
+                "trang an complex",
+            }
+        ),
+    ),
+    "da nang": (frozenset({"cau rong", "dragon bridge"}),),
+    "nha trang": (
+        frozenset(
+            {
+                "thap ba po nagar",
+                "thap po nagar",
+                "po nagar cham towers",
+                "po nagar towers",
+                "po nagar cham temple",
+                "ponagar tower",
+            }
+        ),
     ),
 }
 
@@ -243,11 +267,15 @@ def supplemental_route_locations(
 
 
 def supplemental_route_source_query(
-    candidate: PlanCandidate, issues: Sequence[ValidationIssue]
+    candidate: PlanCandidate,
+    issues: Sequence[ValidationIssue],
+    missing_locations: Sequence[str] = (),
 ) -> str | None:
-    """Search only for unverified stops with no usable evidence already returned."""
+    """Build one bounded query for missing days and stops lacking evidence."""
 
-    target_ids = {issue.entry_id for issue in issues}
+    target_ids = {
+        issue.entry_id for issue in issues if issue.code == "route_source_mismatch"
+    }
     places = dict.fromkeys(
         (entry.place.name, entry.city)
         for entry in candidate.plan.entries
@@ -260,8 +288,8 @@ def supplemental_route_source_query(
     )
     prefix = "Official visitor information: "
     query = prefix
-    for name, city in places:
-        item = f"{name} ({city})"
+    targets = [*missing_locations, *(f"{name} ({city})" for name, city in places)]
+    for item in targets:
         addition = ("; " if query != prefix else "") + item
         if len(query) + len(addition) <= 400:
             query += addition

@@ -8,10 +8,10 @@ Active scope is the city/place sightseeing planner in the [charter](docs/project
 
 ## Recent delivery
 
-- 2026-12-19: If a new multi-city itinerary fails only source verification,
-  use the remaining shared search call for named stops and cities lacking
-  evidence. Keep the existing source requirements, itinerary allocation and
-  single repair limit. If evidence is still insufficient, do not apply the plan.
+- 2026-12-19: The remaining shared search call covers both missing-day
+  cities and named stops without evidence. The source check recognizes
+  verified alternative attraction names only with matching city evidence.
+  The confirmed allocation and one-repair/two-search limits remain unchanged.
 
 - 2026-12-15: Keep matching returned citations and discard unrelated returned
   links when an attraction has independent support. If no retained source
