@@ -162,118 +162,165 @@ _STOP_ALIASES = {
 }
 
 
-# Translate the feature type, not the distinctive name. Keep this list
-# deliberately narrow: "pagoda" and "temple", for example, are not identical.
+# Translate only recognized place types. The distinctive name stays intact.
 _FEATURE_TYPES = (
-    ("bai bien", "beach"),
-    ("bao tang", "museum"),
-    ("chua", "pagoda"),
-    ("cau", "bridge"),
-    ("ho", "lake"),
-    ("thac", "waterfall"),
+    (("bai bien", "bien"), "beach"),
+    (("bao tang",), "museum"),
+    (("chua",), "pagoda"),
+    (("cau",), "bridge"),
+    (("ho",), "lake"),
+    (("thac",), "waterfall"),
 )
 _CITY_CLAIM = re.compile(
     r" (?:is (?:located |situated )?in|stands in|nam o|toa lac tai) "
 )
+_DIRECT_CITY = re.compile(r"^(?:in|o|tai) (.+)$")
 _AMBIGUOUS_EVIDENCE = re.compile(
     r" (?:not in|may refer to|can refer to|co the chi|khong (?:nam |toa lac )?(?:o|tai)) "
 )
+_BUSINESS_TYPES = (
+    "khach san",
+    "nha hang",
+    "hotel",
+    "resort",
+    "restaurant",
+    "cafe",
+    "spa",
+    "gift shop",
+    "homestay",
+)
 
 
-def _qualified_name_variant(label: str) -> str:
-    def distinctive(core: str) -> bool:
-        parts = core.split()
-        return 2 <= len(parts) <= 6 and all(
-            len(word) >= 2 and word.isalpha() for word in parts
+def _stop_labels(stop: str, city_names: tuple[str, ...]) -> tuple[str, ...]:
+    """Normalize before matching, without changing the display name."""
+    label = location_key(stop)
+    if not label:
+        return ()
+    # The route already supplies the city; strip an explicit, matching
+    # qualifier only, not an arbitrary parenthetical or trailing place name.
+    normalized_city = set(city_names)
+    qualifier = re.fullmatch(r"(.+?)\s*\(([^()]*)\)\s*", stop)
+    if qualifier and location_key(qualifier[2]) in normalized_city:
+        label = location_key(qualifier[1])
+    elif "," in stop:
+        name, suffix = stop.rsplit(",", 1)
+        if location_key(suffix) in normalized_city:
+            label = location_key(name)
+    if not label:
+        return ()
+
+    labels = {label}
+    for group in _STOP_ALIASES.get(city_names[0], ()):
+        if label in group:
+            labels.update(group)
+    for vi_names, en in _FEATURE_TYPES:
+        core = next(
+            (
+                label.removeprefix(f"{vi} ")
+                for vi in vi_names
+                if label.startswith(f"{vi} ")
+            ),
+            "",
         )
-
-    for vi, en in _FEATURE_TYPES:
-        if label.startswith(f"{vi} "):
-            core = label.removeprefix(f"{vi} ")
-            if distinctive(core):
-                return f"{core} {en}"
-        if label.endswith(f" {en}"):
+        if not core and label.endswith(f" {en}"):
             core = label.removesuffix(f" {en}")
-            if distinctive(core):
-                return f"{vi} {core}"
-    return ""
-
-
-def _has_scoped_stop_evidence(
-    source: SourceReference, city_names: tuple[str, ...], labels: tuple[str, ...]
-) -> bool:
-    """Require an intact name and explicit city evidence, never query terms."""
-
-    def contains(value: str, candidates: tuple[str, ...]) -> bool:
-        return any(token and f" {token} " in f" {value} " for token in candidates)
-
-    def supports_city_claim(value: str) -> bool:
-        if _AMBIGUOUS_EVIDENCE.search(f" {value} "):
-            return False
-        claims = _CITY_CLAIM.split(value)[1:]
-        return all(
-            any(claim == city or claim.startswith(f"{city} ") for city in city_names)
-            for claim in claims
-        )
-
-    title = location_key(source.title)
-    if (
-        contains(title, labels)
-        and contains(title, city_names)
-        and supports_city_claim(title)
-    ):
-        return True
-
-    heading = location_key(re.split(r"[|:–—]", source.title, maxsplit=1)[0])
-    city_led_guide = heading in city_names
-    for excerpt in re.split(r"[\r\n]+|(?<=[.!?])\s+", source.snippet or ""):
-        sentence = location_key(excerpt)
-        if not contains(sentence, labels) or not supports_city_claim(sentence):
-            continue
-        if contains(sentence, city_names):
-            return True
-        # A city-led article can anchor a named attraction heading or a
-        # sentence about that attraction, but not a random itinerary mention.
-        prefix = sentence.removeprefix("the ")
-        if city_led_guide and any(
-            prefix == label or prefix.startswith(f"{label} ") for label in labels
+        words = core.split()
+        if 2 <= len(words) <= 6 and all(
+            word.isalpha() and len(word) >= 2 for word in words
         ):
-            return True
-    return False
+            labels.update((f"{core} {en}", *(f"{vi} {core}" for vi in vi_names)))
+    # Try whole, longest phrases first. The user's normalized label wins a
+    # tie within the same kind of evidence.
+    return (label, *sorted(labels - {label}, key=lambda item: (-len(item), item)))
+
+
+def _route_source_rank(
+    source: SourceReference, city: str, stop: str
+) -> tuple[int, bool]:
+    """Rank evidence already returned by search; zero means unverified."""
+    city_key = location_key(city)
+    if not city_key:
+        return (0, False)
+    city_names = _CITY_NAME_KEYS.get(city_key, (city_key,))
+    labels = _stop_labels(stop, city_names)
+    if not labels:
+        return (0, False)
+
+    def leads_with(value: str, phrase: str) -> bool:
+        return value == phrase or value.startswith(f"{phrase} ")
+
+    def mentions_city(value: str) -> bool:
+        return any(f" {name} " in f" {value} " for name in city_names)
+
+    def check_claim(value: str) -> bool:
+        return any(leads_with(value, name) for name in city_names)
+
+    def excerpt_rank(value: str, strength: int, *, city_guide: bool = False):
+        if _AMBIGUOUS_EVIDENCE.search(f" {value} "):
+            return (0, False)
+        best = (0, False)
+        for label in labels:
+            for occurrence in re.finditer(rf"(?<!\w){re.escape(label)}(?!\w)", value):
+                before = value[: occurrence.start()].strip()
+                after = value[occurrence.end() :].strip()
+                if any(
+                    before == kind
+                    or before.endswith(f" {kind}")
+                    or leads_with(after, kind)
+                    for kind in _BUSINESS_TYPES
+                ):
+                    continue
+                direct = _DIRECT_CITY.match(after)
+                claims = _CITY_CLAIM.split(f" {after} ")[1:]
+                if direct:
+                    claims.append(direct[1])
+                if any(not check_claim(claim.strip()) for claim in claims):
+                    continue
+                if mentions_city(value):
+                    best = max(best, (strength, label == labels[0]))
+                elif before in ("", "the") and (
+                    city_guide
+                    or (
+                        scoped_guide
+                        and any(
+                            label in group
+                            for group in _STOP_ALIASES.get(city_names[0], ())
+                        )
+                    )
+                ):
+                    best = max(best, (1, label == labels[0]))
+        return best
+
+    def normalize_excerpt(value: str) -> str:
+        return location_key(re.sub(r"[’']s\b", "", value, flags=re.IGNORECASE))
+
+    title = normalize_excerpt(source.title)
+    heading = location_key(re.split(r"[|:–—]", source.title, maxsplit=1)[0])
+    city_guide = heading in city_names
+    scoped_guide = any(
+        any(
+            heading == f"{prefix} {name}"
+            for prefix in (
+                "guide to",
+                "travel in",
+                "attractions in",
+                "visitor attractions in",
+                "things to do in",
+                "diem den tai",
+            )
+        )
+        for name in city_names
+    )
+    best = excerpt_rank(title, 3)
+    for part in re.split(r"[\r\n]+|(?<=[.!?])\s+", source.snippet or ""):
+        best = max(
+            best, excerpt_rank(normalize_excerpt(part), 2, city_guide=city_guide)
+        )
+    return best
 
 
 def _source_supports_stop(source: SourceReference, city: str, stop: str) -> bool:
-    if _source_supports_location(source, city) and _source_supports_location(
-        source, stop
-    ):
-        return True
-
-    city_key, stop_key = location_key(city), location_key(stop)
-    city_names = _CITY_NAME_KEYS.get(city_key, (city_key,))
-    groups = _STOP_ALIASES.get(city_names[0], ())
-    aliases = next((group for group in groups if stop_key in group), ())
-    variant = _qualified_name_variant(stop_key)
-    if variant and _has_scoped_stop_evidence(source, city_names, (variant,)):
-        return True
-    if not aliases:
-        return False
-
-    def contains(value: str, labels: tuple[str, ...] | frozenset[str]) -> bool:
-        evidence = f" {location_key(value)} "
-        return any(f" {label} " in evidence for label in labels if label)
-
-    path = unquote(urlparse(str(source.url)).path)
-    heading = f"{source.title} {path}"
-    # A city-specific title/path can anchor aliases used in the excerpt.
-    # Otherwise require both names together, not in disconnected sentences.
-    if contains(heading, city_names) and contains(
-        f"{heading} {source.snippet or ''}", aliases
-    ):
-        return True
-    return any(
-        contains(part, city_names) and contains(part, aliases)
-        for part in re.split(r"[\r\n]+|(?<=[.!?])\s+", source.snippet or "")
-    )
+    return _route_source_rank(source, city, stop)[0] > 0
 
 
 def prune_route_sources(
@@ -307,33 +354,46 @@ def prune_route_sources(
             entries.append(entry)
             continue
 
-        matched = [
-            returned[url]
-            for url in urls
-            if _source_supports_stop(returned[url], entry.city or "", place.name)
-        ]
+        city = entry.city or ""
+        scores = {
+            url: _route_source_rank(returned[url], city, place.name) for url in urls
+        }
+        # Stable sort retains the caller's order for equally supported refs.
+        kept_urls = sorted(
+            (url for url in urls if scores[url][0]),
+            key=scores.__getitem__,
+            reverse=True,
+        )
         rebound = False
-        if not matched and rebind_missing and urls:
-            city = location_key(entry.city or "")
-            city_names = _CITY_NAME_KEYS.get(city, (city,)) if city else ()
-            name = location_key(place.name)
-            labels = (name, _qualified_name_variant(name))
-            alternatives = [
-                source
+        if not kept_urls and rebind_missing and urls:
+            candidates = [
+                (_route_source_rank(source, city, place.name), url)
                 for url, source in returned.items()
                 if url in allowed
-                and city_names
-                and _has_scoped_stop_evidence(source, city_names, labels)
             ]
-            # When multiple alternatives qualify, leave the choice to the
-            # existing bounded repair path. Do not invent or fetch URLs here.
-            if len(alternatives) == 1:
-                matched = alternatives
-                rebound = True
-        if not matched or (not rebound and len(matched) == len(refs)):
+            eligible = [(score, url) for score, url in candidates if score[0]]
+            if eligible:
+                # Use the strongest verified alternative; leave tied evidence
+                # to the existing bounded repair rather than guessing.
+                best_score = max(score for score, _ in eligible)
+                best = [url for score, url in eligible if score == best_score]
+                if len(best) == 1:
+                    kept_urls = best
+                    rebound = True
+        if not kept_urls or (not rebound and kept_urls == urls):
             entries.append(entry)
             continue
 
+        if not rebound and len(kept_urls) == len(urls):
+            # Reordering should not rewrite citation metadata or opening hours.
+            ordered_refs = sorted(
+                refs, key=lambda ref: scores[str(ref.url).rstrip("/")], reverse=True
+            )
+            place = place.model_copy(update={"source_references": ordered_refs})
+            entries.append(entry.model_copy(update={"place": place}))
+            continue
+
+        matched = [returned[url] for url in kept_urls]
         updates = {"source_references": matched}
         if rebound or not any(source.supports_opening_hours for source in matched):
             updates.update(opening_hours="unverified", opening_hours_verified=False)
