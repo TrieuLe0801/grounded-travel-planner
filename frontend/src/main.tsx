@@ -91,7 +91,7 @@ type Plan = {
 type TurnResponse = {
   status: string;
   message: string;
-  validation_issues: { code: string; message: string }[];
+  validation_issues: { code: string; message: string; entry_id?: string | null }[];
 };
 type ChatMessage = {
   id: string;
@@ -768,8 +768,8 @@ function TurnStatus({
         <div>
           <p className="font-semibold">{message}</p>
           {!simple && <p className="mt-1 text-xs font-semibold">{statusLabel}</p>}
-          {!simple && response.validation_issues.filter((issue) => issue.message !== response.message).map((issue) => (
-            <p className="mt-1 text-sm" key={issue.code}>
+          {!simple && response.validation_issues.filter((issue) => issue.message !== response.message).map((issue, index) => (
+            <p className="mt-1 text-sm" key={`${issue.code}:${issue.entry_id ?? ""}:${index}`}>
               {issue.message}
             </p>
           ))}

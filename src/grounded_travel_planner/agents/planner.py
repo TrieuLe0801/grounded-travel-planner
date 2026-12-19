@@ -504,8 +504,10 @@ class PlannerAgent:
             "For multi-city trips, include each stop's actual city in its "
             "city field, and include only cities from the requested route. "
             "Use the requested route order. Keep city association grounded in "
-            "the supplied source references; every source attached to a stop "
-            "must support that stop's assigned city. Preserve every exact "
+            "the supplied source references; attach only sources whose title, "
+            "excerpt, or URL path identifies the specific attraction AND its city. "
+            "Do not cite a generic city guide that does not identify the attraction. "
+            "Preserve every exact "
             "user-entered place name as a stop. "
             + (
                 "Follow the confirmed city for each day exactly. Do not redistribute days. "
