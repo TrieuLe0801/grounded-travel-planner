@@ -793,3 +793,101 @@ def test_route_parser_preserves_a_single_city_country_and_supports_explicit_two_
     ]
     assert requested_route_parts("Hà Nội; Huế") == ["Hà Nội", "Huế"]
     assert requested_route_parts("Paris, Rome, Madrid") == ["Paris", "Rome", "Madrid"]
+
+
+@pytest.mark.parametrize(
+    ("allocation", "status"),
+    [([2, 1, 3, 1], ResponseStatus.COMMITTED), ([2, 2, 2, 1], ResponseStatus.REJECTED)],
+)
+def test_confirmed_route_overrides_even_split(allocation, status):
+    cities = ["Hà Nội", "Ninh Bình", "Huế", "Đà Nẵng"]
+    entries = []
+    sources = []
+    for city, count in zip(cities, allocation):
+        for _ in range(count):
+            day = len(entries) + 1
+            name = f"Điểm {day} {city}"
+            source = SourceReference(
+                source_id=f"city-{day}",
+                title=name,
+                url=f"https://travel.example/confirmed/{day}",
+                snippet=f"{name} is a sightseeing attraction in {city}.",
+                retrieval_query=city,
+            )
+            original = _plan([day]).entries[0]
+            entry = original.model_copy(
+                update={
+                    "city": city,
+                    "place": original.place.model_copy(
+                        update={
+                            "name": name,
+                            "source_references": [source],
+                        }
+                    ),
+                }
+            )
+            entries.append(entry)
+            sources.append(
+                SearchResult(
+                    source_id=source.source_id,
+                    title=source.title,
+                    url=source.url,
+                    snippet=source.snippet,
+                )
+            )
+    destination = " → ".join(cities)
+    request = TripRequest(
+        destination=destination,
+        start_date=date(2026, 12, 16),
+        day_count=7,
+        route_stops=[
+            {"location": city, "days": days} for city, days in zip(cities, [2, 1, 3, 1])
+        ],
+    )
+    proposal = _plan(list(range(1, 8))).model_copy(
+        update={
+            "entries": entries,
+            "destination": destination,
+        }
+    )
+    service, planner = _narrative_route_service([proposal], search_results=sources)
+    previous = _plan([1], plan_id="previous-plan")
+    result = service.handle_turn(
+        thread_id="confirmed-route",
+        message="Create this route",
+        request=request,
+        current_plan=previous,
+    )
+    assert result.status == status
+    assert "Confirmed city for each day" in planner.prompts[0]
+    if status == ResponseStatus.COMMITTED:
+        assert result.current_plan is not None
+        assert result.current_plan.plan_id != previous.plan_id
+        assert result.current_plan.route_stops == request.route_stops
+        assert [entry.city for entry in result.current_plan.entries] == [
+            "Hà Nội",
+            "Hà Nội",
+            "Ninh Bình",
+            "Huế",
+            "Huế",
+            "Huế",
+            "Đà Nẵng",
+        ]
+        revised = service.handle_turn(
+            thread_id="confirmed-route",
+            message="Change start date",
+            request=TripRequest(
+                destination=destination, start_date=date(2026, 12, 17), day_count=7
+            ),
+            current_plan=result.current_plan,
+        )
+        assert revised.committed and revised.current_plan is not None
+        assert revised.current_plan.entries == result.current_plan.entries
+        assert revised.current_plan.route_stops == request.route_stops
+        assert revised.current_plan.start_date == date(2026, 12, 17)
+    else:
+        assert result.current_plan == previous
+        assert any(
+            issue.code == "confirmed_route_day_mismatch"
+            for issue in result.validation_issues
+        )

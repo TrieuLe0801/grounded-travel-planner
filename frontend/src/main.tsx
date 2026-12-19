@@ -48,6 +48,9 @@ import { RevisionLandscape } from "./revision-landscape";
 import { GuideLandscape } from "./guide-landscape";
 import { DayWeather, useWeather } from "./weather";
 import { text, type Language, type TextMessageKey } from "./i18n";
+import {
+  cleanLocation, evenRoute, quickRoute, RouteAllocation, routeDestination, routeProblem, routeText, type RouteStop,
+} from "./route-allocation";
 
 type Source = { title: string; url: string };
 type Visual = {
@@ -83,6 +86,7 @@ type Plan = {
   revision: number;
   summary: string;
   entries: Entry[];
+  route_stops?: RouteStop[] | null;
 };
 type TurnResponse = {
   status: string;
@@ -872,6 +876,13 @@ function PlanView({
       )}
       <div className="grid gap-5">
         {days.map((day) => {
+          let elapsed = 0;
+          const transfer = plan.route_stops?.findIndex((stop) => {
+            const begins = elapsed + 1 === day;
+            elapsed += stop.days;
+            return begins;
+          }) ?? -1;
+          const routeStops = plan.route_stops;
           const entries = plan.entries
             .filter((entry) => entry.day_index === day)
             .sort((a, b) =>
@@ -898,6 +909,12 @@ function PlanView({
                   <span>{entries.length} {entries.length === 1 ? labels.stopCountSingular : labels.stopCountPlural}</span>
                 </div>
               </header>
+              {routeStops && transfer > 0 && (
+                <p className="mt-3 rounded-lg border border-slate-300 px-3 py-2 text-sm">
+                  <strong>{routeStops[transfer - 1].location} → {routeStops[transfer].location}</strong>
+                  <span className="block">{routeText[language].transfer}</span>
+                </p>
+              )}
               {weather && <DayWeather report={weather} date={isoDay} language={language} />}
               <div className="mt-5 space-y-6 border-t border-blue-100 pt-5">
                 {entries.length ? (
@@ -1981,6 +1998,7 @@ function App() {
     conversation: [],
   });
   const [destination, setDestination] = useState("");
+  const [routeDraft, setRouteDraft] = useState<RouteStop[] | null>(null);
   const [startDate, setStartDate] = useState(today);
   const [days, setDays] = useState(2);
   const hydratedPlanRevision = useRef<string | null>(null);
@@ -2127,6 +2145,7 @@ function App() {
     if (hydratedPlanRevision.current === revision) return;
     hydratedPlanRevision.current = revision;
     setDestination(plan.destination);
+    setRouteDraft(null);
     setStartDate(plan.start_date);
     setDays(plan.day_count);
     setErrors({});
@@ -2162,6 +2181,7 @@ function App() {
       conversation: [],
     });
     setDestination("");
+    setRouteDraft(null);
     setStartDate(today);
     setDays(2);
     setMessage("");
@@ -2729,9 +2749,11 @@ function App() {
       setClaimingTours(false);
     }
   };
-  const selectedDestination = destination.trim().replace(/\s+/g, " ");
+  const selectedDestination = routeDraft ? routeDestination(routeDraft) : cleanLocation(destination);
+  const routeLabels = routeText[state.language];
+  const dayCap = guestPreview ? 3 : 14;
   const sameDestination = Boolean(
-    state.plan &&
+    state.plan && !routeDraft &&
     selectedDestination.toLocaleLowerCase() === state.plan.destination.trim().replace(/\s+/g, " ").toLocaleLowerCase(),
   );
   const unchangedTrip = Boolean(
@@ -2741,20 +2763,33 @@ function App() {
   const makePlan = async (event: FormEvent) => {
     event.preventDefault();
     const next: FormErrors = {};
-    if (!destination.trim())
+    if (!routeDraft && !destination.trim())
       next.destination = "requiredDestination";
     if (!startDate) next.startDate = "requiredStartDate";
-    if (!Number.isInteger(days) || days < 1 || days > 14)
+    if (!Number.isInteger(days) || days < 1 || days > dayCap)
       next.days = "requiredDays";
     setErrors(next);
     if (Object.keys(next).length) return;
-    if (unchangedTrip) return;
+    if (unchangedTrip || (routeDraft && routeProblem(routeDraft, days))) return;
+    if (!sameDestination && !routeDraft) {
+      const locations = quickRoute(destination);
+      if (locations.length > 1 && locations.length <= 14) {
+        setRouteDraft(evenRoute(locations, days));
+        return;
+      }
+      if (locations.length > 14) {
+        setErrors({ destination: "tooManyRouteStops" });
+        return;
+      }
+    }
     const now = new Date();
     const localToday = new Date(now.getTime() - now.getTimezoneOffset() * 60_000)
       .toISOString().slice(0, 10);
     if (startDate < localToday && !window.confirm(labels.confirmPastDate)) return;
     if (state.plan && !sameDestination) {
-      if (!window.confirm(labels.confirmReset)) return;
+      if (!window.confirm(routeDraft ? routeLabels.replace : labels.confirmReset)) return;
+    }
+    if (state.plan && !sameDestination && !routeDraft) {
       setSubmitting(true);
       setRequestError("");
       try {
@@ -2783,6 +2818,7 @@ function App() {
         destination: selectedDestination,
         start_date: startDate,
         day_count: days,
+        ...(routeDraft ? { route_stops: routeDraft.map(({ location, days }) => ({ location: cleanLocation(location), days })) } : {}),
       },
     }, "itinerary");
   };
@@ -2803,6 +2839,7 @@ function App() {
       setState(replacement);
       setLastTurnSource(null);
       setDestination("");
+      setRouteDraft(null);
       setStartDate(today);
       setDays(2);
       setMessage("");
@@ -2879,7 +2916,11 @@ function App() {
         {sameDestination ? labels.adjustJourney : labels.startJourney}
       </h2>
       <div className="mt-6 grid gap-5">
-        <label className="font-semibold" htmlFor="destination">
+        {routeDraft ? (
+          <RouteAllocation stops={routeDraft} days={days} cap={dayCap} startDate={startDate}
+            language={state.language} busy={state.pending || submitting}
+            onChange={setRouteDraft} onBack={() => setRouteDraft(null)} />
+        ) : <label className="font-semibold" htmlFor="destination">
           {labels.destination}
           <input
             id="destination"
@@ -2892,7 +2933,19 @@ function App() {
             className="mt-2 block min-h-12 w-full rounded-xl border border-slate-300 bg-white px-4 text-base"
           />
           <span id="destination-error"><FieldError message={errors.destination ? labels[errors.destination] : undefined} /></span>
-        </label>
+        </label>}
+        {!routeDraft && (!sameDestination || state.plan?.route_stops) && (
+          <button type="button" disabled={state.pending || submitting}
+            className="min-h-11 justify-self-start rounded-lg border border-slate-300 px-3 text-sm font-semibold text-slate-800 hover:bg-blue-50"
+            onClick={() => {
+              if (sameDestination && state.plan?.route_stops) {
+                setRouteDraft(state.plan.route_stops);
+                return;
+              }
+              const parsed = quickRoute(destination);
+              setRouteDraft(evenRoute(parsed.length && parsed.length <= 14 ? parsed : [cleanLocation(destination), ""], days));
+            }}>{sameDestination && state.plan?.route_stops ? routeLabels.newAllocation : routeLabels.edit}</button>
+        )}
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="font-semibold">
             <span id="start-date-label">{labels.startDate}</span>
@@ -2932,10 +2985,10 @@ function App() {
               }
               aria-invalid={Boolean(errors.days)}
               aria-describedby={errors.days ? "day-count-error" : undefined}
-              disabled={state.pending || submitting}
+              disabled={state.pending || submitting || Boolean(sameDestination && state.plan?.route_stops)}
               className="mt-2 block min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3"
             >
-              {Array.from({ length: guestPreview ? 3 : 14 }, (_, index) => index + 1).map((number) => (
+              {Array.from({ length: dayCap }, (_, index) => index + 1).map((number) => (
                 <option key={number} value={number}>
                   {number} {labels.dayUnit}
                 </option>
@@ -2948,12 +3001,12 @@ function App() {
           {state.plan && (
             <p className="revision-form-note flex items-start gap-2 text-sm leading-5 text-slate-600">
               <MapPin size={16} className="mt-0.5 shrink-0 text-blue-700" aria-hidden="true" />
-              <span>{sameDestination ? labels.revisionGuideDates : labels.revisionGuideDestination}</span>
+              <span>{sameDestination && state.plan?.route_stops ? routeLabels.fixed : sameDestination ? labels.revisionGuideDates : labels.revisionGuideDestination}</span>
             </p>
           )}
           <button
             ref={tripSubmitButtonRef}
-            disabled={state.pending || submitting || unchangedTrip}
+            disabled={state.pending || submitting || unchangedTrip || Boolean(routeDraft && routeProblem(routeDraft, days))}
             className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary px-5 font-bold text-white shadow-lg shadow-blue-500/25 hover:bg-blue-500 disabled:opacity-60 lg:min-h-14 lg:px-8 lg:text-lg"
           >
             {state.pending && lastTurnSource === "itinerary" ? (
@@ -2961,7 +3014,9 @@ function App() {
             ) : (
               <Sparkles size={18} />
             )}
-            {state.plan
+            {!routeDraft && !sameDestination && quickRoute(destination).length > 1
+              ? routeLabels.review
+              : state.plan
               ? sameDestination
                 ? labels.createVersion
                 : labels.createNewTrip

@@ -163,3 +163,12 @@ phẩy để ghi vùng/quốc gia, dùng mũi tên giữa các điểm.
 
 Enter three or more stops in order, separated by commas. For two stops or
 qualified place names, separate the stops with an arrow or semicolon.
+
+When creating a multi-city tour in the web app, review the route before planning.
+You can add destinations, reorder them, and assign a whole sightseeing day count
+to each city. Use the separate city fields to keep a country qualifier together,
+for example `Paris, France`. The confirmed counts must add up to the trip length;
+they are carried through planning, source repair and validation. Displayed
+transfers are reminders, not verified transport schedules. To change the split
+after generation, start a new itinerary; changing the start date alone keeps
+the confirmed split. Text-only API requests still use the existing route behavior.

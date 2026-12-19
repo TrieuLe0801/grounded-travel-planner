@@ -160,6 +160,27 @@ class GraphNodes:
             IntentAction.EXTEND_TRIP,
             IntentAction.SHORTEN_TRIP,
         }
+        if (
+            current_plan is not None
+            and current_plan.route_stops
+            and (
+                resizing_trip
+                or (
+                    action is IntentAction.REVISE_TRIP
+                    and (
+                        getattr(intent, "day_count", None)
+                        or (request.day_count if request else current_plan.day_count)
+                    )
+                    != current_plan.day_count
+                )
+            )
+        ):
+            return request, [
+                ValidationIssue(
+                    code="confirmed_route_resize_requires_new_plan",
+                    message="Start a new itinerary to change the confirmed day allocation.",
+                )
+            ]
         if resizing_trip and current_plan is None:
             return request, [
                 ValidationIssue(
@@ -224,12 +245,17 @@ class GraphNodes:
                 day_count=getattr(intent, "day_count", None)
                 or (request.day_count if request is not None else None)
                 or current_plan.day_count,
+                route_stops=current_plan.route_stops,
             )
-        elif request is None and current_plan is not None:
+        elif current_plan is not None and (
+            request is None
+            or (current_plan.route_stops and action is not IntentAction.CREATE_TRIP)
+        ):
             request = TripRequest(
                 destination=current_plan.destination,
                 start_date=current_plan.start_date,
                 day_count=current_plan.day_count,
+                route_stops=current_plan.route_stops,
             )
         requested_day = getattr(intent, "day_index", None)
         if (

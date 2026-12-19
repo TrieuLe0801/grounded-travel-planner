@@ -5,7 +5,6 @@ from __future__ import annotations
 import re
 from collections.abc import Sequence
 from itertools import pairwise
-from unicodedata import combining, normalize
 from urllib.parse import unquote, urlparse
 
 from grounded_travel_planner.contracts import (
@@ -16,6 +15,7 @@ from grounded_travel_planner.contracts import (
     SourceReference,
     TripRequest,
     ValidationIssue,
+    location_key,
 )
 from grounded_travel_planner.policies.change_validation import (
     validate_requested_change,
@@ -39,6 +39,25 @@ def requested_route_parts(destination: str) -> list[str]:
     comma_parts = [part.strip() for part in destination.split(",") if part.strip()]
     # A single comma is ambiguous: "Paris, France" is not a two-stop tour.
     return comma_parts if len(comma_parts) >= 3 else parts
+
+
+def route_request_parts(request: TripRequest) -> list[str]:
+    if request.route_stops:
+        return [stop.location for stop in request.route_stops]
+    return requested_route_parts(request.destination)
+
+
+def confirmed_day_locations(request: TripRequest) -> dict[int, str]:
+    labels = [
+        stop.location for stop in (request.route_stops or []) for _ in range(stop.days)
+    ]
+    return dict(enumerate(labels, 1))
+
+
+def request_day_locations(request: TripRequest) -> dict[int, str]:
+    return confirmed_day_locations(request) or route_day_locations(
+        request.destination, request.day_count
+    )
 
 
 def missing_itinerary_days(issues: Sequence[ValidationIssue]) -> list[int]:
@@ -71,26 +90,18 @@ def route_day_locations(destination: str, day_count: int) -> dict[int, str]:
     return dict(enumerate(labels, 1))
 
 
-def _location_key(value: str) -> str:
-    folded = normalize("NFKD", normalize("NFC", value).casefold())
-    folded = "".join(
-        character for character in folded if not combining(character)
-    ).replace("đ", "d")
-    return " ".join(re.findall(r"[^\W_]+", folded))
-
-
 def _source_supports_location(source, location: str) -> bool:
     """Require returned page content or path to identify a location phrase."""
 
-    location_key = _location_key(location)
-    if not location_key:
+    expected_key = location_key(location)
+    if not expected_key:
         return False
     url_path = unquote(urlparse(str(source.url)).path)
     evidence = " ".join(
         value for value in (source.title, source.snippet or "", url_path) if value
     )
-    evidence_key = _location_key(evidence)
-    return f" {location_key} " in f" {evidence_key} "
+    evidence_key = location_key(evidence)
+    return f" {expected_key} " in f" {evidence_key} "
 
 
 # Explicit translation groups, scoped to a city. Never infer aliases from
@@ -132,7 +143,7 @@ def _source_supports_stop(source: SourceReference, city: str, stop: str) -> bool
     ):
         return True
 
-    city_key, stop_key = _location_key(city), _location_key(stop)
+    city_key, stop_key = location_key(city), location_key(stop)
     city_names = _CITY_NAME_KEYS.get(city_key, (city_key,))
     groups = _STOP_ALIASES.get(city_names[0], ())
     aliases = next((group for group in groups if stop_key in group), ())
@@ -140,7 +151,7 @@ def _source_supports_stop(source: SourceReference, city: str, stop: str) -> bool
         return False
 
     def contains(value: str, labels: tuple[str, ...] | frozenset[str]) -> bool:
-        evidence = f" {_location_key(value)} "
+        evidence = f" {location_key(value)} "
         return any(f" {label} " in evidence for label in labels if label)
 
     path = unquote(urlparse(str(source.url)).path)
@@ -164,11 +175,7 @@ def prune_route_sources(
 ) -> PlanCandidate | None:
     """Drop only returned, non-supporting citations when a good one remains."""
 
-    if (
-        candidate is None
-        or request is None
-        or len(requested_route_parts(request.destination)) < 2
-    ):
+    if candidate is None or request is None or len(route_request_parts(request)) < 2:
         return candidate
 
     returned = {
@@ -220,10 +227,10 @@ def supplemental_route_locations(
 ) -> list[str]:
     """Pick missing-day destinations even if a generic source mentions them."""
 
-    parts = requested_route_parts(request.destination)
+    parts = route_request_parts(request)
     if len(parts) < 2:
         return []
-    day_locations = route_day_locations(request.destination, request.day_count)
+    day_locations = request_day_locations(request)
     missing_locations = {
         day_locations.get(day) for day in missing_itinerary_days(issues)
     }
@@ -244,8 +251,8 @@ def _validate_route_city_coverage(
 ) -> list[ValidationIssue]:
     if request is None:
         return []
-    route_parts = requested_route_parts(request.destination)
-    normalized_parts = [_location_key(part) for part in route_parts]
+    route_parts = route_request_parts(request)
+    normalized_parts = [location_key(part) for part in route_parts]
     if len(route_parts) < 2:
         return []
 
@@ -264,8 +271,8 @@ def _validate_route_city_coverage(
     current_city_route_index: int | None = None
     for position, entry in enumerate(ordered_entries):
         city = (entry.city or "").strip()
-        city_key = _location_key(city)
-        place_key = _location_key(entry.place.name)
+        city_key = location_key(city)
+        place_key = location_key(entry.place.name)
         matching_city_indexes = [
             index for index, key in enumerate(normalized_parts) if key == city_key
         ]
@@ -358,6 +365,22 @@ def _validate_route_city_coverage(
                 message="Stops must follow the requested city route order.",
             )
         )
+
+    if request.route_stops:
+        observed: dict[int, set[str]] = {}
+        for entry in ordered_entries:
+            observed.setdefault(entry.day_index, set()).add(
+                location_key(entry.city or "")
+            )
+        for day, expected in confirmed_day_locations(request).items():
+            if observed.get(day) != {location_key(expected)}:
+                issues.append(
+                    ValidationIssue(
+                        code="confirmed_route_day_mismatch",
+                        message=f"Day {day} must contain sourced stops in {expected}.",
+                    )
+                )
+        return issues
 
     populated_route_indexes = [
         index for index, positions in enumerate(city_route_positions) if positions

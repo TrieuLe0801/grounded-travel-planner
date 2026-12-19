@@ -94,6 +94,12 @@ def authored_content_language_instruction(language: Language) -> str:
 
 def localized_issue_message(code: str, message: str, language: Language) -> str:
     """Translate stable codes, while preserving dynamic evidence verbatim."""
+    if language == "vi" and code == "confirmed_route_day_mismatch":
+        day = re.fullmatch(r"Day (\d+) must contain sourced stops in (.+)\.", message)
+        if day:
+            return f"Ngày {day[1]}: cần điểm tham quan có nguồn tại {day[2]}."
+    if language == "vi" and code == "confirmed_route_resize_requires_new_plan":
+        return "Hãy bắt đầu lịch trình mới để đổi cách chia ngày đã xác nhận."
     if code == "itinerary_day_missing":
         day = re.fullmatch(
             r"Day ([1-9][0-9]?) has no grounded itinerary stop\.", message
