@@ -98,19 +98,20 @@ recorded under `docs/experiments/` when run.
 
 ## Main-branch deployment
 
-The `main` push workflow deploys the app service only after hosted verification
-passes. The deploy job requires an online Apple Silicon Mac runner registered
-with the `grounded-travel-planner-deploy` label. That host must have Docker
-Desktop available, its protected deployment configuration and persistent data
-ready, and the local deployment gate enabled. PostgreSQL must already be
-healthy; deployments do not start or recreate the database or run migrations.
-The deploy job uses the exact verified commit and refuses a dirty or mismatched
-workflow checkout. If the runner is unavailable, the job remains queued.
+Production deploy settings come from GitHub Actions; local `.env` remains for
+development.
 
-Before enabling the runner, stop and remove the legacy polling LaunchAgent so
-it cannot race the event-triggered deployment. Keep all host configuration out
-of GitHub Actions and the repository. App recreation clears session-only trip
-and conversation state. See [ADR 0019](docs/adr/0019-macos-ci-cd.md).
+### Owner setup
+
+In repository **Settings > Secrets and variables > Actions**, enter the
+production values yourself. Never send secret values to the bot, chat, or PR.
+
+- **Variables:** set `CITEDTRIP_DEPLOY_SOURCE` to `github`; set
+  `CITEDTRIP_PROD_CONFIG` to the production settings and secret-name manifest;
+  keep `GTP_WEATHER_MODE` at `noncommercial` (the fallback if unset).
+- **Secrets:** add each secret referenced by the manifest as
+  `CITEDTRIP_PROD_<KEY>`. Keep secret values out of the manifest and local `.env`
+  files out of production configuration.
 
 ## Repository map
 
