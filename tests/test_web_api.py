@@ -981,3 +981,35 @@ def test_expired_login_cookie_does_not_block_guest_preview(
     guest = client.get("/api/session")
     assert guest.status_code == 200
     assert guest.json()["csrf_token"]
+
+
+def test_turn_api_validates_confirmed_allocation_before_planning() -> None:
+    service = FakeTravelPlannerService()
+    client = TestClient(
+        create_app(service, FakeVisualService(), require_auth=False),
+        base_url="https://localhost",
+    )
+    _start(client)
+    request = {
+        "destination": "Paris, France → Lyon, France",
+        "start_date": "2026-12-16",
+        "day_count": 3,
+        "route_stops": [
+            {"location": "Paris, France", "days": 1},
+            {"location": "Lyon, France", "days": 1},
+        ],
+    }
+    invalid = client.post(
+        "/api/turns", json={"message": "Create route", "request": request}
+    )
+    assert invalid.status_code == 422
+    assert not service.turns
+    request["route_stops"][0]["days"] = 2
+    accepted = client.post(
+        "/api/turns", json={"message": "Create route", "request": request}
+    )
+    assert accepted.status_code == 202
+    assert client.get("/api/session").status_code == 200
+    authorized = service.turns[0]["request"]
+    assert isinstance(authorized, TripRequest)
+    assert authorized.model_dump(mode="json") == request

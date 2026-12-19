@@ -101,8 +101,10 @@ class CoordinatorAgent:
             and 1 <= request.day_count <= 14
         )
         if request_is_valid and request is not None:
-            if current_plan is None or (
-                request.destination.casefold() != current_plan.destination.casefold()
+            if (
+                current_plan is None
+                or request.route_stops
+                or request.destination.casefold() != current_plan.destination.casefold()
             ):
                 action = IntentAction.CREATE_TRIP
             elif (

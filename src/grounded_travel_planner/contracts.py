@@ -1,10 +1,12 @@
 """Typed contracts shared by UI, graph, agents and providers."""
 
+import re
 from datetime import date, time
 from enum import Enum
 from typing import Any, Literal
+from unicodedata import combining, normalize
 
-from pydantic import BaseModel, Field, HttpUrl, field_validator
+from pydantic import BaseModel, Field, HttpUrl, field_validator, model_validator
 
 # Search snippets stay small before becoming prompt data. Source references can
 # retain more text when persisted in an already-grounded plan.
@@ -40,10 +42,44 @@ class ResponseStatus(str, Enum):
     PROVIDER_ERROR = "provider_error"
 
 
+def location_key(value: str) -> str:
+    folded = normalize("NFKD", normalize("NFC", value).casefold())
+    folded = "".join(char for char in folded if not combining(char)).replace("đ", "d")
+    return " ".join(re.findall(r"[^\W_]+", folded))
+
+
+class RouteStop(BaseModel):
+    location: str = Field(min_length=1, max_length=160)
+    days: int = Field(ge=1, le=14, strict=True)
+
+    @field_validator("location", mode="before")
+    @classmethod
+    def normalize_location(cls, value: Any) -> Any:
+        return " ".join(value.split()) if isinstance(value, str) else value
+
+
 class TripRequest(BaseModel):
     destination: str = Field(min_length=1, max_length=160)
     start_date: date
     day_count: int = Field(ge=1, le=14)
+
+    route_stops: list[RouteStop] | None = Field(
+        default=None, min_length=2, max_length=14
+    )
+
+    @model_validator(mode="after")
+    def validate_route_stops(self) -> "TripRequest":
+        if self.route_stops is None:
+            return self
+        labels = [stop.location for stop in self.route_stops]
+        keys = [location_key(label) for label in labels]
+        if not all(keys) or len(set(keys)) != len(labels):
+            raise ValueError("Confirmed route locations must be distinct.")
+        if sum(stop.days for stop in self.route_stops) != self.day_count:
+            raise ValueError("Confirmed route days must match the trip length.")
+        if self.destination != " → ".join(labels):
+            raise ValueError("Destination must match the confirmed route.")
+        return self
 
     @field_validator("destination")
     @classmethod
@@ -130,6 +166,9 @@ class SightseeingPlan(BaseModel):
     entries: list[ScheduleEntry] = Field(default_factory=list, max_length=56)
     summary: str = Field(default="", max_length=2000)
     revision: int = Field(default=1, ge=1)
+    route_stops: list[RouteStop] | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
 
 
 def visible_schedule_entries(plan: SightseeingPlan) -> list[ScheduleEntry]:

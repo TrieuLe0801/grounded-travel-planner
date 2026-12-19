@@ -27,8 +27,8 @@ from grounded_travel_planner.i18n import (
 from grounded_travel_planner.policies.change_validation import target_entry
 from grounded_travel_planner.policies.plan_commit import (
     missing_itinerary_days,
-    requested_route_parts,
-    route_day_locations,
+    request_day_locations,
+    route_request_parts,
 )
 from grounded_travel_planner.providers import StructuredChatModel
 from utils.ids import new_id
@@ -161,7 +161,7 @@ class PlannerAgent:
         explicit_labels = {
             (intent.place_name or "").casefold(),
             (intent.replacement_place_name or "").casefold(),
-            *(label.casefold() for label in requested_route_parts(request.destination)),
+            *(label.casefold() for label in route_request_parts(request)),
         }
         protected_ids = {
             entry.id
@@ -306,6 +306,11 @@ class PlannerAgent:
                 start_time=start_time,
                 end_time=end_time,
                 place=patch.place,
+                city=(
+                    request_day_locations(request).get(day_index)
+                    if request.route_stops
+                    else None
+                ),
                 notes=patch.notes,
             )
             entries = [*current_plan.entries, entry]
@@ -457,8 +462,8 @@ class PlannerAgent:
     ) -> str:
         current_payload = _planner_plan_context(current_plan)
         issue_payload = [issue.model_dump(mode="json") for issue in repair_issues]
-        route_parts = requested_route_parts(request.destination)
-        day_locations = route_day_locations(request.destination, request.day_count)
+        route_parts = route_request_parts(request)
+        day_locations = request_day_locations(request)
         day_targets = [
             {
                 "day_index": day,
@@ -501,9 +506,13 @@ class PlannerAgent:
             "Use the requested route order. Keep city association grounded in "
             "the supplied source references; every source attached to a stop "
             "must support that stop's assigned city. Preserve every exact "
-            "user-entered place name as a stop. Distribute route cities across "
-            "trip days in ordered, contiguous blocks as evenly as possible. "
-            "Use multiple stops per day only when grounded sources support them; "
+            "user-entered place name as a stop. "
+            + (
+                "Follow the confirmed city for each day exactly. Do not redistribute days. "
+                if request.route_stops
+                else "Distribute route cities across trip days in ordered, contiguous blocks as evenly as possible. "
+            )
+            + "Use multiple stops per day only when grounded sources support them; "
             "never invent attractions to fill days. Do not mention other cities "
             "in a stop's description. "
             "For revise_trip, preserve all existing stops and source data; "
@@ -526,6 +535,11 @@ class PlannerAgent:
             + (
                 f"Ordered route labels: {json.dumps(route_parts, ensure_ascii=False)}.\n"
                 if len(route_parts) > 1
+                else ""
+            )
+            + (
+                f"Confirmed city for each day: {json.dumps(day_locations, ensure_ascii=False)}.\n"
+                if request.route_stops
                 else ""
             )
             + f"Trip bounds: destination={request.destination}; start_date={request.start_date}; day_count={request.day_count}\n"
@@ -597,6 +611,7 @@ class PlannerAgent:
                 "destination": request.destination,
                 "start_date": request.start_date,
                 "day_count": request.day_count,
+                "route_stops": request.route_stops,
                 "entries": grounded_entries,
                 "revision": revision,
             }
