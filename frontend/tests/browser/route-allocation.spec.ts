@@ -131,6 +131,44 @@ test("explains the three-day guest limit in English", async ({ page }) => {
   await expect(submit).toBeEnabled();
 });
 
+test("keeps route controls and the warning readable on narrow screens in both themes", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.clock.setFixedTime(new Date("2026-12-20T03:00:00Z"));
+  await page.goto("/");
+  const form = page.locator("form.departure-form");
+  await form.locator("#day-count").selectOption("7");
+  await form.locator("#destination").fill("Hà Nội → Ninh Bình → Thành phố Hồ Chí Minh");
+  await form.getByRole("button", { name: "Xem phân bổ ngày" }).click();
+  const allocation = form.getByRole("group", { name: "Xác nhận tuyến và số ngày" });
+  const row = allocation.getByRole("listitem").last();
+  const order = row.getByRole("button", { name: "Lên 3", exact: true });
+  await expect(row.getByRole("textbox", { name: "Điểm đến 3", exact: true }))
+    .toHaveValue("Thành phố Hồ Chí Minh");
+  await expect(row).toContainText(/25\s*–\s*26 thg 12/);
+  const target = await order.boundingBox();
+  expect(target?.width ?? 0).toBeGreaterThanOrEqual(44);
+  expect(target?.height ?? 0).toBeGreaterThanOrEqual(44);
+  const allocationBox = await allocation.boundingBox();
+  expect(target!.x + target!.width).toBeLessThanOrEqual(allocationBox!.x + allocationBox!.width);
+  await order.focus();
+  await expect(order).toBeFocused();
+
+  await form.locator("#day-count").selectOption("6");
+  const warning = form.locator("#route-days-warning");
+  const submit = form.getByRole("button", { name: "Tạo lịch trình", exact: true });
+  for (const colorScheme of ["dark", "light"] as const) {
+    if (colorScheme === "light") await page.getByRole("button", { name: "Bật giao diện sáng" }).click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", colorScheme);
+    await expect(warning).toContainText("Đã chia 7 ngày, vượt tổng 6 ngày");
+    await expect(submit).toBeDisabled();
+    const warningBox = await warning.boundingBox();
+    const submitBox = await submit.boundingBox();
+    expect(warningBox!.y + warningBox!.height).toBeLessThanOrEqual(submitBox!.y);
+    await expect(form).toHaveJSProperty("scrollWidth", await form.evaluate((element) => element.clientWidth));
+  }
+});
+
 const eightDayRoute = [
   { location: "Hà Nội", days: 1 },
   { location: "Ninh Bình", days: 2 },

@@ -38,6 +38,7 @@ import {
   Sun,
   Moon,
   Trash2,
+  TriangleAlert,
   UserPlus,
   UserRound,
   UsersRound,
@@ -2988,7 +2989,7 @@ function App() {
             </span>
           </div>
           <label className="font-semibold" htmlFor="day-count">
-            {labels.days}
+            {routeDraft ? routeLabels.tripDays : labels.days}
             <select
               id="day-count"
               value={days}
@@ -3011,8 +3012,13 @@ function App() {
         </div>
         <div className="grid gap-5">
           {routeDraft && (
-            <div id="route-days-warning" aria-live="polite" className={allocationWarning ? undefined : "sr-only"}>
-              <FieldError message={allocationWarning || undefined} />
+            <div id="route-days-warning" aria-live="polite" className={allocationWarning
+              ? "flex min-w-0 items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm leading-snug text-amber-950"
+              : "sr-only"}>
+              {allocationWarning && <>
+                <TriangleAlert size={17} className="mt-0.5 shrink-0" aria-hidden="true" />
+                <p>{allocationWarning}</p>
+              </>}
             </div>
           )}
           {state.plan && (
