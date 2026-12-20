@@ -125,6 +125,7 @@ jobs:
         env:
           CITEDTRIP_DEPLOY_SOURCE: ${{ vars.CITEDTRIP_DEPLOY_SOURCE }}
           CITEDTRIP_PROD_CONFIG: ${{ vars.CITEDTRIP_DEPLOY_SOURCE == 'github' && vars.CITEDTRIP_PROD_CONFIG || '' }}
+          GTP_WEATHER_MODE: ${{ vars.GTP_WEATHER_MODE || 'noncommercial' }}
           CITEDTRIP_PROD_OPENAI_API_KEY: ${{ vars.CITEDTRIP_DEPLOY_SOURCE == 'github' && secrets.CITEDTRIP_PROD_OPENAI_API_KEY || '' }}
           CITEDTRIP_PROD_TAVILY_API_KEY: ${{ vars.CITEDTRIP_DEPLOY_SOURCE == 'github' && secrets.CITEDTRIP_PROD_TAVILY_API_KEY || '' }}
           CITEDTRIP_PROD_BRAVE_SEARCH_API_KEY: ${{ vars.CITEDTRIP_DEPLOY_SOURCE == 'github' && secrets.CITEDTRIP_PROD_BRAVE_SEARCH_API_KEY || '' }}
