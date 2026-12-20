@@ -49,7 +49,8 @@ import { GuideLandscape } from "./guide-landscape";
 import { DayWeather, useWeather } from "./weather";
 import { text, type Language, type TextMessageKey } from "./i18n";
 import {
-  cleanLocation, evenRoute, quickRoute, RouteAllocation, routeDestination, routeProblem, routeText, type RouteStop,
+  allocatedDays, cleanLocation, evenRoute, invalidRouteNames, quickRoute, RouteAllocation,
+  routeDaysWarning, routeDestination, routeText, type RouteStop,
 } from "./route-allocation";
 
 type Source = { title: string; url: string };
@@ -2752,6 +2753,17 @@ function App() {
   const selectedDestination = routeDraft ? routeDestination(routeDraft) : cleanLocation(destination);
   const routeLabels = routeText[state.language];
   const dayCap = guestPreview ? 3 : 14;
+  const allocationWarning = routeDraft ? routeDaysWarning(routeDraft, days, dayCap, state.language) : "";
+  const routeBlocked = Boolean(routeDraft && (allocationWarning || invalidRouteNames(routeDraft)));
+  const updateRouteDraft = (stops: RouteStop[]) => {
+    setRouteDraft(stops);
+    // Renaming or reordering must not undo a user's explicit total-day choice.
+    const total = allocatedDays(stops);
+    if (!routeDraft || total !== allocatedDays(routeDraft)) {
+      setDays(Math.min(total, dayCap));
+      setErrors((previous) => ({ ...previous, days: undefined }));
+    }
+  };
   const sameDestination = Boolean(
     state.plan && !routeDraft &&
     selectedDestination.toLocaleLowerCase() === state.plan.destination.trim().replace(/\s+/g, " ").toLocaleLowerCase(),
@@ -2770,11 +2782,11 @@ function App() {
       next.days = "requiredDays";
     setErrors(next);
     if (Object.keys(next).length) return;
-    if (unchangedTrip || (routeDraft && routeProblem(routeDraft, days))) return;
+    if (unchangedTrip || routeBlocked) return;
     if (!sameDestination && !routeDraft) {
       const locations = quickRoute(destination);
       if (locations.length > 1 && locations.length <= 14) {
-        setRouteDraft(evenRoute(locations, days));
+        updateRouteDraft(evenRoute(locations, days));
         return;
       }
       if (locations.length > 14) {
@@ -2919,7 +2931,7 @@ function App() {
         {routeDraft ? (
           <RouteAllocation stops={routeDraft} days={days} cap={dayCap} startDate={startDate}
             language={state.language} busy={state.pending || submitting}
-            onChange={setRouteDraft} onBack={() => setRouteDraft(null)} />
+            onChange={updateRouteDraft} onBack={() => setRouteDraft(null)} />
         ) : <label className="font-semibold" htmlFor="destination">
           {labels.destination}
           <input
@@ -2939,11 +2951,11 @@ function App() {
             className="min-h-11 justify-self-start rounded-lg border border-slate-300 px-3 text-sm font-semibold text-slate-800 hover:bg-blue-50"
             onClick={() => {
               if (sameDestination && state.plan?.route_stops) {
-                setRouteDraft(state.plan.route_stops);
+                updateRouteDraft(state.plan.route_stops);
                 return;
               }
               const parsed = quickRoute(destination);
-              setRouteDraft(evenRoute(parsed.length && parsed.length <= 14 ? parsed : [cleanLocation(destination), ""], days));
+              updateRouteDraft(evenRoute(parsed.length && parsed.length <= 14 ? parsed : [cleanLocation(destination), ""], days));
             }}>{sameDestination && state.plan?.route_stops ? routeLabels.newAllocation : routeLabels.edit}</button>
         )}
         <div className="grid gap-4 sm:grid-cols-2">
@@ -2983,8 +2995,8 @@ function App() {
               onChange={(event) =>
                 setDays(Number(event.target.value))
               }
-              aria-invalid={Boolean(errors.days)}
-              aria-describedby={errors.days ? "day-count-error" : undefined}
+              aria-invalid={Boolean(errors.days || allocationWarning)}
+              aria-describedby={[errors.days && "day-count-error", allocationWarning && "route-days-warning"].filter(Boolean).join(" ") || undefined}
               disabled={state.pending || submitting || Boolean(sameDestination && state.plan?.route_stops)}
               className="mt-2 block min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3"
             >
@@ -2998,6 +3010,11 @@ function App() {
           </label>
         </div>
         <div className="grid gap-5">
+          {routeDraft && (
+            <div id="route-days-warning" aria-live="polite" className={allocationWarning ? undefined : "sr-only"}>
+              <FieldError message={allocationWarning || undefined} />
+            </div>
+          )}
           {state.plan && (
             <p className="revision-form-note flex items-start gap-2 text-sm leading-5 text-slate-600">
               <MapPin size={16} className="mt-0.5 shrink-0 text-blue-700" aria-hidden="true" />
@@ -3006,7 +3023,7 @@ function App() {
           )}
           <button
             ref={tripSubmitButtonRef}
-            disabled={state.pending || submitting || unchangedTrip || Boolean(routeDraft && routeProblem(routeDraft, days))}
+            disabled={state.pending || submitting || unchangedTrip || routeBlocked}
             className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary px-5 font-bold text-white shadow-lg shadow-blue-500/25 hover:bg-blue-500 disabled:opacity-60 lg:min-h-14 lg:px-8 lg:text-lg"
           >
             {state.pending && lastTurnSource === "itinerary" ? (

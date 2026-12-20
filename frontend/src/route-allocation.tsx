@@ -18,7 +18,10 @@ export const routeText = {
     up: "Lên",
     down: "Xuống",
     remove: "Bỏ",
-    limit: "Mỗi nơi cần ít nhất một ngày và tổng phải khớp số ngày chuyến đi.",
+    invalidDays: "Mỗi điểm đến cần ít nhất một ngày.",
+    overTotal: (total: number, days: number) => `Đã chia ${total} ngày, vượt tổng ${days} ngày. Hãy tăng tổng ngày hoặc giảm số ngày ở các điểm đến.`,
+    underTotal: (total: number, days: number) => `Mới chia ${total}/${days} ngày. Hãy chia các ngày còn lại hoặc giảm tổng số ngày.`,
+    overCap: (total: number, cap: number) => `Đã chia ${total} ngày, vượt giới hạn ${cap} ngày mỗi chuyến. Hãy giảm số ngày ở các điểm đến.`,
     names: "Nhập ít nhất hai điểm đến khác nhau. Tổng tên tuyến không được vượt 160 ký tự.",
     transfer: "Chuyển thành phố · giờ và phương tiện chưa xác minh",
     fixed: "Tour này đã xác nhận số ngày theo thành phố. Để đổi phân bổ, hãy tạo tour mới.",
@@ -38,7 +41,10 @@ export const routeText = {
     up: "Up",
     down: "Down",
     remove: "Remove",
-    limit: "Give each destination at least one day and match the trip length.",
+    invalidDays: "Give each destination at least one day.",
+    overTotal: (total: number, days: number) => `You’ve allocated ${total} days for a ${days}-day trip. Increase the trip length or reduce the days at each destination.`,
+    underTotal: (total: number, days: number) => `You’ve allocated ${total} of ${days} days. Allocate the remaining days or shorten the trip.`,
+    overCap: (total: number, cap: number) => `You’ve allocated ${total} days, exceeding the ${cap}-day trip limit. Reduce the days at your destinations.`,
     names: "Enter at least two distinct destinations. Keep the route name within 160 characters.",
     transfer: "City transfer · time and transport unverified",
     fixed: "This itinerary has confirmed days per city. Start a new itinerary to change the allocation.",
@@ -62,15 +68,25 @@ export const evenRoute = (locations: string[], days: number): RouteStop[] =>
     days: Math.max(1, Math.floor(days / locations.length) + (index < days % locations.length ? 1 : 0)),
   }));
 
-export function routeProblem(stops: RouteStop[], days: number): "names" | "limit" | null {
+export const allocatedDays = (stops: RouteStop[]) =>
+  stops.reduce((total, stop) => total + stop.days, 0);
+
+export function routeDaysWarning(stops: RouteStop[], days: number, cap: number, language: Language) {
+  const labels = routeText[language];
+  const total = allocatedDays(stops);
+  if (stops.some((stop) => !Number.isInteger(stop.days) || stop.days < 1)) return labels.invalidDays;
+  if (total > cap) return labels.overCap(total, cap);
+  if (total > days) return labels.overTotal(total, days);
+  if (total < days) return labels.underTotal(total, days);
+  return "";
+}
+
+export function invalidRouteNames(stops: RouteStop[]) {
   const names = stops.map(({ location }) => cleanLocation(location));
   const keys = names.map((name) => name.toLowerCase().replaceAll("đ", "d")
     .normalize("NFKD").replace(/\p{M}/gu, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim());
-  if (stops.length < 2 || keys.some((key) => !key) ||
-      new Set(keys).size !== keys.length || [...routeDestination(stops)].length > 160) return "names";
-  if (stops.some((stop) => !Number.isInteger(stop.days) || stop.days < 1) ||
-      stops.reduce((total, stop) => total + stop.days, 0) !== days) return "limit";
-  return null;
+  return stops.length < 2 || keys.some((key) => !key) ||
+    new Set(keys).size !== keys.length || [...routeDestination(stops)].length > 160;
 }
 
 function dayLabel(startDate: string, offset: number, language: Language) {
@@ -90,8 +106,8 @@ export function RouteAllocation({
   onBack: () => void;
 }) {
   const labels = routeText[language];
-  const total = stops.reduce((sum, stop) => sum + stop.days, 0);
-  const problem = routeProblem(stops, days);
+  const total = allocatedDays(stops);
+  const invalidNames = invalidRouteNames(stops);
   const controls = "min-h-11 rounded-lg border border-slate-300 bg-white px-2 text-slate-800 hover:bg-blue-50 disabled:opacity-50";
   const move = (index: number, delta: number) => {
     const updated = [...stops];
@@ -132,10 +148,10 @@ export function RouteAllocation({
           );
         })}
       </ol>
-      <p aria-live="polite" className="text-sm font-semibold">{total}/{days} {language === "vi" ? "ngày" : "days"}{problem && ` · ${labels[problem]}`}</p>
+      <p aria-live="polite" className="text-sm font-semibold">{total}/{days} {language === "vi" ? "ngày" : "days"}{invalidNames && ` · ${labels.names}`}</p>
       <div className="flex flex-wrap gap-2 text-sm">
         <button type="button" className={controls} disabled={stops.length >= cap} onClick={() => onChange([...stops, { location: "", days: 1 }])}>{labels.add}</button>
-        <button type="button" className={controls} onClick={() => onChange(evenRoute(stops.map((stop) => stop.location), days))}>{labels.distribute}</button>
+        <button type="button" className={controls} disabled={days < stops.length} onClick={() => onChange(evenRoute(stops.map((stop) => stop.location), days))}>{labels.distribute}</button>
         <button type="button" className={controls} onClick={onBack}>{labels.back}</button>
       </div>
     </fieldset>
