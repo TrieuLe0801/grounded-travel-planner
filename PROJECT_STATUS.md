@@ -11,6 +11,8 @@ Active scope is the city/place sightseeing planner in the [charter](docs/project
 - 2026-12-20: The multi-city form synchronizes the trip length when the
   allocation changes. If the allocation exceeds the selected total or
   trip limit, an inline warning appears and the form cannot submit.
+  The allocation editor uses numbered destination cards, compact date ranges,
+  and a separate total with a warning beside the submit action.
 
 - 2026-12-19: The remaining shared search call covers both missing-day
   cities and named stops without evidence. The source check recognizes

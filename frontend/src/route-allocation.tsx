@@ -1,3 +1,4 @@
+import { ArrowDown, ArrowLeft, ArrowUp, CalendarDays, Plus, Split, Trash2 } from "lucide-react";
 import type { Language } from "./i18n";
 
 export type RouteStop = { location: string; days: number };
@@ -9,6 +10,8 @@ export const routeText = {
     newAllocation: "Tạo lịch trình với phân bổ mới",
     replace: "Tạo lịch trình mới? Lịch hiện tại chỉ được thay khi lịch mới vượt qua kiểm tra.",
     title: "Xác nhận tuyến và số ngày",
+    allocated: "Đã phân bổ",
+    tripDays: "Tổng số ngày",
     hint: "Giữ nguyên vùng hoặc quốc gia trong cùng một ô, ví dụ: Paris, France.",
     add: "Thêm điểm đến",
     distribute: "Chia đều lại",
@@ -32,6 +35,8 @@ export const routeText = {
     newAllocation: "Create itinerary with a new allocation",
     replace: "Create a new itinerary? The current one stays until the new one passes validation.",
     title: "Confirm route and days",
+    allocated: "Days allocated",
+    tripDays: "Total trip days",
     hint: "Keep a region or country in the same field, for example: Paris, France.",
     add: "Add destination",
     distribute: "Split days evenly",
@@ -89,13 +94,19 @@ export function invalidRouteNames(stops: RouteStop[]) {
     new Set(keys).size !== keys.length || [...routeDestination(stops)].length > 160;
 }
 
-function dayLabel(startDate: string, offset: number, language: Language) {
-  const date = new Date(startDate + "T00:00:00Z");
-  if (!Number.isFinite(date.getTime())) return "";
-  date.setUTCDate(date.getUTCDate() + offset);
-  return new Intl.DateTimeFormat(language === "vi" ? "vi-VN" : "en-GB", {
+function dateRangeLabel(startDate: string, offset: number, days: number, language: Language) {
+  const first = new Date(startDate + "T00:00:00Z");
+  if (!Number.isFinite(first.getTime())) return "";
+  first.setUTCDate(first.getUTCDate() + offset);
+  const last = new Date(first);
+  last.setUTCDate(last.getUTCDate() + days - 1);
+  const format = new Intl.DateTimeFormat(language === "vi" ? "vi-VN" : "en-GB", {
     day: "numeric", month: "short", timeZone: "UTC",
-  }).format(date);
+  });
+  if (days === 1) return format.format(first);
+  return typeof format.formatRange === "function"
+    ? format.formatRange(first, last)
+    : `${format.format(first)} – ${format.format(last)}`;
 }
 
 export function RouteAllocation({
@@ -108,7 +119,9 @@ export function RouteAllocation({
   const labels = routeText[language];
   const total = allocatedDays(stops);
   const invalidNames = invalidRouteNames(stops);
-  const controls = "min-h-11 rounded-lg border border-slate-300 bg-white px-2 text-slate-800 hover:bg-blue-50 disabled:opacity-50";
+  const action = "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg px-2.5 font-semibold disabled:opacity-50";
+  const iconAction = "inline-flex size-11 shrink-0 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-800 hover:bg-blue-50 disabled:opacity-45";
+  const input = "mt-1 block min-h-11 w-full min-w-0 rounded-lg border border-slate-300 bg-white px-2.5 text-base";
   const move = (index: number, delta: number) => {
     const updated = [...stops];
     const other = index + delta;
@@ -116,43 +129,60 @@ export function RouteAllocation({
     onChange(updated);
   };
   return (
-    <fieldset disabled={busy} className="min-w-0 space-y-3 rounded-xl border border-slate-300 p-3">
-      <legend className="px-1 font-semibold">{labels.title}</legend>
+    <fieldset disabled={busy} className="min-w-0 space-y-3 rounded-2xl border border-blue-200 px-3 pb-3 pt-2 sm:px-4 sm:pb-4">
+      <legend className="px-1.5 font-heading text-base font-semibold text-slate-900">{labels.title}</legend>
       <p className="text-sm text-slate-600">{labels.hint}</p>
-      <ol className="space-y-3">
+      <ol className="space-y-2.5">
         {stops.map((stop, index) => {
           const offset = stops.slice(0, index).reduce((sum, item) => sum + item.days, 0);
-          const first = dayLabel(startDate, offset, language);
-          const last = dayLabel(startDate, offset + stop.days - 1, language);
+          const dateRange = total === days && dateRangeLabel(startDate, offset, stop.days, language);
           return (
-            <li key={index} className="min-w-0 space-y-2">
-              <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_5rem] items-end gap-2">
-                <label className="min-w-0 text-sm">{labels.location} {index + 1}
-                  <input value={stop.location} maxLength={160} className="mt-1 block min-h-11 w-full min-w-0 rounded-lg border border-slate-300 bg-white px-2 text-base"
+            <li key={index} className="min-w-0 space-y-2.5 rounded-xl border border-blue-100 bg-blue-50/40 px-2.5 py-2.5 sm:px-3">
+              <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_4.5rem] gap-x-2.5 sm:grid-cols-[minmax(0,1fr)_5.5rem]">
+                <label className="min-w-0 text-sm font-semibold text-slate-700">
+                  <span className="flex min-h-6 items-center gap-1.5">
+                    <span aria-hidden="true" className="inline-flex min-w-6 items-center justify-center rounded-md bg-blue-100 px-1 text-xs font-bold tabular-nums text-blue-800">{String(index + 1).padStart(2, "0")}</span>
+                    {labels.location}
+                  </span>
+                  <input aria-label={`${labels.location} ${index + 1}`} value={stop.location} maxLength={160} className={input}
                     onChange={(event) => onChange(stops.map((item, i) => i === index ? { ...item, location: event.target.value } : item))} />
                 </label>
-                <label className="text-sm">{labels.days}
-                  <select aria-label={`${labels.days} ${index + 1}`} value={stop.days} className="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 bg-white px-2"
+                <label className="text-sm font-semibold text-slate-700">
+                  <span className="flex min-h-6 items-center">{labels.days}</span>
+                  <select aria-label={`${labels.days} ${index + 1}`} value={stop.days} className={input}
                     onChange={(event) => onChange(stops.map((item, i) => i === index ? { ...item, days: Number(event.target.value) } : item))}>
                     {Array.from({ length: cap }, (_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}
                   </select>
                 </label>
               </div>
-              <div className="flex flex-wrap items-center gap-2 text-sm">
-                <button type="button" className={controls} aria-label={`${labels.up} ${index + 1}`} disabled={index === 0} onClick={() => move(index, -1)}>{labels.up}</button>
-                <button type="button" className={controls} aria-label={`${labels.down} ${index + 1}`} disabled={index === stops.length - 1} onClick={() => move(index, 1)}>{labels.down}</button>
-                <button type="button" className={controls} aria-label={`${labels.remove} ${index + 1}`} disabled={stops.length <= 2} onClick={() => onChange(stops.filter((_, i) => i !== index))}>{labels.remove}</button>
-                {first && total === days && <span>{first}{last !== first && ` – ${last}`}</span>}
+              <div className="flex min-w-0 flex-wrap items-center justify-end gap-x-2 gap-y-1">
+                {dateRange && (
+                  <span className="mr-auto inline-flex max-w-full items-center gap-1.5 text-sm leading-tight text-slate-600">
+                    <CalendarDays size={15} className="shrink-0" aria-hidden="true" />
+                    <span>{dateRange}</span>
+                  </span>
+                )}
+                <div className="ml-auto flex shrink-0 items-center gap-1">
+                  <button type="button" className={iconAction} aria-label={`${labels.up} ${index + 1}`} title={labels.up} disabled={index === 0} onClick={() => move(index, -1)}><ArrowUp size={17} aria-hidden="true" /></button>
+                  <button type="button" className={iconAction} aria-label={`${labels.down} ${index + 1}`} title={labels.down} disabled={index === stops.length - 1} onClick={() => move(index, 1)}><ArrowDown size={17} aria-hidden="true" /></button>
+                  <button type="button" className={iconAction} aria-label={`${labels.remove} ${index + 1}`} title={labels.remove} disabled={stops.length <= 2} onClick={() => onChange(stops.filter((_, i) => i !== index))}><Trash2 size={16} aria-hidden="true" /></button>
+                </div>
               </div>
             </li>
           );
         })}
       </ol>
-      <p aria-live="polite" className="text-sm font-semibold">{total}/{days} {language === "vi" ? "ngày" : "days"}{invalidNames && ` · ${labels.names}`}</p>
-      <div className="flex flex-wrap gap-2 text-sm">
-        <button type="button" className={controls} disabled={stops.length >= cap} onClick={() => onChange([...stops, { location: "", days: 1 }])}>{labels.add}</button>
-        <button type="button" className={controls} disabled={days < stops.length} onClick={() => onChange(evenRoute(stops.map((stop) => stop.location), days))}>{labels.distribute}</button>
-        <button type="button" className={controls} onClick={onBack}>{labels.back}</button>
+      <div className="border-t border-blue-100 pt-2.5">
+        <div aria-live="polite" className="flex flex-wrap items-center justify-between gap-1.5 rounded-lg bg-blue-50 px-3 py-2 text-sm">
+          <span className="font-medium text-slate-700">{labels.allocated}</span>
+          <span className={`rounded-md px-2 py-0.5 font-bold tabular-nums ${total === days ? "bg-white text-blue-800" : "bg-amber-100 text-amber-950"}`}>{total}/{days} {language === "vi" ? "ngày" : "days"}</span>
+        </div>
+        {invalidNames && <p aria-live="polite" className="mt-2 text-sm font-medium text-amber-900">{labels.names}</p>}
+        <div className="mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-sm">
+          <button type="button" className={`${action} border border-blue-200 bg-blue-50 text-blue-800 hover:bg-blue-100`} disabled={stops.length >= cap} onClick={() => onChange([...stops, { location: "", days: 1 }])}><Plus size={16} aria-hidden="true" />{labels.add}</button>
+          <button type="button" className={`${action} text-slate-700 hover:bg-blue-50`} disabled={days < stops.length} onClick={() => onChange(evenRoute(stops.map((stop) => stop.location), days))}><Split size={15} aria-hidden="true" />{labels.distribute}</button>
+          <button type="button" className={`${action} text-slate-700 hover:bg-blue-50`} onClick={onBack}><ArrowLeft size={16} aria-hidden="true" />{labels.back}</button>
+        </div>
       </div>
     </fieldset>
   );
