@@ -23,9 +23,10 @@ test("confirms allocation and order before sending a 7-day tour", async ({ page 
   await expect(form).toBeVisible();
   expect(sent).toEqual([]);
   await form.getByRole("combobox", { name: "Số ngày 2", exact: true }).selectOption("1");
-  await expect(form.getByText("6/7 ngày", { exact: false })).toBeVisible();
+  await expect(form.getByText("6/6 ngày", { exact: true })).toBeVisible();
+  await expect(page.locator("#day-count")).toHaveValue("6");
   const submit = page.locator("form.departure-form").getByRole("button", { name: "Tạo lịch trình", exact: true });
-  await expect(submit).toBeDisabled();
+  await expect(submit).toBeEnabled();
   await form.getByRole("combobox", { name: "Số ngày 3", exact: true }).selectOption("3");
   await form.getByRole("button", { name: "Xuống 3", exact: true }).click();
   await expect(form.getByRole("textbox", { name: "Điểm đến 3", exact: true })).toHaveValue("Đà Nẵng");
@@ -50,6 +51,84 @@ test("preserves a country qualifier and accepts a second destination explicitly"
   await expect(form.getByRole("textbox", { name: "Điểm đến 1" })).toHaveValue("Paris, France");
   await form.getByRole("textbox", { name: "Điểm đến 2" }).fill("Lyon, France");
   await expect(form.getByText("2/2 ngày", { exact: true })).toBeVisible();
+});
+
+test("warns before submit if total days are reduced below the allocation", async ({ page }) => {
+  const sent: unknown[] = [];
+  await page.route("**/api/turns", (route) => {
+    sent.push(route.request().postDataJSON().request);
+    return route.fulfill({ json: { accepted: true } });
+  });
+  await page.goto("/");
+  const form = page.locator("form.departure-form");
+  const days = form.locator("#day-count");
+  await days.selectOption("7");
+  await form.locator("#destination").fill("Hà Nội → Ninh Bình → Đà Nẵng");
+  await form.getByRole("button", { name: "Xem phân bổ ngày" }).click();
+  const allocation = form.getByRole("group", { name: "Xác nhận tuyến và số ngày" });
+  const submit = form.getByRole("button", { name: "Tạo lịch trình", exact: true });
+
+  await days.selectOption("6");
+  await expect(form.getByText("Đã chia 7 ngày, vượt tổng 6 ngày. Hãy tăng tổng ngày hoặc giảm số ngày ở các điểm đến.")).toBeVisible();
+  await expect(submit).toBeDisabled();
+  await allocation.getByRole("textbox", { name: "Điểm đến 2" }).fill("Ninh Bình, Việt Nam");
+  await expect(days).toHaveValue("6");
+  await form.evaluate((element: HTMLFormElement) => element.requestSubmit());
+  expect(sent).toEqual([]);
+
+  await allocation.getByRole("combobox", { name: "Số ngày 1", exact: true }).selectOption("2");
+  await expect(form.locator("#route-days-warning")).toBeEmpty();
+  await expect(submit).toBeEnabled();
+  await submit.click();
+  await expect.poll(() => sent).toEqual([expect.objectContaining({ day_count: 6 })]);
+});
+
+test("updates the total on add and remove and warns above the trip limit", async ({ page }) => {
+  await page.goto("/");
+  const form = page.locator("form.departure-form");
+  const days = form.locator("#day-count");
+  await days.selectOption("13");
+  await form.locator("#destination").fill("Hà Nội → Ninh Bình");
+  await form.getByRole("button", { name: "Xem phân bổ ngày" }).click();
+  const allocation = form.getByRole("group", { name: "Xác nhận tuyến và số ngày" });
+  const submit = form.getByRole("button", { name: "Tạo lịch trình", exact: true });
+  await allocation.getByRole("button", { name: "Thêm điểm đến", exact: true }).click();
+  await expect(days).toHaveValue("14");
+  await allocation.getByRole("textbox", { name: "Điểm đến 3" }).fill("Đà Nẵng");
+  await expect(submit).toBeEnabled();
+
+  await allocation.getByRole("combobox", { name: "Số ngày 3", exact: true }).selectOption("2");
+  await expect(days).toHaveValue("14");
+  await expect(form.getByText("Đã chia 15 ngày, vượt giới hạn 14 ngày mỗi chuyến. Hãy giảm số ngày ở các điểm đến.")).toBeVisible();
+  await expect(submit).toBeDisabled();
+
+  await allocation.getByRole("button", { name: "Bỏ 3", exact: true }).click();
+  await expect(days).toHaveValue("13");
+  await expect(form.locator("#route-days-warning")).toBeEmpty();
+  await expect(submit).toBeEnabled();
+});
+
+test("explains the three-day guest limit in English", async ({ page }) => {
+  await page.route("**/api/auth/me", (route) => route.fulfill({ json: { authenticated: false } }));
+  await page.route("**/api/session/language", (route) => route.fulfill({
+    json: { language: "en", plan: null, pending: false, response: null, conversation: [] },
+  }));
+  await page.goto("/");
+  await page.getByRole("button", { name: /Chuyển sang tiếng Anh|Switch to English/ }).click();
+  await page.getByRole("button", { name: "Try without an account" }).click();
+  const form = page.locator("form.departure-form");
+  await form.locator("#destination").fill("Hà Nội → Ninh Bình");
+  await form.getByRole("button", { name: "Review day allocation" }).click();
+  const allocation = form.getByRole("group", { name: "Confirm route and days" });
+  const days = form.locator("#day-count");
+  const submit = form.getByRole("button", { name: "Create itinerary", exact: true });
+  await allocation.getByRole("combobox", { name: "Days 1", exact: true }).selectOption("3");
+  await expect(days).toHaveValue("3");
+  await expect(form.getByText(/You’ve allocated 4 days, exceeding the 3-day trip limit/)).toBeVisible();
+  await expect(submit).toBeDisabled();
+  await allocation.getByRole("combobox", { name: "Days 1", exact: true }).selectOption("2");
+  await expect(form.locator("#route-days-warning")).toBeEmpty();
+  await expect(submit).toBeEnabled();
 });
 
 const eightDayRoute = [
@@ -190,7 +269,7 @@ for (const [dayCount, rejected] of [[8, false], [8, true], [9, false], [9, true]
     const submit = form.getByRole("button", { name: rejected ? "Tạo chuyến đi mới" : "Tạo lịch trình", exact: true });
     expect(sends).toEqual([]);
     await allocation.getByRole("combobox", { name: "Số ngày 1", exact: true }).selectOption("1");
-    await expect(submit).toBeDisabled();
+    await expect(submit).toBeEnabled();
     await allocation.getByRole("combobox", { name: "Số ngày 3", exact: true }).selectOption("3");
     if (longRoute) await allocation.getByRole("combobox", { name: "Số ngày 4", exact: true }).selectOption("3");
     await expect(allocation.getByText(`${dayCount}/${dayCount} ngày`, { exact: true })).toBeVisible();
