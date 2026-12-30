@@ -1600,16 +1600,15 @@ test.describe("button hover contrast", () => {
   }
 });
 
-test("phone prioritizes the plan and retains unfinished edits across disclosure", async ({ page }, testInfo) => {
-  test.skip(testInfo.project.name !== "chromium", "Checks explicit phone and desktop widths once");
-  await page.addInitScript(() => window.localStorage.removeItem("gtp-theme"));
-  for (const language of ["vi", "en"] as const) {
-    for (const theme of ["light", "dark"] as const) {
+for (const language of ["vi", "en"] as const) {
+  for (const theme of ["light", "dark"] as const) {
+    test(`phone prioritizes the plan and retains unfinished edits (${language}, ${theme})`, async ({ page }, testInfo) => {
+      test.skip(testInfo.project.name !== "chromium", "Checks explicit phone and desktop widths once");
       await mockWorkspace(page, { withPlan: true, language });
       await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
       for (const width of [390, 1440]) {
         await page.setViewportSize({ width, height: 900 });
-        await page.goto("/");
+        await page.goto("/", { waitUntil: "domcontentloaded" });
         await expect(page.getByRole("heading", { name: "Hà Nội", exact: true })).toBeVisible();
         const form = page.locator("form.departure-form");
         const toggle = page.locator(".trip-mobile-edit");
@@ -1633,6 +1632,6 @@ test("phone prioritizes the plan and retains unfinished edits across disclosure"
         }
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
       }
-    }
+    });
   }
-});
+}
