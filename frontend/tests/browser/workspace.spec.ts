@@ -1601,6 +1601,7 @@ test.describe("button hover contrast", () => {
 
 test("phone prioritizes the plan and retains unfinished edits across disclosure", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "chromium", "Checks explicit phone and desktop widths once");
+  await page.addInitScript(() => window.localStorage.removeItem("gtp-theme"));
   for (const language of ["vi", "en"] as const) {
     for (const theme of ["light", "dark"] as const) {
       await mockWorkspace(page, { withPlan: true, language });
