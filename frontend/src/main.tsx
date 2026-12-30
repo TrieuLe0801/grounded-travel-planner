@@ -105,6 +105,7 @@ type ChatMessage = {
   source_references?: Source[];
 };
 type ApiState = {
+  thread_id?: string;
   language: Language;
   csrf_token?: string;
   plan: Plan | null;
@@ -1360,7 +1361,8 @@ function ChatWidget({
 
   useEffect(() => {
     const launcher = launcherRef.current;
-    if (!launcher) return;
+    // The dialog has its own close control. A moving launcher must never cover its composer.
+    if (!launcher || open) return;
     let frame = 0;
     const updatePosition = () => {
       frame = 0;
@@ -1421,7 +1423,7 @@ function ChatWidget({
       window.cancelAnimationFrame(frame);
       launcher.style.bottom = "";
     };
-  }, [saveButtonRef, tripSubmitButtonRef, state.plan]);
+  }, [open, saveButtonRef, tripSubmitButtonRef, state.plan]);
 
   const submitChat = (event: FormEvent) => {
     event.preventDefault();
@@ -1578,7 +1580,7 @@ function ChatWidget({
         ref={launcherRef}
         type="button"
         onClick={() => onOpenChange(!open)}
-        className="fixed bottom-4 right-4 z-40 inline-flex min-h-14 min-w-14 items-center justify-center rounded-full bg-primary text-white shadow-xl shadow-blue-900/20 transition hover:bg-blue-500 focus-visible:ring-4 focus-visible:ring-blue-400 md:hidden"
+        className={`fixed bottom-4 right-4 z-40 min-h-14 min-w-14 items-center justify-center rounded-full bg-primary text-white shadow-xl shadow-blue-900/20 transition hover:bg-blue-500 focus-visible:ring-4 focus-visible:ring-blue-400 ${open ? "hidden" : "inline-flex md:hidden"}`}
         aria-expanded={open}
         aria-controls="chat-panel"
         aria-label={open ? labels.closeChat : labels.openChat}
@@ -2092,6 +2094,7 @@ function App() {
     conversation: [],
   });
   const [destination, setDestination] = useState("");
+  const [mobileTripEditOpen, setMobileTripEditOpen] = useState(false);
   const [routeDraft, setRouteDraft] = useState<RouteStop[] | null>(null);
   const [startDate, setStartDate] = useState(today);
   const [days, setDays] = useState(2);
@@ -2253,12 +2256,55 @@ function App() {
       profileHeadingRef.current?.focus();
     }
   }, [view, auth?.authenticated, auth?.access_status]);
+  // Read only. The server refuses a missing, expired, or account-owned cookie.
+  const readGuestSession = async (): Promise<ApiState | null> => {
+    try {
+      const guest = await api<ApiState>("/api/session");
+      return guest.csrf_token ? guest : null;
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) return null;
+      throw error;
+    }
+  };
+  const guestDraftKey = "gtp-guest-draft";
+  const restoreGuestDraft = (guest: ApiState) => {
+    if (!guest.thread_id || guest.plan || guest.pending) return;
+    try {
+      const draft = JSON.parse(window.sessionStorage.getItem(guestDraftKey) ?? "null");
+      if (!draft || draft.thread !== guest.thread_id) return;
+      if (typeof draft.destination === "string") setDestination(draft.destination.slice(0, 1000));
+      if (typeof draft.startDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(draft.startDate)) setStartDate(draft.startDate);
+      if (Number.isInteger(draft.days) && draft.days >= 1 && draft.days <= 3) setDays(draft.days);
+      if (Array.isArray(draft.routeDraft) && draft.routeDraft.length <= 14 && draft.routeDraft.every(
+        (stop: RouteStop) => stop && typeof stop.location === "string" && stop.location.length <= 1000 &&
+          Number.isInteger(stop.days) && stop.days >= 1 && stop.days <= 14,
+      )) setRouteDraft(draft.routeDraft);
+    } catch {
+      // The preview still works when the browser rejects tab-local storage.
+    }
+  };
+  useEffect(() => {
+    if (!guestPreview || auth?.authenticated || !state.thread_id) return;
+    try {
+      if (state.plan || state.pending) window.sessionStorage.removeItem(guestDraftKey);
+      else window.sessionStorage.setItem(guestDraftKey, JSON.stringify({
+        thread: state.thread_id, destination, startDate, days, routeDraft,
+      }));
+    } catch {
+      // The preview still works without draft persistence.
+    }
+  }, [guestPreview, auth?.authenticated, state.thread_id, state.plan, state.pending, destination, startDate, days, routeDraft]);
   const load = async (csrfToken = auth?.csrf_token || "") => {
     try {
       setState(await api<ApiState>("/api/session"));
     } catch (error) {
       if (!(error instanceof ApiError) || error.status !== 401) throw error;
       clearPrivateWorkspace();
+      if (guestPreview) {
+        setGuestPreview(false);
+        setRequestError("errorStart");
+        return;
+      }
       await api<ApiState>("/api/session", {
         method: "POST",
         headers: { "X-CSRF-Token": csrfToken || "" },
@@ -2317,6 +2363,13 @@ function App() {
       if (!current.authenticated) {
         setGuestPreview(false);
         clearPrivateWorkspace();
+        const guest = await readGuestSession();
+        if (guest) {
+          restoreGuestDraft(guest);
+          setState(guest);
+          setGuestPreview(true);
+          if (guest.pending) setLastTurnSource("itinerary");
+        }
         setAuth(current);
         return;
       }
@@ -2460,7 +2513,7 @@ function App() {
     return () => {
       active = false;
     };
-  }, [state.plan?.revision, state.visuals_by_entry]);
+  }, [state.plan?.plan_id, state.plan?.revision, state.visuals_by_entry]);
   useEffect(() => {
     if (!graphImageUnavailable || graphSvg || graphFallbackLoading) return;
     setGraphFallbackLoading(true);
@@ -2492,6 +2545,10 @@ function App() {
       await load();
       return true;
     } catch (error) {
+      if (guestPreview && error instanceof ApiError && error.status === 401) {
+        clearPrivateWorkspace();
+        setGuestPreview(false);
+      }
       setRequestError(apiErrorMessageKey(error, "errorSend"));
       return false;
     } finally {
@@ -2503,8 +2560,8 @@ function App() {
     setStartingGuest(true);
     setRequestError("");
     try {
-      await api<ApiState>("/api/session", { method: "POST" });
-      let guestState = await api<ApiState>("/api/session");
+      let guestState = await readGuestSession();
+      if (!guestState) guestState = await api<ApiState>("/api/session", { method: "POST" });
       if (guestState.language !== landingLanguage) {
         guestState = await api<ApiState>("/api/session/language", {
           method: "PUT",
@@ -2515,8 +2572,10 @@ function App() {
           body: JSON.stringify({ language: landingLanguage }),
         });
       }
+      restoreGuestDraft(guestState);
       setState(guestState);
       setGuestPreview(true);
+      if (guestState.pending) setLastTurnSource("itinerary");
       setView("itinerary");
     } catch (error) {
       setRequestError(apiErrorMessageKey(error, "errorStart"));
@@ -2955,24 +3014,8 @@ function App() {
     if (state.plan && !sameDestination) {
       if (!window.confirm(routeDraft ? routeLabels.replace : labels.confirmReset)) return;
     }
-    if (state.plan && !sameDestination && !routeDraft) {
-      setSubmitting(true);
-      setRequestError("");
-      try {
-        const replacement = await api<ApiState>("/api/session/reset", {
-          method: "POST",
-          headers: { "X-CSRF-Token": auth?.csrf_token || state.csrf_token || "" },
-        });
-        setState(replacement);
-        setVisuals({});
-        setSaveStatus("");
-      } catch (error) {
-        setRequestError(apiErrorMessageKey(error, "errorReset"));
-        setSubmitting(false);
-        return;
-      }
-    }
     await submit({
+      ...(state.plan && !sameDestination ? { replace_plan: true } : {}),
       message: sameDestination
         ? state.language === "en"
           ? `Revise the current ${selectedDestination} itinerary to start on ${startDate} and last ${days} days, preserving existing stops where possible.`
@@ -3071,8 +3114,13 @@ function App() {
       </>}
     </section>
   );
+  const formNeedsAttention = lastTurnSource === "itinerary" && (state.pending || submitting)
+    || Boolean(requestError && lastTurnSource !== "chat")
+    || Boolean(errors.destination || errors.startDate || errors.days);
+  const tripEditExpanded = mobileTripEditOpen || formNeedsAttention;
   const departureForm = (
     <form
+      id="trip-details-form"
       noValidate
       onSubmit={makePlan}
       className="departure-form rounded-3xl border border-blue-100 bg-white p-5 sm:p-8"
@@ -3150,7 +3198,7 @@ function App() {
                 setDays(Number(event.target.value))
               }
               aria-invalid={Boolean(errors.days || allocationWarning)}
-              aria-describedby={[errors.days && "day-count-error", allocationWarning && "route-days-warning"].filter(Boolean).join(" ") || undefined}
+              aria-describedby={[guestPreview && "guest-trip-day-limit", errors.days && "day-count-error", allocationWarning && "route-days-warning"].filter(Boolean).join(" ") || undefined}
               disabled={state.pending || submitting || Boolean(sameDestination && state.plan?.route_stops)}
               className="mt-2 block min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3"
             >
@@ -3160,6 +3208,7 @@ function App() {
                 </option>
               ))}
             </select>
+            {guestPreview && <span id="guest-trip-day-limit" className="mt-2 block text-sm font-normal text-slate-600">{labels.guestMaxDays}</span>}
             <span id="day-count-error"><FieldError message={errors.days ? labels[errors.days] : undefined} /></span>
           </label>
         </div>
@@ -3198,6 +3247,9 @@ function App() {
                 : labels.createNewTrip
               : labels.create}
           </button>
+          {requestError && lastTurnSource !== "chat" && (
+            <p className="rounded-xl bg-red-50 p-4 text-red-800" role="alert">{labels[requestError]}</p>
+          )}
         </div>
       </div>
     </form>
@@ -3641,7 +3693,7 @@ function App() {
           />
         ) : (
           <>
-            {!state.plan && <section className="trip-departure grid gap-8 lg:grid-cols-[1.05fr_.95fr] lg:items-center lg:gap-12">
+            {!state.plan && <section className="trip-departure trip-entry grid gap-4 sm:gap-8 lg:grid-cols-[1.05fr_.95fr] lg:items-center lg:gap-12">
               <div className="trip-introduction explore-story min-w-0">
                 <p className="workspace-trust-badge mb-3 inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-sm font-semibold">
                   <ShieldCheck size={16} />
@@ -3658,24 +3710,27 @@ function App() {
                 <ExplorationArt />
               </div>
               {departureForm}
+              {itineraryProgress && <div className="lg:col-span-2" data-mobile-entry-progress>{itineraryProgress}</div>}
             </section>}
-            {state.plan && <section className="trip-departure mb-8 grid gap-6 lg:grid-cols-[1.05fr_.95fr] lg:items-stretch lg:gap-8">
-              {departureForm}
+            {state.plan && <section className="trip-departure mb-3 grid gap-3 sm:mb-8 sm:gap-6 lg:grid-cols-[1.05fr_.95fr] lg:items-stretch lg:gap-8">
+              <button
+                type="button"
+                aria-expanded={tripEditExpanded}
+                aria-controls="trip-details-form"
+                onClick={() => { if (!formNeedsAttention) setMobileTripEditOpen(!tripEditExpanded); }}
+                aria-disabled={formNeedsAttention || undefined}
+                className="trip-mobile-edit inline-flex min-h-11 items-center justify-between gap-2 rounded-xl border border-blue-200 bg-blue-50 px-4 py-2 text-left text-sm font-semibold text-blue-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 sm:hidden"
+              >
+                <span>{tripEditExpanded ? labels.hideTripDetails : labels.editTripDetails}</span>
+                <ChevronDown size={17} aria-hidden="true" className={tripEditExpanded ? "rotate-180" : undefined} />
+              </button>
+              <div className={tripEditExpanded ? "contents" : "hidden sm:contents"}>{departureForm}</div>
               {itineraryProgress && <div className="sm:hidden" data-mobile-revision-progress>{itineraryProgress}</div>}
               <figure className="revision-artwork hidden sm:block" aria-label={labels.revisionIllustration}>
                 <RevisionLandscape />
                 {itineraryProgress && <div className="revision-artwork-progress lg:hidden">{itineraryProgress}</div>}
               </figure>
             </section>}
-            {requestError && lastTurnSource !== "chat" && (
-              <p
-                className="mt-5 rounded-xl bg-red-50 p-4 text-red-800"
-                role="alert"
-              >
-                {labels[requestError]}
-              </p>
-            )}
-            {!state.plan && itineraryProgress && <div className="mt-7">{itineraryProgress}</div>}
             {showTurnStatus && (
               <TurnStatus
                 response={state.response}

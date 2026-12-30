@@ -821,3 +821,16 @@
 @media (max-width: 639px) {
   .revision-result-tip { padding-inline-end: 4.25rem; }
 }
+
+
+/* Begin with the trip inputs on phones; keep the existing desktop introduction. */
+@media (max-width: 639px) {
+  .trip-entry .departure-form { order: -2; }
+  .trip-entry [data-mobile-entry-progress] { order: -1; }
+  .trip-entry .trip-introduction { padding: 1rem 1.125rem; border-radius: 1.25rem; }
+  .trip-entry .trip-introduction h1 { font-size: 1.5rem; line-height: 1.18; }
+  .trip-entry .explore-description { margin-top: .5rem; font-size: .875rem; line-height: 1.5; }
+  .trip-entry .workspace-trust-badge { margin-bottom: .5rem; font-size: .75rem; }
+  .trip-entry .trip-introduction h1 br { display: none; }
+  .trip-entry .trip-hero-accent::before { content: " "; }
+}

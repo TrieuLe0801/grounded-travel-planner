@@ -138,6 +138,7 @@ class TurnInput(BaseModel):
 
     message: str = Field(min_length=1, max_length=4000)
     request: TripRequest | None = None
+    replace_plan: bool = False
 
 
 class EditableCopyInput(BaseModel):
@@ -187,6 +188,7 @@ class WebSession:
     language: Language = "vi"
     current_plan: SightseeingPlan | None = None
     pending: PendingTurn | None = None
+    replacement_message: str | None = None
     response: AgentResponse | None = None
     conversation: list[ConversationTurn] = field(default_factory=list)
     session_summary: str = ""
@@ -494,6 +496,7 @@ def _session_payload(
     }
     if session.owner_user_id is None:
         payload["csrf_token"] = session.guest_csrf_token
+        payload["thread_id"] = session.thread_id
     return payload
 
 
@@ -859,8 +862,18 @@ def create_app(
             return None
         session.pending = None
         session.response = completed
+        replacement_message = session.replacement_message
+        session.replacement_message = None
         if completed.committed and completed.current_plan is not None:
             session.current_plan = completed.current_plan
+            if replacement_message is not None:
+                session.conversation = [
+                    ConversationTurn(role="user", content=replacement_message)
+                ]
+                session.session_summary = ""
+        elif replacement_message is not None:
+            # Expose the failure status without contaminating the prior trip's context.
+            return completed
         _append_conversation(
             session,
             ConversationTurn(
@@ -958,10 +971,12 @@ def create_app(
 
     @app.get("/api/session")
     def read_session(
+        response: Response,
         gtp_session: str | None = Cookie(default=None),
         gtp_auth: str | None = Cookie(default=None, alias=AUTH_COOKIE_NAME),
     ) -> dict[str, object]:
         session = current_session(gtp_session, gtp_auth)
+        response.headers["Cache-Control"] = "private, no-store"
         with session.lock:
             completed = collect(session)
             return _session_payload(session, completed)
@@ -981,6 +996,11 @@ def create_app(
                 raise HTTPException(
                     status_code=409,
                     detail=localized("turn_pending", session.language),
+                )
+            if payload.replace_plan and payload.request is None:
+                raise HTTPException(
+                    status_code=422,
+                    detail="Replacing a trip requires a complete trip request.",
                 )
             guest_admission: GuestTurnAdmission | None = None
             if require_auth and session.owner_user_id is None:
@@ -1025,12 +1045,18 @@ def create_app(
                     planner_service,
                     thread_id=session.thread_id,
                     message=payload.message,
-                    current_plan=session.current_plan,
+                    # Keep the existing plan in the session, but do not let the
+                    # coordinator reinterpret a replacement as a revision of it.
+                    current_plan=None if payload.replace_plan else session.current_plan,
                     request=payload.request,
-                    session_summary=session.session_summary,
-                    conversation_history=session.conversation[
-                        -(MAX_CONVERSATION_TURNS - 1) :
-                    ],
+                    session_summary=(
+                        "" if payload.replace_plan else session.session_summary
+                    ),
+                    conversation_history=(
+                        []
+                        if payload.replace_plan
+                        else session.conversation[-(MAX_CONVERSATION_TURNS - 1) :]
+                    ),
                     language=session.language,
                     account_id=session.owner_user_id,
                     track_progress=True,
@@ -1058,9 +1084,12 @@ def create_app(
             if guest_admission is not None:
                 guest_rate_limits.commit_turn(guest_admission)
             session.response = None
-            _append_conversation(
-                session, ConversationTurn(role="user", content=payload.message)
-            )
+            if payload.replace_plan:
+                session.replacement_message = payload.message
+            else:
+                _append_conversation(
+                    session, ConversationTurn(role="user", content=payload.message)
+                )
             session.pending = pending
         return {"accepted": True}
 

@@ -298,7 +298,11 @@ for (const [dayCount, rejected] of [[8, false], [8, true], [9, false], [9, true]
 
     await page.goto("/");
     const form = page.locator("form.departure-form");
-    if (rejected) await expect(page.getByRole("heading", { name: "Đại Nội Huế" })).toBeVisible();
+    if (rejected) {
+      await expect(page.getByRole("heading", { name: "Đại Nội Huế" })).toBeVisible();
+      if (page.viewportSize()!.width < 640)
+        await page.getByRole("button", { name: "Sửa thông tin chuyến đi" }).click();
+    }
     await form.locator("#day-count").selectOption(String(dayCount));
     await form.locator("#destination").fill(eightDayRoute.map(({ location }) => location).join(", "));
     await form.getByRole("button", { name: "Xem phân bổ ngày" }).click();

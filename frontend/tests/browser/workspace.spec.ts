@@ -1,5 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
 
+
+async function openMobileTripEditor(page: Page) {
+  if (page.viewportSize()!.width < 640)
+    await page.getByRole("button", { name: /Sửa thông tin chuyến đi|Edit trip details/ }).click();
+}
+
 const plan = {
   plan_id: "plan-hanoi",
   destination: "Hà Nội",
@@ -263,8 +269,22 @@ test("authenticated planner accepts ordinary chat before a plan", async ({ page 
   await expect(page.getByText("Bạn có thể hỏi về chuyến đi ngay.", { exact: false })).toBeVisible();
   const request = page.waitForRequest((candidate) => candidate.url().endsWith("/api/turns") && candidate.method() === "POST");
   await page.getByRole("textbox", { name: "Yêu cầu thay đổi lịch trình" }).fill("Gợi ý cách đi lại trong thành phố?");
-  await page.getByRole("button", { name: "Gửi" }).click();
+  const mobile = page.viewportSize()!.width < 768;
+  const launcher = page.locator("button.fixed[aria-controls='chat-panel']");
+  const send = page.getByRole("button", { name: "Gửi" });
+  if (mobile) await expect(launcher).toBeHidden();
+  await expect.poll(() => send.evaluate((button) => {
+    const bounds = button.getBoundingClientRect();
+    return button.contains(document.elementFromPoint(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2));
+  })).toBe(true);
+  await send.click();
   expect((await request).postDataJSON()).toEqual({ message: "Gợi ý cách đi lại trong thành phố?" });
+  await page.locator("#chat-panel").getByRole("button", { name: "Đóng cửa sổ chat" }).click();
+  await expect(page.locator("#chat-panel")).toHaveCount(0);
+  if (mobile) {
+    await expect(launcher).toBeVisible();
+    await expect(launcher).toBeFocused();
+  }
 });
 
 test("chat shows the returned status and explanation while preserving rejected plans", async ({ page }) => {
@@ -446,6 +466,7 @@ test("trip submit action fills form width in new and revision states", async ({ 
     for (const withPlan of [false, true]) {
       await mockWorkspace(page, { withPlan });
       await page.goto("/");
+      if (withPlan) await openMobileTripEditor(page);
       const form = page.locator("form.departure-form");
       const destination = (await form.getByLabel("Điểm đến").boundingBox())!;
       const action = form.getByRole("button", { name: withPlan ? "Tạo phiên bản mới" : "Tạo lịch trình" });
@@ -490,6 +511,7 @@ test("itinerary creation shows server stage percentage until completion", async 
   await page.getByRole("button", { name: "Tạo lịch trình" }).click();
   const progress = page.getByRole("progressbar", { name: "Tiến độ xử lý lịch trình" });
   await expect(progress).toHaveAttribute("aria-valuenow", "0");
+  await expect(page.getByRole("progressbar", { includeHidden: true })).toHaveCount(1);
   await expect(page.getByText("0%", { exact: true })).toBeVisible();
 
   phase = "search";
@@ -528,6 +550,7 @@ test("itinerary revision shows stage percentage with prior plan until completion
   });
   await page.route("**/api/visuals?*", (route) => route.fulfill({ contentType: "application/json", body: '{"visuals_by_entry":{}}' }));
   await page.goto("/");
+  await openMobileTripEditor(page);
   await page.evaluate(() => document.fonts.ready);
   const width = page.viewportSize()!.width;
   const mobile = width < 640;
@@ -620,6 +643,7 @@ test("chat pending state does not show itinerary percentage", async ({ page }) =
 test("plan keeps source and estimates visible and chat offers edit examples", async ({ page }) => {
   await mockWorkspace(page, { withPlan: true });
   await page.goto("/");
+  await openMobileTripEditor(page);
   await expect(page.getByLabel("Điểm đến")).toBeVisible();
   await expect(page.getByRole("button", { name: "Tạo phiên bản mới" })).toBeDisabled();
   await expect(page.getByRole("button", { name: "Chuyến đi mới" })).toBeVisible();
@@ -654,12 +678,13 @@ test("schedule status and source availability stay separate when a stop has no s
   await expect(page.getByRole("link", { name: /Nguồn kiểm thử/ })).toHaveCount(0);
 });
 
-test("trip selector precedes current plan and keeps it on cancelled new trip", async ({ page }, testInfo) => {
+test("expanded trip editor keeps the current plan on cancelled new trip", async ({ page }, testInfo) => {
   await mockWorkspace(page, { withPlan: true });
   const calls: string[] = [];
   await page.route("**/api/session/reset", (route) => { calls.push("reset"); return route.fulfill({ status: 500 }); });
   await page.route("**/api/turns", (route) => { calls.push("turn"); return route.fulfill({ contentType: "application/json", body: '{"accepted":true}' }); });
   await page.goto("/");
+  await openMobileTripEditor(page);
   const form = page.locator("form.departure-form");
   const guide = page.locator(".revision-artwork");
   await expect(form.getByText("Lịch trình hiện tại")).toBeVisible();
@@ -737,6 +762,7 @@ test("same destination makes a version without resetting the session", async ({ 
     return route.fulfill({ contentType: "application/json", body: '{"accepted":true}' });
   });
   await page.goto("/");
+  await openMobileTripEditor(page);
   const form = page.locator("form.departure-form");
   await expect(form.getByRole("button", { name: "Tạo phiên bản mới" })).toBeDisabled();
   await form.getByLabel("Số ngày").selectOption("2");
@@ -749,6 +775,7 @@ test("same destination makes a version without resetting the session", async ({ 
 test("English version form hydrates from current plan", async ({ page }) => {
   await mockWorkspace(page, { withPlan: true, language: "en" });
   await page.goto("/");
+  await openMobileTripEditor(page);
   const form = page.locator("form.departure-form");
   const map = page.getByRole("figure", { name: "Exploration illustration" });
   if (page.viewportSize()!.width < 640) {
@@ -775,6 +802,7 @@ test("date-only change offers a version without session reset", async ({ page })
     return route.fulfill({ contentType: "application/json", body: '{"accepted":true}' });
   });
   await page.goto("/");
+  await openMobileTripEditor(page);
   const form = page.locator("form.departure-form");
   await form.getByRole("button", { name: "Ngày bắt đầu" }).click();
   await page.getByRole("dialog", { name: "Ngày bắt đầu" }).getByRole("button", { name: /, 2 tháng 12, 2026$/ }).click();
@@ -819,6 +847,7 @@ test("past date revision warns in English and cancel preserves current plan", as
     return route.fulfill({ contentType: "application/json", body: '{"accepted":true}' });
   });
   await page.goto("/");
+  await openMobileTripEditor(page);
   const form = page.locator("form.departure-form");
   await form.getByLabel("Days").selectOption("2");
   page.once("dialog", async (dialog) => {
@@ -843,6 +872,7 @@ test("past date warning precedes destination reset", async ({ page }) => {
   await page.route("**/api/session/reset", (route) => { calls.push("reset"); return route.fulfill({ status: 500 }); });
   await page.route("**/api/turns", (route) => { calls.push("turn"); return route.fulfill({ contentType: "application/json", body: '{"accepted":true}' }); });
   await page.goto("/");
+  await openMobileTripEditor(page);
   const form = page.locator("form.departure-form");
   await form.getByLabel("Điểm đến").fill("Huế");
   page.once("dialog", async (dialog) => {
@@ -884,28 +914,29 @@ test("future start date does not show a past-date warning", async ({ page }) => 
   expect(dialogs).toEqual([]);
 });
 
-test("next journey resets before creation and keeps plan if reset fails", async ({ page }) => {
+test("next journey does not reset the previous plan when submission is unavailable", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-11-30T12:00:00Z"));
   await mockWorkspace(page, { withPlan: true });
   const calls: string[] = [];
-  let resetFails = true;
   await page.route("**/api/session/reset", (route) => {
     calls.push("reset");
-    return route.fulfill(resetFails
-      ? { status: 500, contentType: "application/json", body: '{"detail":"reset failed"}' }
-      : { contentType: "application/json", body: JSON.stringify({ language: "vi", plan: null, pending: false, response: null, conversation: [] }) });
+    return route.fulfill({ status: 500, json: {} });
   });
-  await page.route("**/api/turns", (route) => { calls.push("turn"); return route.fulfill({ contentType: "application/json", body: '{"accepted":true}' }); });
+  await page.route("**/api/turns", (route) => {
+    calls.push("turn");
+    expect(route.request().postDataJSON().replace_plan).toBe(true);
+    return route.fulfill({ status: 503, json: {} });
+  });
   await page.goto("/");
+  await openMobileTripEditor(page);
   const form = page.locator("form.departure-form");
   await form.getByLabel("Điểm đến").fill("Huế");
-  page.on("dialog", (dialog) => dialog.accept());
+  page.once("dialog", (dialog) => dialog.accept());
   await form.getByRole("button", { name: "Tạo chuyến đi mới" }).click();
+  await expect.poll(() => calls).toEqual(["turn"]);
   await expect(page.getByRole("heading", { name: "Hà Nội" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Lưu tour" })).toBeVisible();
-  expect(calls).toEqual(["reset"]);
-  resetFails = false;
-  await form.getByRole("button", { name: "Tạo chuyến đi mới" }).click();
-  await expect.poll(() => calls).toEqual(["reset", "reset", "turn"]);
+  await expect(form.getByLabel("Điểm đến")).toHaveValue("Huế");
 });
 
 test("a later itinerary request clears the previous snapshot save notice", async ({ page }) => {
@@ -1712,3 +1743,39 @@ test.describe("button hover contrast", () => {
     });
   }
 });
+
+for (const language of ["vi", "en"] as const) {
+  for (const theme of ["light", "dark"] as const) {
+    test(`phone prioritizes the plan and retains unfinished edits (${language}, ${theme})`, async ({ page }, testInfo) => {
+      test.skip(testInfo.project.name !== "chromium", "Checks explicit phone and desktop widths once");
+      await mockWorkspace(page, { withPlan: true, language });
+      await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
+      for (const width of [390, 1440]) {
+        await page.setViewportSize({ width, height: 900 });
+        await page.goto("/", { waitUntil: "domcontentloaded" });
+        await expect(page.getByRole("heading", { name: "Hà Nội", exact: true })).toBeVisible();
+        const form = page.locator("form.departure-form");
+        const toggle = page.locator(".trip-mobile-edit");
+        await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+        if (width === 390) {
+          await expect(form).toBeHidden();
+          await expect(toggle).toHaveAttribute("aria-expanded", "false");
+          await toggle.focus();
+          await toggle.press("Enter");
+          await expect(toggle).toHaveAttribute("aria-expanded", "true");
+          const field = form.locator("#destination");
+          await field.fill("Huế");
+          await toggle.click();
+          await expect(form).toBeHidden();
+          await expect(toggle).toBeFocused();
+          await toggle.click();
+          await expect(field).toHaveValue("Huế");
+        } else {
+          await expect(toggle).toBeHidden();
+          await expect(form).toBeVisible();
+        }
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+      }
+    });
+  }
+}
