@@ -134,6 +134,45 @@ for (const language of ["vi", "en"] as const) {
   }
 }
 
+for (const language of ["vi", "en"] as const) {
+  test(`single destination without explicit city uses date-only navigation (${language})`, async ({ page }) => {
+    await mockWorkspace(page, { withPlan: true, language });
+    const committed = { ...plan, destination: "Huế", day_count: 2, route_stops: null,
+      entries: [{ ...plan.entries[0], city: null }, { ...plan.entries[0], id: "stop-2", day_index: 2, city: null }] };
+    await page.route("**/api/session", (route) => route.fulfill({ json: {
+      language, plan: committed, pending: false, response: null, conversation: [], visuals_by_entry: {},
+    }}));
+    await page.goto("/");
+    for (const day of [1, 2]) {
+      const link = page.locator(`a[href="#itinerary-day-${day}"]`);
+      await expect(link.locator("time")).toHaveAttribute("datetime", `2026-12-0${day}`);
+      await expect(link.locator(".text-xs")).toHaveText(await link.locator("time").innerText());
+    }
+  });
+
+  test(`legacy route labels only unambiguous committed stop cities (${language})`, async ({ page }) => {
+    await mockWorkspace(page, { withPlan: true, language });
+    const legacy = { ...plan, destination: "Huế → Đà Nẵng", day_count: 4, route_stops: null,
+      entries: [
+        { ...plan.entries[0], city: "Huế" },
+        { ...plan.entries[0], id: "stop-2", day_index: 2, city: null },
+        { ...plan.entries[0], id: "stop-3", day_index: 3, city: "Huế" },
+        { ...plan.entries[0], id: "stop-4", day_index: 3, city: "Đà Nẵng" },
+        { ...plan.entries[0], id: "stop-5", day_index: 4, city: "Huế" },
+        { ...plan.entries[0], id: "stop-6", day_index: 4, city: null },
+      ] };
+    await page.route("**/api/session", (route) => route.fulfill({ json: {
+      language, plan: legacy, pending: false, response: null, conversation: [], visuals_by_entry: {},
+    }}));
+    await page.goto("/");
+    await expect(page.locator('a[href="#itinerary-day-1"]')).toContainText("Huế");
+    for (const day of [2, 3, 4]) {
+      const link = page.locator(`a[href="#itinerary-day-${day}"]`);
+      await expect(link.locator(".text-xs")).toHaveText(await link.locator("time").innerText());
+    }
+  });
+}
+
 test("saved tour copy confirms replacement and does not submit an AI turn", async ({ page }) => {
   await mockWorkspace(page, { withPlan: true, language: "en" });
   await page.route("**/api/saved-tours/saved-1", (route) => route.fulfill({ json: {
