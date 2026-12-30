@@ -1490,9 +1490,12 @@ test("day headings show localized dates and stops and evidence remains touch-fri
   await expect(second.locator("time[datetime='2026-12-02']")).toHaveText("December 2, 2026");
   await expect(first.getByText("1 stop", { exact: true })).toBeVisible();
   await expect(second.getByText("0 stops", { exact: true })).toBeVisible();
-  await expect(first.getByText("Sources", { exact: true })).toBeVisible();
+  const disclosure = first.locator("details.journey-sources");
+  await expect(disclosure.locator("summary")).toContainText("Sources (1)");
+  await expect(disclosure).not.toHaveAttribute("open", "");
   await openStopSources(first);
-  const source = first.getByRole("link", { name: /Nguồn kiểm thử/ });
+  const source = disclosure.getByRole("link", { name: /Nguồn kiểm thử/ });
+  await expect(source).toBeVisible();
   await expect(source).toHaveAttribute("href", plan.entries[0]!.place.source_references[0]!.url);
   expect((await source.boundingBox())?.height).toBeGreaterThanOrEqual(44);
   await expect(page.getByRole("navigation", { name: "Navigate itinerary by day" })).toHaveCSS("position", "sticky");
