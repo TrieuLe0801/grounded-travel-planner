@@ -1271,7 +1271,8 @@ function ChatWidget({
 
   useEffect(() => {
     const launcher = launcherRef.current;
-    if (!launcher) return;
+    // The dialog has its own close control. A moving launcher must never cover its composer.
+    if (!launcher || open) return;
     let frame = 0;
     const updatePosition = () => {
       frame = 0;
@@ -1332,7 +1333,7 @@ function ChatWidget({
       window.cancelAnimationFrame(frame);
       launcher.style.bottom = "";
     };
-  }, [saveButtonRef, tripSubmitButtonRef, state.plan]);
+  }, [open, saveButtonRef, tripSubmitButtonRef, state.plan]);
 
   const submitChat = (event: FormEvent) => {
     event.preventDefault();
@@ -1489,7 +1490,7 @@ function ChatWidget({
         ref={launcherRef}
         type="button"
         onClick={() => onOpenChange(!open)}
-        className="fixed bottom-4 right-4 z-40 inline-flex min-h-14 min-w-14 items-center justify-center rounded-full bg-primary text-white shadow-xl shadow-blue-900/20 transition hover:bg-blue-500 focus-visible:ring-4 focus-visible:ring-blue-400 md:hidden"
+        className={`fixed bottom-4 right-4 z-40 min-h-14 min-w-14 items-center justify-center rounded-full bg-primary text-white shadow-xl shadow-blue-900/20 transition hover:bg-blue-500 focus-visible:ring-4 focus-visible:ring-blue-400 ${open ? "hidden" : "inline-flex md:hidden"}`}
         aria-expanded={open}
         aria-controls="chat-panel"
         aria-label={open ? labels.closeChat : labels.openChat}
