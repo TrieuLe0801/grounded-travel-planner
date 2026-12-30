@@ -150,8 +150,22 @@ test("authenticated planner accepts ordinary chat before a plan", async ({ page 
   await expect(page.getByText("Bạn có thể hỏi về chuyến đi ngay.", { exact: false })).toBeVisible();
   const request = page.waitForRequest((candidate) => candidate.url().endsWith("/api/turns") && candidate.method() === "POST");
   await page.getByRole("textbox", { name: "Yêu cầu thay đổi lịch trình" }).fill("Gợi ý cách đi lại trong thành phố?");
-  await page.getByRole("button", { name: "Gửi" }).click();
+  const mobile = page.viewportSize()!.width < 768;
+  const launcher = page.locator("button.fixed[aria-controls='chat-panel']");
+  const send = page.getByRole("button", { name: "Gửi" });
+  if (mobile) await expect(launcher).toBeHidden();
+  await expect.poll(() => send.evaluate((button) => {
+    const bounds = button.getBoundingClientRect();
+    return button.contains(document.elementFromPoint(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2));
+  })).toBe(true);
+  await send.click();
   expect((await request).postDataJSON()).toEqual({ message: "Gợi ý cách đi lại trong thành phố?" });
+  await page.locator("#chat-panel").getByRole("button", { name: "Đóng cửa sổ chat" }).click();
+  await expect(page.locator("#chat-panel")).toHaveCount(0);
+  if (mobile) {
+    await expect(launcher).toBeVisible();
+    await expect(launcher).toBeFocused();
+  }
 });
 
 test("chat shows the returned status and explanation while preserving rejected plans", async ({ page }) => {
