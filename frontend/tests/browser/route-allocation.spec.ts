@@ -337,12 +337,22 @@ for (const [dayCount, rejected] of [[8, false], [8, true], [9, false], [9, true]
       for (const [index, [, name, title]] of tripStops.entries()) {
         const day = page.locator(`#itinerary-day-${index + 1}`);
         await expect(day.getByRole("heading", { name, exact: true })).toBeVisible();
-        await expect(day.getByRole("link", { name: title, exact: true })).toHaveAttribute(
+        const sources = day.locator("details.journey-sources");
+        await expect(sources).toHaveCount(1);
+        await expect(sources.locator("summary")).toContainText(index === 3 ? "(2)" : "(1)");
+        await expect(sources).not.toHaveAttribute("open", "");
+        await sources.locator("summary").click();
+        const source = sources.getByRole("link", { name: title, exact: true });
+        await expect(source).toBeVisible();
+        await expect(source).toHaveAttribute(
           "href", `https://citedtrip-fixture.example/${index + 1}`,
         );
         if (index === 3) {
-          await expect(day.getByRole("link", { name: new RegExp(`${title}|Hướng dẫn du lịch chung`) }))
+          await expect(sources.getByRole("link", { name: new RegExp(`${title}|Hướng dẫn du lịch chung`) }))
             .toHaveText([title, "Hướng dẫn du lịch chung"]);
+          const general = sources.getByRole("link", { name: "Hướng dẫn du lịch chung", exact: true });
+          await expect(general).toBeVisible();
+          await expect(general).toHaveAttribute("href", "https://citedtrip-fixture.example/general");
         }
       }
     }
