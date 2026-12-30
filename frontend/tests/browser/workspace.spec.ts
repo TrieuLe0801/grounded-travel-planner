@@ -374,6 +374,7 @@ test("itinerary creation shows server stage percentage until completion", async 
   await page.getByRole("button", { name: "Tạo lịch trình" }).click();
   const progress = page.getByRole("progressbar", { name: "Tiến độ xử lý lịch trình" });
   await expect(progress).toHaveAttribute("aria-valuenow", "0");
+  await expect(page.getByRole("progressbar", { includeHidden: true })).toHaveCount(1);
   await expect(page.getByText("0%", { exact: true })).toBeVisible();
 
   phase = "search";
