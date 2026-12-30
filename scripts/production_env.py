@@ -159,8 +159,13 @@ def validate(settings: dict, secrets: dict) -> None:
         missing.add("OPENAI_API_KEY")
     if not secrets.get("TAVILY_API_KEY", "").strip():
         missing.add("TAVILY_API_KEY")
+    weather_mode = settings.get("GTP_WEATHER_MODE", "noncommercial").strip().casefold()
+    if weather_mode not in {"", "off", "noncommercial", "commercial"}:
+        raise ConfigurationError(
+            "GTP_WEATHER_MODE must be off, noncommercial, or commercial"
+        )
     if (
-        settings.get("GTP_WEATHER_MODE", "").lower() == "commercial"
+        weather_mode == "commercial"
         and not secrets.get("GTP_OPEN_METEO_API_KEY", "").strip()
     ):
         missing.add("GTP_OPEN_METEO_API_KEY")
@@ -191,7 +196,9 @@ def github_values() -> tuple[dict, dict]:
         )
     ):
         raise ConfigurationError("Invalid production configuration manifest.")
-    settings = manifest["settings"]
+    settings = dict(manifest["settings"])
+    weather_mode = os.environ.get("GTP_WEATHER_MODE", "").strip().casefold()
+    settings["GTP_WEATHER_MODE"] = weather_mode or "noncommercial"
     secrets = {
         key: os.environ.get(SECRET_PREFIX + key, "") for key in manifest["secrets"]
     }
