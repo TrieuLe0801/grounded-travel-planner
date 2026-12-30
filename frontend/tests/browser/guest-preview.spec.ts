@@ -34,6 +34,13 @@ test("guest starts preview workspace without account and submits with session CS
   await page.getByRole("button", { name: "Dùng thử không cần tài khoản" }).click();
   await expect(page.getByLabel("Điểm đến")).toBeVisible();
   await expect(page.locator("#day-count option")).toHaveCount(3);
+  await expect(page.locator("form #guest-trip-day-limit")).toContainText("tối đa 3 ngày");
+  await expect(page.locator("#day-count")).toHaveAccessibleDescription("Lịch trình xem trước tối đa 3 ngày");
+  if (page.viewportSize()!.width < 640) {
+    const intro = (await page.locator(".trip-introduction").boundingBox())!;
+    const form = (await page.locator("form.departure-form").boundingBox())!;
+    expect(form.y).toBeLessThan(intro.y);
+  }
   await page.getByLabel("Điểm đến").fill("Huế");
   await page.reload();
   await expect(page.getByLabel("Điểm đến")).toHaveValue("Huế");
