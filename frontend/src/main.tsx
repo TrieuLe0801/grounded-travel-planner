@@ -795,6 +795,39 @@ function ExplorationArt() {
   );
 }
 
+const journeyCopy = {
+  vi: { unknown: "Chưa rõ thành phố", time: "Đổi giờ", replace: "Thay điểm", remove: "Bỏ điểm",
+    copy: "Tạo bản có thể chỉnh sửa", confirm: "Thay lịch trình và cuộc trò chuyện đang làm? Tour đã lưu sẽ giữ nguyên.",
+    error: "Không thể tạo bản chỉnh sửa. Hãy tải lại và thử lại.", changes: "Thay đổi đã áp dụng",
+    unchanged: "Lịch trình không thay đổi.", before: "Trước", after: "Sau", none: "Không có" },
+  en: { unknown: "City not confirmed", time: "Change time", replace: "Replace stop", remove: "Remove stop",
+    copy: "Create editable copy", confirm: "Replace the working itinerary and conversation? The saved tour stays unchanged.",
+    error: "Could not create an editable copy. Reload and try again.", changes: "Applied changes",
+    unchanged: "The itinerary was not changed.", before: "Before", after: "After", none: "None" },
+};
+type StopAction = "time" | "replace" | "remove";
+
+function RevisionChanges({ before, after, language }: { before: Plan; after: Plan; language: Language }) {
+  const copy = journeyCopy[language];
+  const labels = text(language);
+  const slot = (entry?: Entry) => entry
+    ? [labels.day + " " + entry.day_index, entry.start_time.slice(0, 5) + "–" + entry.end_time.slice(0, 5), entry.place.name].join(" · ")
+    : copy.none;
+  const previous = new Map(before.entries.map((entry) => [entry.id, entry]));
+  const next = new Map(after.entries.map((entry) => [entry.id, entry]));
+  const changed = [...new Set([...previous.keys(), ...next.keys()])].filter((id) => slot(previous.get(id)) !== slot(next.get(id)));
+  const trip = (plan: Plan) => [plan.destination, formatDateOnly(plan.start_date, language), String(plan.day_count)].join(" · ");
+  return <section className="journey-sources my-4 p-3" role="status">
+    <h3 className="font-semibold">{copy.changes} · v{before.revision} → v{after.revision}</h3>
+    {trip(before) !== trip(after) && <p className="text-sm">{copy.before}: {trip(before)} → {copy.after}: {trip(after)}</p>}
+    {!changed.length && before.summary !== after.summary && <p className="text-sm">{copy.before}: {before.summary} → {copy.after}: {after.summary}</p>}
+    <ul className="mt-2 list-disc space-y-1 pl-5 text-sm">
+      {changed.slice(0, 6).map((id) => <li key={id}>{copy.before}: {slot(previous.get(id))} → {copy.after}: {slot(next.get(id))}</li>)}
+      {changed.length > 6 && <li>+{changed.length - 6}</li>}
+    </ul>
+  </section>;
+}
+
 function PlanView({
   plan,
   visuals,
@@ -804,6 +837,7 @@ function PlanView({
   titleId = "itinerary-title",
   headerAction,
   showWeather = false,
+  onStopAction,
 }: {
   plan: Plan;
   visuals: Record<string, Visual>;
@@ -813,10 +847,28 @@ function PlanView({
   titleId?: string;
   headerAction?: ReactNode;
   showWeather?: boolean;
+  onStopAction?: (action: StopAction, entry: Entry) => void;
 }) {
   const weather = useWeather(showWeather ? plan.plan_id : undefined, plan.revision);
   const labels = text(language);
   const days = Array.from({ length: plan.day_count }, (_, index) => index + 1);
+  const [activeDay, setActiveDay] = useState(1);
+  const dayDate = (day: number) => {
+    const date = isoDateToUtc(plan.start_date);
+    date.setUTCDate(date.getUTCDate() + day - 1);
+    return Number.isNaN(date.getTime()) ? "" : utcDateToIso(date);
+  };
+  const routeCities = plan.route_stops?.flatMap(({ location, days }) => Array<string>(days).fill(location)) ?? [];
+  useEffect(() => {
+    const syncAnchor = () => {
+      const match = /^#itinerary-day-(\d+)$/.exec(window.location.hash);
+      const day = Number(match?.[1]);
+      setActiveDay(day > 0 && day <= plan.day_count ? day : 1);
+    };
+    syncAnchor();
+    window.addEventListener("hashchange", syncAnchor);
+    return () => window.removeEventListener("hashchange", syncAnchor);
+  }, [plan.plan_id, plan.day_count]);
   const sourceCount = plan.entries.reduce(
     (total, entry) => total + entry.place.source_references.length,
     0,
@@ -837,7 +889,7 @@ function PlanView({
             </p>
           </div>
           <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
-            <h2 id={titleId} className="journey-destination min-w-0 font-heading text-3xl font-bold tracking-tight sm:text-5xl">
+            <h2 id={titleId} tabIndex={-1} className="journey-destination min-w-0 font-heading text-3xl font-bold tracking-tight sm:text-5xl">
               {plan.destination}
             </h2>
             <span className="journey-revision shrink-0">v{plan.revision}</span>
@@ -868,9 +920,19 @@ function PlanView({
               <a
                 key={day}
                 href={`#itinerary-day-${day}`}
-                className="inline-flex min-h-11 shrink-0 items-center rounded-xl border border-blue-100 bg-white px-4 text-sm font-semibold text-blue-800 transition hover:bg-blue-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+                aria-current={activeDay === day ? "location" : undefined}
+                onClick={(event) => {
+                  if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+                  setActiveDay(day);
+                  document.getElementById("itinerary-day-" + day)?.focus({ preventScroll: true });
+                }}
+                className={"inline-flex min-h-11 shrink-0 flex-col items-start justify-center rounded-xl border px-4 py-2 text-sm font-semibold transition focus-visible:outline focus-visible:outline-2 " + (activeDay === day ? "border-primary bg-primary text-white" : "border-blue-100 bg-white text-blue-800 hover:bg-blue-50")}
               >
-                {labels.day} {day}
+                <span>{labels.day} {day}</span>
+                <span className="text-xs">
+                  {dayDate(day) && <><time dateTime={dayDate(day)}>{formatDateOnly(dayDate(day), language)}</time>{" · "}</>}
+                  {routeCities[day - 1] || journeyCopy[language].unknown}
+                </span>
               </a>
             ))}
           </div>
@@ -898,6 +960,7 @@ function PlanView({
           return (
             <article
               id={`itinerary-day-${day}`}
+              tabIndex={-1}
               className="journey-day scroll-mt-24 rounded-3xl border border-blue-100 bg-white p-5 sm:scroll-mt-28 sm:p-8"
               key={day}
             >
@@ -961,9 +1024,12 @@ function PlanView({
                           </p>
                         )}
                         {entry.place.source_references.length > 0 && (
-                          <div className="journey-sources mt-4">
-                            <p className="journey-source-label"><Link2 size={16} aria-hidden="true" />{labels.stopSources}</p>
-                            <ul className="flex flex-wrap gap-2">
+                          <details className="journey-sources group mt-4">
+                            <summary className="journey-source-label cursor-pointer rounded-md py-1 focus-visible:outline focus-visible:outline-2">
+                              <span aria-hidden="true" className="inline-block transition-transform group-open:rotate-90">›</span>
+                              {labels.stopSources} ({entry.place.source_references.length})
+                            </summary>
+                            <ul className="mt-2 flex flex-wrap gap-2">
                               {entry.place.source_references.map((source) => (
                                 <li className="min-w-0 max-w-full" key={source.url}>
                                   <a
@@ -978,13 +1044,23 @@ function PlanView({
                                 </li>
                               ))}
                             </ul>
-                          </div>
+                          </details>
                         )}
                         {entry.place.source_references.length === 0 && (
                           <p className="journey-no-sources mt-4 text-sm font-semibold">
                             <Link2 size={15} aria-hidden="true" />
                             {labels.noStopSources}
                           </p>
+                        )}
+                        {onStopAction && (
+                          <div role="group" aria-label={entry.place.name} className="mt-3 flex flex-wrap gap-2">
+                            {(["time", "replace", "remove"] as const).map((action) => (
+                              <button key={action} type="button" className="min-h-11 rounded-md border border-blue-100 px-3 text-sm font-semibold text-blue-800 hover:bg-blue-50 focus-visible:outline focus-visible:outline-2"
+                                onClick={() => onStopAction(action, entry)}>
+                                {journeyCopy[language][action]}
+                              </button>
+                            ))}
+                          </div>
                         )}
                       </div>
                       <div className="min-w-0">
@@ -1505,6 +1581,7 @@ function ChatWidget({
 function SavedToursView({
   tours,
   selectedTour,
+  copyAction,
   loading,
   hasMore,
   error,
@@ -1521,6 +1598,7 @@ function SavedToursView({
 }: {
   tours: SavedTourSummary[];
   selectedTour: SavedTour | null;
+  copyAction?: ReactNode;
   loading: boolean;
   hasMore: boolean;
   error: LocalizedMessage;
@@ -1655,6 +1733,7 @@ function SavedToursView({
                 language={language}
                 statusLabel={labels.savedTourSnapshot}
                 titleId="saved-tour-title"
+                headerAction={copyAction}
               />
             </>
           ) : (
@@ -2465,6 +2544,67 @@ function App() {
     } finally {
       if (request === savedToursRequest.current) setSavedToursLoading(false);
     }
+  };
+  const [copyingTour, setCopyingTour] = useState(false);
+  const [copyFailed, setCopyFailed] = useState(false);
+  const previousCommittedPlan = useRef<Plan | null>(null);
+  const [recentRevision, setRecentRevision] = useState<{ before: Plan; after: Plan } | null>(null);
+  useEffect(() => {
+    const previous = previousCommittedPlan.current;
+    const next = state.plan;
+    if (state.response?.status === "committed" && previous && next && previous.plan_id === next.plan_id && next.revision > previous.revision) {
+      setRecentRevision({ before: previous, after: next });
+    } else if (!next || previous?.plan_id !== next.plan_id || state.response?.status === "rejected") {
+      setRecentRevision(null);
+    }
+    previousCommittedPlan.current = next;
+  }, [state.plan, state.response]);
+  const createEditableCopy = async (tour: SavedTour) => {
+    if (!auth?.authenticated || state.pending || submitting || copyingTour) return;
+    if ((state.plan || state.conversation.length) && !window.confirm(journeyCopy[state.language].confirm)) return;
+    setCopyingTour(true);
+    setCopyFailed(false);
+    try {
+      const copy = await api<ApiState>("/api/saved-tours/" + encodeURIComponent(tour.id) + "/editable-copy", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-CSRF-Token": auth.csrf_token || "" },
+        body: JSON.stringify({
+          current_plan_id: state.plan?.plan_id ?? null,
+          current_revision: state.plan?.revision ?? null,
+        }),
+      });
+      setState(copy);
+      setMessage("");
+      setErrors({});
+      setRequestError("");
+      setSaveStatus("");
+      setLastTurnSource(null);
+      setChatOpen(false);
+      setView("itinerary");
+      window.history.replaceState(null, "", "/");
+      window.requestAnimationFrame(() => document.getElementById("itinerary-title")?.focus());
+    } catch {
+      setCopyFailed(true);
+    } finally {
+      setCopyingTour(false);
+    }
+  };
+  const prefillStopAction = (action: StopAction, entry: Entry) => {
+    const en = state.language === "en";
+    const context = [entry.place.name, labels.day + " " + entry.day_index, entry.start_time.slice(0, 5) + "–" + entry.end_time.slice(0, 5)].join(", ");
+    const prompt = en
+      ? { time: "Change the time for " + context + " to: ", replace: "Replace " + context + " with: ", remove: "Remove " + context + " from the itinerary." }[action]
+      : { time: "Đổi giờ điểm " + context + " sang: ", replace: "Thay " + context + " bằng: ", remove: "Bỏ " + context + " khỏi lịch trình." }[action];
+    setMessage((draft) => draft.trim() ? draft.trimEnd() + " · " + prompt : prompt);
+    setErrors((current) => ({ ...current, chat: undefined }));
+    setChatOpen(true);
+    window.requestAnimationFrame(() => {
+      const input = document.getElementById("chat-widget-input");
+      if (input instanceof HTMLInputElement) {
+        input.focus();
+        input.setSelectionRange(input.value.length, input.value.length);
+      }
+    });
   };
   const openSavedTours = () => {
     setAccountOpen(false);
@@ -3464,6 +3604,14 @@ function App() {
           <SavedToursView
             tours={savedTours}
             selectedTour={selectedSavedTour}
+            copyAction={selectedSavedTour && <div>
+              <button type="button" className="min-h-11 rounded-xl bg-primary px-4 font-semibold text-white disabled:opacity-50"
+                disabled={copyingTour || state.pending || submitting}
+                onClick={() => void createEditableCopy(selectedSavedTour)}>
+                {journeyCopy[state.language].copy}
+              </button>
+              {copyFailed && <p role="alert" className="mt-2 text-sm text-red-700">{journeyCopy[state.language].error}</p>}
+            </div>}
             loading={savedToursLoading}
             hasMore={savedToursHasMore}
             error={savedToursError}
@@ -3529,10 +3677,15 @@ function App() {
               </p>
             )}
             {state.plan && itineraryProgress && <div className="mt-3 hidden lg:block">{itineraryProgress}</div>}
+            {state.plan && !state.pending && state.response?.status === "rejected" &&
+              <p role="status" className="mt-3 font-semibold">{journeyCopy[state.language].unchanged}</p>}
+            {state.plan && !state.pending && recentRevision && state.response?.status === "committed" &&
+              <RevisionChanges {...recentRevision} language={state.language} />}
             {state.plan ? (
               <PlanView
                   plan={state.plan}
                   showWeather
+                  onStopAction={state.pending || submitting ? undefined : prefillStopAction}
                   visuals={visuals}
                   loading={visualsLoading}
                   language={state.language}

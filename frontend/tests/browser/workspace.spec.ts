@@ -1,5 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
 
+async function openStopSources(scope: Page | ReturnType<Page["locator"]>) {
+  const details = scope.locator("details.journey-sources").first();
+  if (!(await details.evaluate((node) => (node as HTMLDetailsElement).open))) {
+    await details.locator("summary").click();
+  }
+}
+
 const plan = {
   plan_id: "plan-hanoi",
   destination: "Hà Nội",
@@ -121,6 +128,7 @@ test("dark theme keeps itinerary content readable at phone, tablet, and desktop 
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await expect(page.getByRole("heading", { name: "Hà Nội" })).toBeVisible();
   await expect(page.getByText("Văn Miếu", { exact: true })).toBeVisible();
+  await openStopSources(page);
   await expect(page.getByRole("link", { name: /Nguồn kiểm thử/ })).toBeVisible();
   const cover = page.locator(".journey-cover");
   await expect(cover).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
@@ -248,7 +256,7 @@ test("create, review a committed chat edit, and explicitly save its source-prese
   await page.route("**/api/session", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify(session) }));
   await page.route("**/api/turns", async (route) => {
     const request = route.request().postDataJSON();
-    const editing = typeof request.message === "string";
+    const editing = !request.request;
     const committedPlan = editing ? revisedPlan : plan;
     const message = editing ? "Đã đổi thứ tự điểm dừng theo yêu cầu." : "Đã tạo lịch trình có nguồn tham khảo.";
     session = {
@@ -277,6 +285,7 @@ test("create, review a committed chat edit, and explicitly save its source-prese
   await page.getByLabel("Điểm đến").fill("Hà Nội");
   await page.getByRole("button", { name: "Tạo lịch trình" }).click();
   await expect(page.getByRole("heading", { name: "Hà Nội" })).toBeVisible();
+  await openStopSources(page);
   await expect(page.getByRole("link", { name: /Nguồn kiểm thử/ })).toBeVisible();
   await expect(page.getByText("Lịch trình đã kiểm tra", { exact: true })).toBeVisible();
 
@@ -284,8 +293,10 @@ test("create, review a committed chat edit, and explicitly save its source-prese
   await page.getByRole("textbox", { name: "Yêu cầu thay đổi lịch trình" }).fill("Đổi thứ tự hai điểm dừng.");
   await page.getByRole("button", { name: "Gửi" }).click();
   await expect(page.getByText("v2", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Thay đổi đã áp dụng · v1 → v2" })).toBeVisible();
   await expect(page.locator("#chat-panel").getByText("Đã cập nhật lịch trình", { exact: true })).toBeVisible();
   await expect(page.locator("#chat-panel").getByRole("status").getByText("Đã cập nhật lịch trình", { exact: true })).toHaveClass(/chat-turn-status committed/);
+  await openStopSources(page);
   await expect(page.getByRole("link", { name: /Nguồn kiểm thử/ })).toBeVisible();
   await expect(page.getByRole("button", { name: "Lưu tour" })).toHaveCount(1);
 
@@ -298,6 +309,7 @@ test("create, review a committed chat edit, and explicitly save its source-prese
   await page.getByRole("button", { name: /^Tài khoản/ }).click();
   await page.getByRole("button", { name: "Tour đã lưu" }).click();
   await page.getByRole("button", { name: /^Hà Nội một ngày/ }).click();
+  await openStopSources(page);
   await expect(page.getByRole("link", { name: /Nguồn kiểm thử/ })).toBeVisible();
   await expect(page.getByText("Bản lưu đã xác nhận", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Lưu tour", exact: true })).toHaveCount(0);
@@ -501,6 +513,7 @@ test("plan keeps source and estimates visible and chat offers edit examples", as
   await expect(page.getByRole("button", { name: "Tạo phiên bản mới" })).toBeDisabled();
   await expect(page.getByRole("button", { name: "Chuyến đi mới" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Văn Miếu" })).toBeVisible();
+  await openStopSources(page);
   await expect(page.getByRole("link", { name: /Nguồn kiểm thử/ })).toHaveAttribute("href", "https://example.com/source");
   await expect(page.getByText(/~90/)).toBeVisible();
   await expect(page.getByText(/chưa xác minh/)).toBeVisible();
@@ -818,7 +831,7 @@ test("fourteen-day itinerary links navigate to the last day by keyboard", async 
   await page.goto("/");
   const nav = page.getByRole("navigation", { name: "Điều hướng lịch trình theo ngày" });
   await expect(nav.getByRole("link")).toHaveCount(14);
-  const lastDayLink = nav.getByRole("link", { name: "Ngày 14" });
+  const lastDayLink = nav.getByRole("link", { name: /^Ngày 14/ });
   await lastDayLink.focus();
   await lastDayLink.press("Enter");
   await expect(page).toHaveURL(/#itinerary-day-14$/);
@@ -849,6 +862,7 @@ test("missing photo uses a compact fallback while source information remains", a
   await mockWorkspace(page, { withPlan: true, withPhoto: false });
   await page.goto("/");
   await expect(page.getByText("Chưa tìm được ảnh có giấy phép cho Văn Miếu.")).toBeVisible();
+  await openStopSources(page);
   await expect(page.getByRole("link", { name: /Nguồn kiểm thử/ })).toBeVisible();
   await expect(page.locator("#itinerary-day-1 .aspect-\\[16\\/9\\]")).toHaveCount(0);
 });
@@ -1189,6 +1203,7 @@ test("saved snapshot remains read-only and chat retains keyboard access", async 
     await page.getByRole("button", { name: /^Hà Nội một ngày/ }).click();
     await expect(page.getByText("Bản lưu đã xác nhận", { exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "Lưu tour", exact: true })).toHaveCount(0);
+    await openStopSources(page);
     await expect(page.getByRole("link", { name: /Nguồn kiểm thử/ })).toBeVisible();
     await expect(page.getByText(/Test creator · CC BY 4.0/)).toBeVisible();
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
@@ -1404,6 +1419,7 @@ test("day headings show localized dates and stops and evidence remains touch-fri
   await expect(first.getByText("1 stop", { exact: true })).toBeVisible();
   await expect(second.getByText("0 stops", { exact: true })).toBeVisible();
   await expect(first.getByText("Sources", { exact: true })).toBeVisible();
+  await openStopSources(first);
   const source = first.getByRole("link", { name: /Nguồn kiểm thử/ });
   await expect(source).toHaveAttribute("href", plan.entries[0]!.place.source_references[0]!.url);
   expect((await source.boundingBox())?.height).toBeGreaterThanOrEqual(44);
@@ -1581,4 +1597,76 @@ test.describe("button hover contrast", () => {
       await expectReadableButtonHover(page.getByRole("button", { name: /^Xóa tour đã lưu:/ }));
     });
   }
+});
+
+for (const language of ["vi", "en"] as const) {
+  for (const theme of ["light", "dark"] as const) {
+    test(`day anchors and stop drafts use the committed plan (${language}, ${theme})`, async ({ page }) => {
+      await page.addInitScript((value) => localStorage.setItem("gtp-theme", value), theme);
+      await mockWorkspace(page, { withPlan: true, language });
+      const committed = { ...plan, day_count: 2, route_stops: [{ location: "Hà Nội", days: 1 }, { location: "Huế", days: 1 }] };
+      await page.route("**/api/session", (route) => route.fulfill({ json: {
+        language, plan: committed, pending: false, response: null, conversation: [], visuals_by_entry: {},
+      }}));
+      let sends = 0;
+      await page.route("**/api/turns", (route) => {
+        sends += 1;
+        return route.fulfill({ json: { accepted: true } });
+      });
+      await page.goto("/");
+      await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+      const firstDay = page.locator('a[href="#itinerary-day-1"]');
+      const secondDay = page.locator('a[href="#itinerary-day-2"]');
+      await expect(firstDay).toHaveAttribute("aria-current", "location");
+      await expect(secondDay).toContainText("Huế");
+      await expect(secondDay.locator("time")).toHaveAttribute("datetime", "2026-12-02");
+      await secondDay.focus();
+      await secondDay.press("Enter");
+      await expect(page).toHaveURL(/#itinerary-day-2$/);
+      await expect(secondDay).toHaveAttribute("aria-current", "location");
+      const source = page.locator("details.journey-sources").first();
+      await expect(source.locator("summary")).toContainText("(1)");
+      await expect(source).not.toHaveAttribute("open", "");
+      await openStopSources(page);
+      await expect(source.getByRole("link")).toHaveAttribute("href", "https://example.com/source");
+      await page.getByRole("button", { name: language === "vi" ? "Đổi giờ" : "Change time", exact: true }).click();
+      await expect(page.locator("#chat-widget-input")).toHaveValue(/Văn Miếu.*09:00–10:30/);
+      expect(sends).toBe(0);
+    });
+  }
+}
+
+test("saved tour copy confirms replacement and does not submit an AI turn", async ({ page }) => {
+  await mockWorkspace(page, { withPlan: true, language: "en" });
+  await page.route("**/api/saved-tours/saved-1", (route) => route.fulfill({ json: {
+    id: "saved-1", title: "Hà Nội một ngày", destination: "Hà Nội",
+    start_date: plan.start_date, day_count: 1, revision: 1,
+    saved_at: "2026-11-19T08:00:00Z", plan, visuals_by_entry: {},
+  }}));
+  let copies = 0;
+  let turns = 0;
+  await page.route("**/api/turns", (route) => {
+    turns += 1;
+    return route.fulfill({ json: { accepted: true } });
+  });
+  await page.route("**/api/saved-tours/saved-1/editable-copy", (route) => {
+    copies += 1;
+    expect(route.request().headers()["x-csrf-token"]).toBe("test-csrf");
+    expect(route.request().postDataJSON()).toEqual({ current_plan_id: "plan-hanoi", current_revision: 1 });
+    return route.fulfill({ json: {
+      language: "en", plan: { ...plan, plan_id: "copied-plan", destination: "Hà Nội copy" },
+      pending: false, response: null, conversation: [], visuals_by_entry: {},
+    }});
+  });
+  await page.goto("/?view=saved");
+  await page.getByRole("button", { name: /^Hà Nội một ngày/ }).click();
+  const copy = page.getByRole("button", { name: "Create editable copy" });
+  page.once("dialog", (dialog) => dialog.dismiss());
+  await copy.click();
+  expect(copies).toBe(0);
+  page.once("dialog", (dialog) => dialog.accept());
+  await copy.click();
+  await expect(page.getByRole("heading", { name: "Hà Nội copy" })).toBeVisible();
+  expect(copies).toBe(1);
+  expect(turns).toBe(0);
 });
