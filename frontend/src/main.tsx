@@ -2000,6 +2000,7 @@ function App() {
     conversation: [],
   });
   const [destination, setDestination] = useState("");
+  const [mobileTripEditOpen, setMobileTripEditOpen] = useState(false);
   const [routeDraft, setRouteDraft] = useState<RouteStop[] | null>(null);
   const [startDate, setStartDate] = useState(today);
   const [days, setDays] = useState(2);
@@ -2918,8 +2919,13 @@ function App() {
       </>}
     </section>
   );
+  const formNeedsAttention = lastTurnSource === "itinerary" && (state.pending || submitting)
+    || Boolean(requestError && lastTurnSource !== "chat")
+    || Boolean(errors.destination || errors.startDate || errors.days);
+  const tripEditExpanded = mobileTripEditOpen || formNeedsAttention;
   const departureForm = (
     <form
+      id="trip-details-form"
       noValidate
       onSubmit={makePlan}
       className="departure-form rounded-3xl border border-blue-100 bg-white p-5 sm:p-8"
@@ -2997,7 +3003,7 @@ function App() {
                 setDays(Number(event.target.value))
               }
               aria-invalid={Boolean(errors.days || allocationWarning)}
-              aria-describedby={[errors.days && "day-count-error", allocationWarning && "route-days-warning"].filter(Boolean).join(" ") || undefined}
+              aria-describedby={[guestPreview && "guest-trip-day-limit", errors.days && "day-count-error", allocationWarning && "route-days-warning"].filter(Boolean).join(" ") || undefined}
               disabled={state.pending || submitting || Boolean(sameDestination && state.plan?.route_stops)}
               className="mt-2 block min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3"
             >
@@ -3007,6 +3013,7 @@ function App() {
                 </option>
               ))}
             </select>
+            {guestPreview && <span id="guest-trip-day-limit" className="mt-2 block text-sm font-normal text-slate-600">{labels.guestMaxDays}</span>}
             <span id="day-count-error"><FieldError message={errors.days ? labels[errors.days] : undefined} /></span>
           </label>
         </div>
@@ -3045,6 +3052,9 @@ function App() {
                 : labels.createNewTrip
               : labels.create}
           </button>
+          {requestError && lastTurnSource !== "chat" && (
+            <p className="rounded-xl bg-red-50 p-4 text-red-800" role="alert">{labels[requestError]}</p>
+          )}
         </div>
       </div>
     </form>
@@ -3480,7 +3490,7 @@ function App() {
           />
         ) : (
           <>
-            {!state.plan && <section className="trip-departure grid gap-8 lg:grid-cols-[1.05fr_.95fr] lg:items-center lg:gap-12">
+            {!state.plan && <section className="trip-departure trip-entry grid gap-4 sm:gap-8 lg:grid-cols-[1.05fr_.95fr] lg:items-center lg:gap-12">
               <div className="trip-introduction explore-story min-w-0">
                 <p className="workspace-trust-badge mb-3 inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-sm font-semibold">
                   <ShieldCheck size={16} />
@@ -3497,24 +3507,28 @@ function App() {
                 <ExplorationArt />
               </div>
               {departureForm}
+              {itineraryProgress && <div className="sm:hidden" data-mobile-entry-progress>{itineraryProgress}</div>}
             </section>}
-            {state.plan && <section className="trip-departure mb-8 grid gap-6 lg:grid-cols-[1.05fr_.95fr] lg:items-stretch lg:gap-8">
-              {departureForm}
+            {state.plan && <section className="trip-departure mb-3 grid gap-3 sm:mb-8 sm:gap-6 lg:grid-cols-[1.05fr_.95fr] lg:items-stretch lg:gap-8">
+              <button
+                type="button"
+                aria-expanded={tripEditExpanded}
+                aria-controls="trip-details-form"
+                onClick={() => { if (!formNeedsAttention) setMobileTripEditOpen(!tripEditExpanded); }}
+                aria-disabled={formNeedsAttention || undefined}
+                className="trip-mobile-edit inline-flex min-h-11 items-center justify-between gap-2 rounded-xl border border-blue-200 bg-blue-50 px-4 py-2 text-left text-sm font-semibold text-blue-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 sm:hidden"
+              >
+                <span>{tripEditExpanded ? labels.hideTripDetails : labels.editTripDetails}</span>
+                <ChevronDown size={17} aria-hidden="true" className={tripEditExpanded ? "rotate-180" : undefined} />
+              </button>
+              <div className={tripEditExpanded ? "contents" : "hidden sm:contents"}>{departureForm}</div>
               {itineraryProgress && <div className="sm:hidden" data-mobile-revision-progress>{itineraryProgress}</div>}
               <figure className="revision-artwork hidden sm:block" aria-label={labels.revisionIllustration}>
                 <RevisionLandscape />
                 {itineraryProgress && <div className="revision-artwork-progress lg:hidden">{itineraryProgress}</div>}
               </figure>
             </section>}
-            {requestError && lastTurnSource !== "chat" && (
-              <p
-                className="mt-5 rounded-xl bg-red-50 p-4 text-red-800"
-                role="alert"
-              >
-                {labels[requestError]}
-              </p>
-            )}
-            {!state.plan && itineraryProgress && <div className="mt-7">{itineraryProgress}</div>}
+            {!state.plan && itineraryProgress && <div className="mt-7 hidden sm:block">{itineraryProgress}</div>}
             {showTurnStatus && (
               <TurnStatus
                 response={state.response}
