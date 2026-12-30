@@ -760,28 +760,28 @@ test("future start date does not show a past-date warning", async ({ page }) => 
   expect(dialogs).toEqual([]);
 });
 
-test("next journey resets before creation and keeps plan if reset fails", async ({ page }) => {
+test("next journey does not reset the previous plan when submission is unavailable", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-11-30T12:00:00Z"));
   await mockWorkspace(page, { withPlan: true });
   const calls: string[] = [];
-  let resetFails = true;
   await page.route("**/api/session/reset", (route) => {
     calls.push("reset");
-    return route.fulfill(resetFails
-      ? { status: 500, contentType: "application/json", body: '{"detail":"reset failed"}' }
-      : { contentType: "application/json", body: JSON.stringify({ language: "vi", plan: null, pending: false, response: null, conversation: [] }) });
+    return route.fulfill({ status: 500, json: {} });
   });
-  await page.route("**/api/turns", (route) => { calls.push("turn"); return route.fulfill({ contentType: "application/json", body: '{"accepted":true}' }); });
+  await page.route("**/api/turns", (route) => {
+    calls.push("turn");
+    expect(route.request().postDataJSON().replace_plan).toBe(true);
+    return route.fulfill({ status: 503, json: {} });
+  });
   await page.goto("/");
   const form = page.locator("form.departure-form");
   await form.getByLabel("Điểm đến").fill("Huế");
-  page.on("dialog", (dialog) => dialog.accept());
+  page.once("dialog", (dialog) => dialog.accept());
   await form.getByRole("button", { name: "Tạo chuyến đi mới" }).click();
+  await expect.poll(() => calls).toEqual(["turn"]);
   await expect(page.getByRole("heading", { name: "Hà Nội" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Lưu tour" })).toBeVisible();
-  expect(calls).toEqual(["reset"]);
-  resetFails = false;
-  await form.getByRole("button", { name: "Tạo chuyến đi mới" }).click();
-  await expect.poll(() => calls).toEqual(["reset", "reset", "turn"]);
+  await expect(form.getByLabel("Điểm đến")).toHaveValue("Huế");
 });
 
 test("a later itinerary request clears the previous snapshot save notice", async ({ page }) => {
