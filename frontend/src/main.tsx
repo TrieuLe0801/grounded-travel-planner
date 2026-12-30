@@ -3507,7 +3507,7 @@ function App() {
                 <ExplorationArt />
               </div>
               {departureForm}
-              {itineraryProgress && <div className="sm:hidden" data-mobile-entry-progress>{itineraryProgress}</div>}
+              {itineraryProgress && <div className="lg:col-span-2" data-mobile-entry-progress>{itineraryProgress}</div>}
             </section>}
             {state.plan && <section className="trip-departure mb-3 grid gap-3 sm:mb-8 sm:gap-6 lg:grid-cols-[1.05fr_.95fr] lg:items-stretch lg:gap-8">
               <button
