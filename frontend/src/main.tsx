@@ -3528,7 +3528,6 @@ function App() {
                 {itineraryProgress && <div className="revision-artwork-progress lg:hidden">{itineraryProgress}</div>}
               </figure>
             </section>}
-            {!state.plan && itineraryProgress && <div className="mt-7 hidden sm:block">{itineraryProgress}</div>}
             {showTurnStatus && (
               <TurnStatus
                 response={state.response}
