@@ -1052,3 +1052,76 @@ def test_turn_api_validates_confirmed_allocation_before_planning() -> None:
     authorized = service.turns[0]["request"]
     assert isinstance(authorized, TripRequest)
     assert authorized.model_dump(mode="json") == request
+
+
+def test_editable_saved_copy_requires_owner_and_keeps_snapshot(tmp_path, monkeypatch):
+    from grounded_travel_planner.saved_tours import SavedTourRepository
+
+    monkeypatch.setenv("GTP_AUTH_SESSION_SECRET", "s" * 32)
+    auth = AuthRepository(tmp_path / "copy-auth.sqlite")
+    auth.migrate()
+    owner, email = auth.find_or_create_user(
+        VerifiedIdentity("https://tenant.example.test/", "auth0|owner", None, True)
+    )
+    other, other_email = auth.find_or_create_user(
+        VerifiedIdentity("https://tenant.example.test/", "auth0|other", None, True)
+    )
+    auth.bootstrap_admin(owner)
+    auth.set_access(other, True, owner)
+    store = SavedTourRepository(tmp_path / "copy-tours.sqlite")
+    original = _plan("Hue", revision=7)
+    saved = store.save_for_user(owner, original)
+    service = FakeTravelPlannerService()
+    app = create_app(
+        service,
+        FakeVisualService(),
+        auth_repository=auth,
+        saved_tour_repository=store,
+        turn_rate_limiter=TurnRateLimiter(per_principal_limit=1),
+    )
+    path = f"/api/saved-tours/{saved.id}/editable-copy"
+    empty = {"current_plan_id": None, "current_revision": None}
+    client = TestClient(app, base_url="https://localhost")
+    outsider = TestClient(app, base_url="https://localhost")
+    assert client.post(path, json=empty).status_code == 401
+    for browser, identity, address in (
+        (client, owner, email),
+        (outsider, other, other_email),
+    ):
+        token, csrf = auth.issue_session(identity, address)
+        browser.cookies.set(AUTH_COOKIE_NAME, token)
+        _start(browser, {"X-CSRF-Token": csrf})
+        if browser is client:
+            headers = {"X-CSRF-Token": csrf}
+        else:
+            outsider_headers = {"X-CSRF-Token": csrf}
+    assert client.post(path, json=empty).status_code == 403
+    assert outsider.post(path, json=empty, headers=outsider_headers).status_code == 404
+    opened = client.post(path, json=empty, headers=headers)
+    assert opened.status_code == 200
+    copied = opened.json()["plan"]
+    assert copied["plan_id"] != original.plan_id
+    assert copied["revision"] == 1
+    assert copied["entries"] == original.model_dump(mode="json")["entries"]
+    assert opened.json()["conversation"] == []
+    assert service.turns == []
+    assert client.post(path, json=empty, headers=headers).status_code == 409
+    assert (
+        client.post(
+            "/api/turns", json={"message": "edit copied tour"}, headers=headers
+        ).status_code
+        == 202
+    )
+    session = client.get("/api/session").json()
+    assert session["plan"]["revision"] == 2
+    assert service.turns[-1]["current_plan"].plan_id == copied["plan_id"]
+    assert service.turns[-1]["thread_id"] == "thread-3"
+    assert (
+        client.post(
+            "/api/turns", json={"message": "edit again"}, headers=headers
+        ).status_code
+        == 429
+    )
+    assert client.get(f"/api/saved-tours/{saved.id}").json()[
+        "plan"
+    ] == original.model_dump(mode="json")

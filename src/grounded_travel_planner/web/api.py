@@ -141,6 +141,11 @@ class TurnInput(BaseModel):
     replace_plan: bool = False
 
 
+class EditableCopyInput(BaseModel):
+    current_plan_id: str | None
+    current_revision: int | None
+
+
 class LanguageInput(BaseModel):
     language: Literal["vi", "en"]
 
@@ -2027,6 +2032,54 @@ def create_app(
         if saved_tour is None:
             raise HTTPException(status_code=404, detail="Không tìm thấy tour đã lưu.")
         return saved_tour.payload()
+
+    @app.post("/api/saved-tours/{tour_id}/editable-copy")
+    def copy_saved_tour(
+        tour_id: str,
+        payload: EditableCopyInput,
+        gtp_session: str | None = Cookie(default=None),
+        gtp_auth: str | None = Cookie(default=None),
+        x_csrf_token: str | None = Header(default=None),
+    ) -> dict[str, object]:
+        """Load a fresh editable identity from an owned immutable snapshot."""
+
+        user = csrf_user(gtp_auth, x_csrf_token)
+        session = current_session(gtp_session, gtp_auth)
+        if session.owner_user_id != user.user_id:
+            raise HTTPException(status_code=401, detail="Session owner mismatch.")
+        try:
+            saved_tour = saved_tours.get_for_user(user.user_id, tour_id)
+        except SavedTourError as error:
+            raise HTTPException(
+                status_code=503, detail="Cannot read the saved tour right now."
+            ) from error
+        if saved_tour is None:
+            raise HTTPException(status_code=404, detail="Saved tour not found.")
+        with session.lock:
+            if session.pending is not None:
+                raise HTTPException(
+                    status_code=409,
+                    detail=localized("turn_pending", session.language),
+                )
+            current = session.current_plan
+            if (payload.current_plan_id, payload.current_revision) != (
+                current.plan_id if current else None,
+                current.revision if current else None,
+            ):
+                raise HTTPException(
+                    status_code=409, detail="The working itinerary changed."
+                )
+            session.thread_id = planner_service.create_session()
+            session.current_plan = saved_tour.plan.model_copy(
+                deep=True, update={"plan_id": uuid4().hex, "revision": 1}
+            )
+            session.response = None
+            session.conversation.clear()
+            session.session_summary = ""
+            return {
+                **_session_payload(session, None),
+                "visuals_by_entry": saved_tour.visuals_by_entry,
+            }
 
     @app.delete("/api/saved-tours/{tour_id}", status_code=204)
     def delete_saved_tour(
