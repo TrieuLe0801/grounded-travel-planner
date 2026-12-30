@@ -104,6 +104,7 @@ type ChatMessage = {
   source_references?: Source[];
 };
 type ApiState = {
+  thread_id?: string;
   language: Language;
   csrf_token?: string;
   plan: Plan | null;
@@ -2163,12 +2164,55 @@ function App() {
       profileHeadingRef.current?.focus();
     }
   }, [view, auth?.authenticated, auth?.access_status]);
+  // Read only. The server refuses a missing, expired, or account-owned cookie.
+  const readGuestSession = async (): Promise<ApiState | null> => {
+    try {
+      const guest = await api<ApiState>("/api/session");
+      return guest.csrf_token ? guest : null;
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) return null;
+      throw error;
+    }
+  };
+  const guestDraftKey = "gtp-guest-draft";
+  const restoreGuestDraft = (guest: ApiState) => {
+    if (!guest.thread_id || guest.plan || guest.pending) return;
+    try {
+      const draft = JSON.parse(window.sessionStorage.getItem(guestDraftKey) ?? "null");
+      if (!draft || draft.thread !== guest.thread_id) return;
+      if (typeof draft.destination === "string") setDestination(draft.destination.slice(0, 1000));
+      if (typeof draft.startDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(draft.startDate)) setStartDate(draft.startDate);
+      if (Number.isInteger(draft.days) && draft.days >= 1 && draft.days <= 3) setDays(draft.days);
+      if (Array.isArray(draft.routeDraft) && draft.routeDraft.length <= 14 && draft.routeDraft.every(
+        (stop: RouteStop) => stop && typeof stop.location === "string" && stop.location.length <= 1000 &&
+          Number.isInteger(stop.days) && stop.days >= 1 && stop.days <= 14,
+      )) setRouteDraft(draft.routeDraft);
+    } catch {
+      // The preview still works when the browser rejects tab-local storage.
+    }
+  };
+  useEffect(() => {
+    if (!guestPreview || auth?.authenticated || !state.thread_id) return;
+    try {
+      if (state.plan || state.pending) window.sessionStorage.removeItem(guestDraftKey);
+      else window.sessionStorage.setItem(guestDraftKey, JSON.stringify({
+        thread: state.thread_id, destination, startDate, days, routeDraft,
+      }));
+    } catch {
+      // The preview still works without draft persistence.
+    }
+  }, [guestPreview, auth?.authenticated, state.thread_id, state.plan, state.pending, destination, startDate, days, routeDraft]);
   const load = async (csrfToken = auth?.csrf_token || "") => {
     try {
       setState(await api<ApiState>("/api/session"));
     } catch (error) {
       if (!(error instanceof ApiError) || error.status !== 401) throw error;
       clearPrivateWorkspace();
+      if (guestPreview) {
+        setGuestPreview(false);
+        setRequestError("errorStart");
+        return;
+      }
       await api<ApiState>("/api/session", {
         method: "POST",
         headers: { "X-CSRF-Token": csrfToken || "" },
@@ -2227,6 +2271,13 @@ function App() {
       if (!current.authenticated) {
         setGuestPreview(false);
         clearPrivateWorkspace();
+        const guest = await readGuestSession();
+        if (guest) {
+          restoreGuestDraft(guest);
+          setState(guest);
+          setGuestPreview(true);
+          if (guest.pending) setLastTurnSource("itinerary");
+        }
         setAuth(current);
         return;
       }
@@ -2370,7 +2421,7 @@ function App() {
     return () => {
       active = false;
     };
-  }, [state.plan?.revision, state.visuals_by_entry]);
+  }, [state.plan?.plan_id, state.plan?.revision, state.visuals_by_entry]);
   useEffect(() => {
     if (!graphImageUnavailable || graphSvg || graphFallbackLoading) return;
     setGraphFallbackLoading(true);
@@ -2402,6 +2453,10 @@ function App() {
       await load();
       return true;
     } catch (error) {
+      if (guestPreview && error instanceof ApiError && error.status === 401) {
+        clearPrivateWorkspace();
+        setGuestPreview(false);
+      }
       setRequestError(apiErrorMessageKey(error, "errorSend"));
       return false;
     } finally {
@@ -2413,8 +2468,8 @@ function App() {
     setStartingGuest(true);
     setRequestError("");
     try {
-      await api<ApiState>("/api/session", { method: "POST" });
-      let guestState = await api<ApiState>("/api/session");
+      let guestState = await readGuestSession();
+      if (!guestState) guestState = await api<ApiState>("/api/session", { method: "POST" });
       if (guestState.language !== landingLanguage) {
         guestState = await api<ApiState>("/api/session/language", {
           method: "PUT",
@@ -2425,8 +2480,10 @@ function App() {
           body: JSON.stringify({ language: landingLanguage }),
         });
       }
+      restoreGuestDraft(guestState);
       setState(guestState);
       setGuestPreview(true);
+      if (guestState.pending) setLastTurnSource("itinerary");
       setView("itinerary");
     } catch (error) {
       setRequestError(apiErrorMessageKey(error, "errorStart"));
@@ -2804,24 +2861,8 @@ function App() {
     if (state.plan && !sameDestination) {
       if (!window.confirm(routeDraft ? routeLabels.replace : labels.confirmReset)) return;
     }
-    if (state.plan && !sameDestination && !routeDraft) {
-      setSubmitting(true);
-      setRequestError("");
-      try {
-        const replacement = await api<ApiState>("/api/session/reset", {
-          method: "POST",
-          headers: { "X-CSRF-Token": auth?.csrf_token || state.csrf_token || "" },
-        });
-        setState(replacement);
-        setVisuals({});
-        setSaveStatus("");
-      } catch (error) {
-        setRequestError(apiErrorMessageKey(error, "errorReset"));
-        setSubmitting(false);
-        return;
-      }
-    }
     await submit({
+      ...(state.plan && !sameDestination ? { replace_plan: true } : {}),
       message: sameDestination
         ? state.language === "en"
           ? `Revise the current ${selectedDestination} itinerary to start on ${startDate} and last ${days} days, preserving existing stops where possible.`

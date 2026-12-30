@@ -219,6 +219,45 @@ def test_sessions_are_isolated_and_rejected_turn_keeps_prior_plan() -> None:
     assert second.get("/api/session").json()["plan"] == second_state["plan"]
 
 
+def test_full_replacement_runs_without_prior_trip_context_and_commits_atomically() -> (
+    None
+):
+    service = FakeTravelPlannerService()
+    client = TestClient(
+        create_app(service, FakeVisualService(), require_auth=False),
+        base_url="https://localhost",
+    )
+    _start(client)
+    first = _create(client, "Hue")
+    body = {
+        "message": "reject",
+        "replace_plan": True,
+        "request": {
+            "destination": "Da Nang",
+            "start_date": "2026-11-01",
+            "day_count": 2,
+        },
+    }
+    assert client.post("/api/turns", json=body).status_code == 202
+    rejected = client.get("/api/session").json()
+    assert rejected["plan"] == first["plan"]
+    assert rejected["response"]["status"] == "rejected"
+    assert rejected["conversation"] == first["conversation"]
+    assert service.turns[-1]["current_plan"] is None
+    assert service.turns[-1]["session_summary"] == ""
+    assert service.turns[-1]["conversation_history"] == []
+    assert service.turns[-1]["thread_id"] == service.turns[0]["thread_id"]
+
+    body["message"] = "Create Da Nang"
+    assert client.post("/api/turns", json=body).status_code == 202
+    committed = client.get("/api/session").json()
+    assert committed["plan"]["destination"] == "Da Nang"
+    assert [turn["content"] for turn in committed["conversation"]] == [
+        "Create Da Nang",
+        "Offline committed plan.",
+    ]
+
+
 def test_pending_turn_rejects_competing_submission() -> None:
     service = FakeTravelPlannerService()
     client = TestClient(
