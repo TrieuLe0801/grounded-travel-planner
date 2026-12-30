@@ -1,12 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
 
-async function openStopSources(scope: Page | ReturnType<Page["locator"]>) {
-  const details = scope.locator("details.journey-sources").first();
-  if (!(await details.evaluate((node) => (node as HTMLDetailsElement).open))) {
-    await details.locator("summary").click();
-  }
-}
-
 const plan = {
   plan_id: "plan-hanoi",
   destination: "Hà Nội",
@@ -41,6 +34,13 @@ const modelSettings = {
   planner: { provider: "openai", model: "planner-model", system_prompt: "", temperature: 1, top_p: 1, max_output_tokens: 8192 },
   chat: { provider: "ollama", model: "chat-model", system_prompt: "", temperature: 0.7, top_p: 0.9, max_output_tokens: 2048 },
 };
+
+async function openStopSources(scope: Page | ReturnType<Page["locator"]>) {
+  const details = scope.locator("details.journey-sources").first();
+  if (!(await details.evaluate((node) => (node as HTMLDetailsElement).open))) {
+    await details.locator("summary").click();
+  }
+}
 
 async function mockWorkspace(page: Page, options: { withPlan?: boolean; admin?: boolean; language?: "vi" | "en"; dayCount?: number; withPhoto?: boolean; withoutSources?: boolean; pending?: boolean; destination?: string } = {}) {
   const language = options.language ?? "vi";
@@ -96,6 +96,78 @@ async function mockWorkspace(page: Page, options: { withPlan?: boolean; admin?: 
     body: JSON.stringify({ revision: 3, settings: modelSettings }),
   }));
 }
+
+for (const language of ["vi", "en"] as const) {
+  for (const theme of ["light", "dark"] as const) {
+    test(`day anchors and stop drafts use the committed plan (${language}, ${theme})`, async ({ page }) => {
+      await page.addInitScript((value) => localStorage.setItem("gtp-theme", value), theme);
+      await mockWorkspace(page, { withPlan: true, language });
+      const committed = { ...plan, day_count: 2, route_stops: [{ location: "Hà Nội", days: 1 }, { location: "Huế", days: 1 }] };
+      await page.route("**/api/session", (route) => route.fulfill({ json: {
+        language, plan: committed, pending: false, response: null, conversation: [], visuals_by_entry: {},
+      }}));
+      let sends = 0;
+      await page.route("**/api/turns", (route) => {
+        sends += 1;
+        return route.fulfill({ json: { accepted: true } });
+      });
+      await page.goto("/");
+      await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+      const firstDay = page.locator('a[href="#itinerary-day-1"]');
+      const secondDay = page.locator('a[href="#itinerary-day-2"]');
+      await expect(firstDay).toHaveAttribute("aria-current", "location");
+      await expect(secondDay).toContainText("Huế");
+      await expect(secondDay.locator("time")).toHaveAttribute("datetime", "2026-12-02");
+      await secondDay.focus();
+      await secondDay.press("Enter");
+      await expect(page).toHaveURL(/#itinerary-day-2$/);
+      await expect(secondDay).toHaveAttribute("aria-current", "location");
+      const source = page.locator("details.journey-sources").first();
+      await expect(source.locator("summary")).toContainText("(1)");
+      await expect(source).not.toHaveAttribute("open", "");
+      await openStopSources(page);
+      await expect(source.getByRole("link")).toHaveAttribute("href", "https://example.com/source");
+      await page.getByRole("button", { name: language === "vi" ? "Đổi giờ" : "Change time", exact: true }).click();
+      await expect(page.locator("#chat-widget-input")).toHaveValue(/Văn Miếu.*09:00–10:30/);
+      expect(sends).toBe(0);
+    });
+  }
+}
+
+test("saved tour copy confirms replacement and does not submit an AI turn", async ({ page }) => {
+  await mockWorkspace(page, { withPlan: true, language: "en" });
+  await page.route("**/api/saved-tours/saved-1", (route) => route.fulfill({ json: {
+    id: "saved-1", title: "Hà Nội một ngày", destination: "Hà Nội",
+    start_date: plan.start_date, day_count: 1, revision: 1,
+    saved_at: "2026-11-19T08:00:00Z", plan, visuals_by_entry: {},
+  }}));
+  let copies = 0;
+  let turns = 0;
+  await page.route("**/api/turns", (route) => {
+    turns += 1;
+    return route.fulfill({ json: { accepted: true } });
+  });
+  await page.route("**/api/saved-tours/saved-1/editable-copy", (route) => {
+    copies += 1;
+    expect(route.request().headers()["x-csrf-token"]).toBe("test-csrf");
+    expect(route.request().postDataJSON()).toEqual({ current_plan_id: "plan-hanoi", current_revision: 1 });
+    return route.fulfill({ json: {
+      language: "en", plan: { ...plan, plan_id: "copied-plan", destination: "Hà Nội copy" },
+      pending: false, response: null, conversation: [], visuals_by_entry: {},
+    }});
+  });
+  await page.goto("/?view=saved");
+  await page.getByRole("button", { name: /^Hà Nội một ngày/ }).click();
+  const copy = page.getByRole("button", { name: "Create editable copy" });
+  page.once("dialog", (dialog) => dialog.dismiss());
+  await copy.click();
+  expect(copies).toBe(0);
+  page.once("dialog", (dialog) => dialog.accept());
+  await copy.click();
+  await expect(page.getByRole("heading", { name: "Hà Nội copy" })).toBeVisible();
+  expect(copies).toBe(1);
+  expect(turns).toBe(0);
+});
 
 test("chat entrance uses gentle motion and removes it for reduced motion", async ({ page }) => {
   await mockWorkspace(page);
@@ -1597,76 +1669,4 @@ test.describe("button hover contrast", () => {
       await expectReadableButtonHover(page.getByRole("button", { name: /^Xóa tour đã lưu:/ }));
     });
   }
-});
-
-for (const language of ["vi", "en"] as const) {
-  for (const theme of ["light", "dark"] as const) {
-    test(`day anchors and stop drafts use the committed plan (${language}, ${theme})`, async ({ page }) => {
-      await page.addInitScript((value) => localStorage.setItem("gtp-theme", value), theme);
-      await mockWorkspace(page, { withPlan: true, language });
-      const committed = { ...plan, day_count: 2, route_stops: [{ location: "Hà Nội", days: 1 }, { location: "Huế", days: 1 }] };
-      await page.route("**/api/session", (route) => route.fulfill({ json: {
-        language, plan: committed, pending: false, response: null, conversation: [], visuals_by_entry: {},
-      }}));
-      let sends = 0;
-      await page.route("**/api/turns", (route) => {
-        sends += 1;
-        return route.fulfill({ json: { accepted: true } });
-      });
-      await page.goto("/");
-      await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
-      const firstDay = page.locator('a[href="#itinerary-day-1"]');
-      const secondDay = page.locator('a[href="#itinerary-day-2"]');
-      await expect(firstDay).toHaveAttribute("aria-current", "location");
-      await expect(secondDay).toContainText("Huế");
-      await expect(secondDay.locator("time")).toHaveAttribute("datetime", "2026-12-02");
-      await secondDay.focus();
-      await secondDay.press("Enter");
-      await expect(page).toHaveURL(/#itinerary-day-2$/);
-      await expect(secondDay).toHaveAttribute("aria-current", "location");
-      const source = page.locator("details.journey-sources").first();
-      await expect(source.locator("summary")).toContainText("(1)");
-      await expect(source).not.toHaveAttribute("open", "");
-      await openStopSources(page);
-      await expect(source.getByRole("link")).toHaveAttribute("href", "https://example.com/source");
-      await page.getByRole("button", { name: language === "vi" ? "Đổi giờ" : "Change time", exact: true }).click();
-      await expect(page.locator("#chat-widget-input")).toHaveValue(/Văn Miếu.*09:00–10:30/);
-      expect(sends).toBe(0);
-    });
-  }
-}
-
-test("saved tour copy confirms replacement and does not submit an AI turn", async ({ page }) => {
-  await mockWorkspace(page, { withPlan: true, language: "en" });
-  await page.route("**/api/saved-tours/saved-1", (route) => route.fulfill({ json: {
-    id: "saved-1", title: "Hà Nội một ngày", destination: "Hà Nội",
-    start_date: plan.start_date, day_count: 1, revision: 1,
-    saved_at: "2026-11-19T08:00:00Z", plan, visuals_by_entry: {},
-  }}));
-  let copies = 0;
-  let turns = 0;
-  await page.route("**/api/turns", (route) => {
-    turns += 1;
-    return route.fulfill({ json: { accepted: true } });
-  });
-  await page.route("**/api/saved-tours/saved-1/editable-copy", (route) => {
-    copies += 1;
-    expect(route.request().headers()["x-csrf-token"]).toBe("test-csrf");
-    expect(route.request().postDataJSON()).toEqual({ current_plan_id: "plan-hanoi", current_revision: 1 });
-    return route.fulfill({ json: {
-      language: "en", plan: { ...plan, plan_id: "copied-plan", destination: "Hà Nội copy" },
-      pending: false, response: null, conversation: [], visuals_by_entry: {},
-    }});
-  });
-  await page.goto("/?view=saved");
-  await page.getByRole("button", { name: /^Hà Nội một ngày/ }).click();
-  const copy = page.getByRole("button", { name: "Create editable copy" });
-  page.once("dialog", (dialog) => dialog.dismiss());
-  await copy.click();
-  expect(copies).toBe(0);
-  page.once("dialog", (dialog) => dialog.accept());
-  await copy.click();
-  await expect(page.getByRole("heading", { name: "Hà Nội copy" })).toBeVisible();
-  expect(copies).toBe(1);
-  expect(turns).toBe(0);
 });
