@@ -70,6 +70,7 @@ type Entry = {
   start_time: string;
   end_time: string;
   notes?: string;
+  city?: string | null;
   place: {
     name: string;
     description: string;
@@ -796,11 +797,11 @@ function ExplorationArt() {
 }
 
 const journeyCopy = {
-  vi: { unknown: "Chưa rõ thành phố", time: "Đổi giờ", replace: "Thay điểm", remove: "Bỏ điểm",
+  vi: { time: "Đổi giờ", replace: "Thay điểm", remove: "Bỏ điểm",
     copy: "Tạo bản có thể chỉnh sửa", confirm: "Thay lịch trình và cuộc trò chuyện đang làm? Tour đã lưu sẽ giữ nguyên.",
     error: "Không thể tạo bản chỉnh sửa. Hãy tải lại và thử lại.", changes: "Thay đổi đã áp dụng",
     unchanged: "Lịch trình không thay đổi.", before: "Trước", after: "Sau", none: "Không có" },
-  en: { unknown: "City not confirmed", time: "Change time", replace: "Replace stop", remove: "Remove stop",
+  en: { time: "Change time", replace: "Replace stop", remove: "Remove stop",
     copy: "Create editable copy", confirm: "Replace the working itinerary and conversation? The saved tour stays unchanged.",
     error: "Could not create an editable copy. Reload and try again.", changes: "Applied changes",
     unchanged: "The itinerary was not changed.", before: "Before", after: "After", none: "None" },
@@ -859,6 +860,17 @@ function PlanView({
     return Number.isNaN(date.getTime()) ? "" : utcDateToIso(date);
   };
   const routeCities = plan.route_stops?.flatMap(({ location, days }) => Array<string>(days).fill(location)) ?? [];
+  // The committed day allocation is authoritative. Old plans may instead carry
+  // an explicit city per stop; trust only a complete, unanimous day. A free-text
+  // trip destination alone does not identify a specific day's city.
+  const dayCities = days.map((day) => {
+    const allocated = routeCities[day - 1];
+    if (allocated) return allocated;
+    const cities = plan.entries.filter((entry) => entry.day_index === day)
+      .map((entry) => entry.city?.trim());
+    const firstCity = cities[0];
+    return firstCity && cities.every((city) => city === firstCity) ? firstCity : undefined;
+  });
   useEffect(() => {
     const syncAnchor = () => {
       const match = /^#itinerary-day-(\d+)$/.exec(window.location.hash);
@@ -930,8 +942,9 @@ function PlanView({
               >
                 <span>{labels.day} {day}</span>
                 <span className="text-xs">
-                  {dayDate(day) && <><time dateTime={dayDate(day)}>{formatDateOnly(dayDate(day), language)}</time>{" · "}</>}
-                  {routeCities[day - 1] || journeyCopy[language].unknown}
+                  {dayDate(day) && <time dateTime={dayDate(day)}>{formatDateOnly(dayDate(day), language)}</time>}
+                  {dayDate(day) && dayCities[day - 1] && " · "}
+                  {dayCities[day - 1]}
                 </span>
               </a>
             ))}
